@@ -23,6 +23,22 @@ envia pedidos para uma sessão real do OpenCode usando a API NVIDIA.
 > `/workspace`, mas isso não isola mais o agente do restante do servidor.
 > Revogue o acesso total quando não estiver publicando.
 
+## Área de conversa
+
+O botão **Conversar** de um agente gerenciado e o botão **Chat de trabalho** da
+barra superior abrem a mesma área ampla de conversa. O painel lateral de
+conversas tem projeto, busca, datas, **Nova conversa** e **Novo projeto**; no
+celular ele vira um menu.
+
+- As respostas usam Markdown, listas, tabelas, links e blocos de código com
+  botão de copiar. O texto de cada mensagem também pode ser copiado.
+- A resposta aparece em tempo real enquanto o OpenCode trabalha, com status e
+  botão para interromper. É possível escrever a próxima mensagem enquanto o
+  agente ainda está respondendo; o envio fica desabilitado até a vez.
+- A tela vazia sugere três primeiros pedidos.
+- O campo cresce enquanto você escreve; Enter envia e Shift+Enter quebra linha.
+- A conversa do agente principal e dos subagentes continua sendo a mesma.
+
 **Interromper** pede ao OpenCode que pare a tarefa atual. Fechar o painel ou o
 navegador não interrompe o trabalho: volte à conversa para acompanhar o resultado.
 Projetos, arquivos e histórico são persistidos no EC2 e continuam disponíveis
@@ -42,7 +58,8 @@ que clone o repositório dentro dele; aprove o comando quando solicitado.
 ## Conversa real e tela principal
 
 O botão **Conversar** de um agente gerenciado pelo Chat de trabalho abre a
-conversa real da sessão principal do OpenCode. Nela é possível ver o histórico,
+conversa real da sessão principal do OpenCode na área ampla descrita acima
+(também acessível pelo **Chat de trabalho**). Nela é possível ver o histórico,
 pedir status, enviar o próximo pedido, interromper, responder perguntas e aprovar
 permissões. Subagentes compartilham a conversa e as permissões do agente
 principal; não é preciso abrir um chat para cada subagente.
@@ -69,8 +86,8 @@ conversa e na tela principal, com o botão para revogar.
 
 Para agentes OpenCode que não pertencem a uma sessão gerenciada pelo Chat de
 trabalho (por exemplo, uma sessão aberta só no terminal), **Conversar** mantém o
-chat de observação pela NVIDIA. Para executar trabalho e alterar arquivos nesses
-casos, use o Chat de trabalho.
+chat de observação pela NVIDIA, agora com renderização de Markdown. Para executar
+trabalho e alterar arquivos nesses casos, use o Chat de trabalho.
 
 ## Operação técnica
 
@@ -81,6 +98,14 @@ casos, use o Chat de trabalho.
 - API do runner somente em `127.0.0.1:14522`, com senha interna protegida.
 - O site encaminha somente as operações necessárias a projetos e sessões
   registrados pelo chat; não oferece um proxy aberto para a API OpenCode.
+- A área de conversa recebe avisos de mudança por SSE autenticado em
+  `/api/workbench/sessions/<id>/stream`. O stream só sinaliza que houve mudança;
+  o texto ao vivo é montado no snapshot protegido da sessão a partir de
+  `message.part.delta` das partes `text` de mensagens `assistant`. O raciocínio
+  interno do modelo e o texto de subagentes não entram no transcript raiz.
+- O Nginx mantém `proxy_buffering off` e `proxy_read_timeout 200s`; o stream envia
+  heartbeat a cada 15s. O dispositivo e o navegador precisam suportar SSE; a
+  consulta periódica de fallback continua funcionando.
 - Mutação exige token por execução, JSON e a verificação de Origin já usada
   pelo site. O login HTTPS existente permanece obrigatório.
 - Pastas são limitadas a `/workspace/<nome-validado>`, sem atalhos por symlinks.
@@ -103,6 +128,9 @@ casos, use o Chat de trabalho.
   instalar pacotes e alterar arquivos fora do workspace.
 - NVIDIA usa a chave existente `/home/ubuntu/.config/opencode/nvidia.key`, lida
   pelo runner no host. Nenhuma senha interna ou chave é enviada ao navegador.
+- A interface renderiza Markdown sem habilitar HTML bruto. O servidor continua
+  aplicando `clean` antes de devolver texto, argumentos e resultados, redigindo
+  chaves que se pareçam com credenciais.
 - O container do Agent Office mantém 1 CPU, 768 MiB e 128 processos. O runner
   no host não usa os limites de container antigos. Até duas sessões do chat
   podem estar executando trabalho ao mesmo tempo.

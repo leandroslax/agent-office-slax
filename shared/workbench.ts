@@ -7,9 +7,9 @@ export interface WorkProject { name: string; createdAt: number }
 export interface WorkbenchInfo {
   enabled: boolean; token?: string; projects?: WorkProject[]; sessions?: WorkSession[]; model?: string;
 }
-export interface WorkPart { type: 'text' | 'tool'; text?: string; tool?: string; status?: string; input?: string; output?: string; error?: string; label?: string }
+export interface WorkPart { type: 'text' | 'tool'; id?: string; text?: string; tool?: string; status?: string; input?: string; output?: string; error?: string; label?: string }
 export interface WorkRunState { id: string; label: string; status: string; attempt?: number; next?: number; message?: string }
-export interface WorkMessage { id: string; role: 'user' | 'assistant'; parts: WorkPart[]; error?: string }
+export interface WorkMessage { id: string; role: 'user' | 'assistant'; parts: WorkPart[]; error?: string; createdAt?: number; completedAt?: number }
 export interface WorkPermission { id: string; sessionID: string; permission: string; patterns: string[]; metadata?: Record<string, unknown> }
 export interface WorkQuestion {
   id: string; sessionID: string;

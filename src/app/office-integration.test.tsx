@@ -147,6 +147,12 @@ describe('OpenCode integration in the UI', () => {
     expect(access?.headers.get('x-agent-office-chat')).toBe(token);
   });
 
+  it('routes a workbench-managed agent conversation into the full workbench workspace', async () => {
+    const openWorkbench = vi.fn();
+    await render(<ChatPanel onClose={() => {}} onOpenWorkbench={openWorkbench} />);
+    await vi.waitFor(() => expect(openWorkbench).toHaveBeenCalledWith('ses_1'));
+  });
+
   it('sends a message to the same root session through /messages, never through the side chat', async () => {
     pendingPermission = false;
     await render(<ChatPanel onClose={() => {}} />);

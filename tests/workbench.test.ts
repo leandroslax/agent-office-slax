@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Workbench } from '../server/workbench.ts';
 import { OfficeEngine } from '../shared/engine.ts';
 import type { WorkSession } from '../shared/workbench.ts';
@@ -101,6 +101,63 @@ describe('real OpenCode workbench gateway', () => {
     expect(result.status).toBe(200); expect(result.body).toContain('Concluído'); expect(result.body).toContain('npm test');
     expect(result.body).not.toContain('SENSITIVE123'); expect(result.body).not.toContain('not-visible'); expect(result.body).not.toContain('perm_other');
   });
+  it('streams live answer text from deltas, hides reasoning, and clears it at the end of the run', async () => {
+    const session = await create();
+    messages = [{
+      info: { id: 'msg_live', role: 'assistant', time: { created: 10 } },
+      parts: [
+        { id: 'prt_reason', type: 'reasoning', text: '' },
+        { id: 'prt_answer', type: 'text', text: '' },
+      ],
+    }];
+    work.consume({ payload: { type: 'message.updated', properties: { sessionID: session, info: { id: 'msg_live', role: 'assistant' } } } });
+    work.consume({ payload: { type: 'message.part.updated', properties: { sessionID: session, part: { id: 'prt_reason', messageID: 'msg_live', sessionID: session, type: 'reasoning', text: '' } } } });
+    work.consume({ payload: { type: 'message.part.updated', properties: { sessionID: session, part: { id: 'prt_answer', messageID: 'msg_live', sessionID: session, type: 'text', text: '' } } } });
+    work.consume({ payload: { type: 'message.part.delta', properties: { sessionID: session, messageID: 'msg_live', partID: 'prt_reason', field: 'text', delta: 'SECRET REASONING' } } });
+    work.consume({ payload: { type: 'message.part.delta', properties: { sessionID: session, messageID: 'msg_live', partID: 'prt_answer', field: 'text', delta: 'Olá' } } });
+    work.consume({ payload: { type: 'message.part.delta', properties: { sessionID: session, messageID: 'msg_live', partID: 'prt_answer', field: 'text', delta: ' mundo' } } });
+    const live = (await request(`/sessions/${session}`)).json<{ messages: { parts: { text?: string }[] }[] }>();
+    expect(live.messages).toHaveLength(1);
+    expect(live.messages[0].parts.map(p => p.text)).toEqual(['Olá mundo']);
+    expect(JSON.stringify(live)).not.toContain('SECRET REASONING');
+
+    work.consume({ payload: { type: 'session.idle', properties: { sessionID: session } } });
+    messages = [{
+      info: { id: 'msg_live', role: 'assistant', time: { created: 10, completed: 20 } },
+      parts: [
+        { id: 'prt_reason', type: 'reasoning', text: 'SECRET REASONING' },
+        { id: 'prt_answer', type: 'text', text: 'Olá mundo final' },
+      ],
+    }];
+    const final = (await request(`/sessions/${session}`)).json<{ messages: { parts: { text?: string; id?: string }[]; createdAt?: number; completedAt?: number }[] }>();
+    expect(final.messages[0].parts.map(p => p.text)).toEqual(['Olá mundo final']);
+    expect(final.messages[0].createdAt).toBe(10);
+    expect(final.messages[0].completedAt).toBe(20);
+  });
+
+  it('pushes authenticated change events for the selected conversation', async () => {
+    const session = await create();
+    expect((await request(`/sessions/${session}/stream`, undefined, { 'x-agent-office-chat': 'wrong' })).status).toBe(403);
+    const stream = await new Promise<{ req: http.ClientRequest; res: http.IncomingMessage; text: () => string; close: () => void }>((resolve, reject) => {
+      let text = '';
+      const req = http.get({
+        host: '127.0.0.1', port, path: `/api/workbench/sessions/${session}/stream`,
+        headers: { 'x-agent-office-chat': token },
+      }, (res) => {
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => { text += chunk; });
+        resolve({ req, res, text: () => text, close: () => { req.destroy(); res.destroy(); } });
+      });
+      req.on('error', reject);
+    });
+    try {
+      work.consume({ payload: { type: 'session.status', properties: { sessionID: session, status: { type: 'busy' } } } });
+      await vi.waitFor(() => expect(stream.text()).toContain('event: change'));
+    } finally {
+      stream.close();
+    }
+  });
+
   it('shows the real tool failure and retrying subagent instead of an empty answer', async () => {
     const session = await create();
     messages = [{ info: { id: 'msg_empty', role: 'assistant' }, parts: [{ type: 'text', text: '' }] }, { info: { id: 'msg_task', role: 'assistant' }, parts: [{ type: 'tool', tool: 'task', state: { status: 'error', error: 'NVIDIA HTTP 429', input: { description: 'QA' } } }] }];

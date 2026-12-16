@@ -44,6 +44,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   const fullscreen = useFullscreen();
   const [workbenchEnabled, setWorkbenchEnabled] = useState(false);
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
+  const [workbenchSession, setWorkbenchSession] = useState<string | null>(null);
   useEffect(() => {
     if (mode !== 'live') return;
     const controller = new AbortController();
@@ -64,16 +65,26 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   }, []);
 
   const closeChat = useCallback(() => useOfficeStore.getState().closeChat(), []);
+  const closeWorkbench = useCallback(() => {
+    setWorkbenchOpen(false);
+    setWorkbenchSession(null);
+  }, []);
+  const openWorkbench = useCallback((sessionId: string | null = null) => {
+    const store = useOfficeStore.getState();
+    if (store.chatKey) store.closeChat();
+    setWorkbenchSession(sessionId);
+    setWorkbenchOpen(true);
+  }, []);
 
   const onEscape = useCallback(() => {
-    if (workbenchOpen) return setWorkbenchOpen(false);
+    if (workbenchOpen) return closeWorkbench();
     const st = useOfficeStore.getState();
     if (st.chatKey) return st.closeChat();
     if (st.viewMode !== 'overview') return st.setView('overview');
     if (openMenu) return setOpenMenu(null);
     if (!isDesktop && drawerOpen) return setDrawerOpen(false);
     closeDetail();
-  }, [openMenu, isDesktop, drawerOpen, closeDetail, workbenchOpen]);
+  }, [openMenu, isDesktop, drawerOpen, closeDetail, workbenchOpen, closeWorkbench]);
 
   useKeyboardShortcuts({ toggleSidebar, toggleFullscreen: fullscreen.toggle, onEscape });
 
@@ -106,7 +117,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
         openMenu={openMenu}
         setOpenMenu={setOpenMenu}
         fullscreen={fullscreen}
-        onOpenWorkbench={workbenchEnabled ? () => setWorkbenchOpen(true) : undefined}
+        onOpenWorkbench={workbenchEnabled ? () => openWorkbench() : undefined}
       />
 
       <div className="relative flex min-h-0 flex-1">
@@ -154,8 +165,8 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
           <FirstPersonHud />
         </main>
 
-        {chatOpen ? <ChatPanel onClose={closeChat} /> : selectedKey && <DetailPanel onClose={closeDetail} />}
-        {workbenchOpen && <WorkbenchPanel onClose={() => setWorkbenchOpen(false)} />}
+        {chatOpen ? <ChatPanel onClose={closeChat} onOpenWorkbench={openWorkbench} /> : selectedKey && <DetailPanel onClose={closeDetail} />}
+        {workbenchOpen && <WorkbenchPanel initialSessionId={workbenchSession} onClose={closeWorkbench} />}
       </div>
     </div>
   );

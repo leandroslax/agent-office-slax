@@ -1,11 +1,25 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+/**
+ * Full conversation workspace for a workbench project.
+ *
+ * The sidebar is a searchable conversation history. The main column is a wide,
+ * real-time OpenCode conversation with Markdown, copy controls and clear run
+ * status. An existing conversation can be opened directly with initialSessionId.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { WorkbenchInfo, WorkConversation, WorkSession } from '../../shared/workbench.ts';
-import { workbenchRequest } from '../data/workbench.ts';
+import { subscribeWorkbenchSession, workbenchRequest } from '../data/workbench.ts';
 import { useT } from '../i18n/index.ts';
-import { useOfficeStore } from '../state/store.ts';
-import { IconClose } from './icons.tsx';
+import { useOfficeStore, type ChatMessage } from '../state/store.ts';
+import { IconClose, IconPlus, IconSidebar } from './icons.tsx';
+import { WorkMessageView } from './WorkMessageView.tsx';
 import { WorkPermissionCard } from './WorkPermissionCard.tsx';
 import { WorkQuestionCard } from './WorkQuestionCard.tsx';
+import { cx } from './ui.tsx';
+
+interface Props {
+  onClose: () => void;
+  initialSessionId?: string | null;
+}
 
 function api<T>(route: string, token?: string, body?: unknown): Promise<T> {
   return workbenchRequest<T>(route, {
@@ -14,157 +28,615 @@ function api<T>(route: string, token?: string, body?: unknown): Promise<T> {
   });
 }
 
-const field = 'w-full rounded-lg border border-ink-600 bg-ink-950 px-3 py-2 text-sm text-ink-100 outline-none focus:border-brand-400 disabled:opacity-50';
-const button = 'rounded-lg border border-ink-600 px-3 py-2 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40';
+const field = 'w-full rounded-lg border border-ink-600 bg-ink-950 px-3 py-2 text-sm text-ink-100 outline-none placeholder:text-ink-400 focus:border-brand-400 disabled:opacity-50';
+const button = 'rounded-lg border border-ink-600 px-3 py-2 text-sm text-ink-100 transition-colors hover:bg-ink-700 disabled:opacity-40';
 
-export function WorkbenchPanel({ onClose }: { onClose: () => void }) {
-  const pt = useOfficeStore(s => s.settings.locale === 'pt-BR');
+function sameDay(a: Date, b: Date) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+function dayLabel(ts: number, pt: boolean): string {
+  const date = new Date(ts), today = new Date();
+  if (sameDay(date, today)) return pt ? 'Hoje' : 'Today';
+  const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+  if (sameDay(date, yesterday)) return pt ? 'Ontem' : 'Yesterday';
+  return date.toLocaleDateString(pt ? 'pt-BR' : 'en', { day: '2-digit', month: 'short', year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
+}
+
+function sessionDate(ts: number, pt: boolean): string {
+  const date = new Date(ts), today = new Date();
+  if (sameDay(date, today)) return date.toLocaleTimeString(pt ? 'pt-BR' : 'en', { hour: '2-digit', minute: '2-digit' });
+  const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+  if (sameDay(date, yesterday)) return pt ? 'Ontem' : 'Yesterday';
+  return date.toLocaleDateString(pt ? 'pt-BR' : 'en', { day: '2-digit', month: 'short' });
+}
+
+function DaySeparator({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 py-1">
+      <span className="h-px flex-1 bg-ink-700" />
+      <span className="text-[10px] font-medium tracking-wide text-ink-500 uppercase">{children}</span>
+      <span className="h-px flex-1 bg-ink-700" />
+    </div>
+  );
+}
+
+export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
+  const pt = useOfficeStore((s) => s.settings.locale === 'pt-BR');
   const t = useT();
   const label = (a: string, b: string) => pt ? a : b;
   const [info, setInfo] = useState<WorkbenchInfo>({ enabled: true });
   const [project, setProject] = useState('');
   const [selected, setSelected] = useState('');
   const [conversation, setConversation] = useState<WorkConversation | null>(null);
+  const [loadingConversation, setLoadingConversation] = useState(false);
   const [projectDraft, setProjectDraft] = useState('');
   const [draft, setDraft] = useState('');
-  const [agent, setAgent] = useState('build');
+  const [agent, setAgent] = useState<'build' | 'plan'>('build');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [awaiting, setAwaiting] = useState(false);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const bottom = useRef<HTMLDivElement>(null);
-  const current = useRef(selected); current.current = selected;
+  const [sessionQuery, setSessionQuery] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [atBottom, setAtBottom] = useState(true);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const awaitingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bubbleSignature = useRef('');
+  const agents = useOfficeStore((s) => s.agents);
+
+  const clearAwaiting = useCallback(() => {
+    if (awaitingTimer.current) { clearTimeout(awaitingTimer.current); awaitingTimer.current = null; }
+    setAwaiting(false);
+  }, []);
+  useEffect(() => () => { if (awaitingTimer.current) clearTimeout(awaitingTimer.current); }, []);
 
   const loadInfo = useCallback(async () => {
-    const value = await api<WorkbenchInfo>(''); setInfo(value); return value;
+    const value = await api<WorkbenchInfo>('');
+    setInfo(value);
+    return value;
   }, []);
+
   useEffect(() => {
     let active = true;
-    void api<WorkbenchInfo>('').then(value => {
-      if (!active) return; setInfo(value);
-      let saved = ''; try { saved = localStorage.getItem('office-workbench-session') || ''; } catch {}
-      const session = value.sessions?.find(s => s.id === saved) || value.sessions?.at(-1);
-      setProject(session?.project || value.projects?.[0]?.name || '');
-      setSelected(session?.id || ''); input.current?.focus();
-    }).catch(e => { if (active) setError(String(e.message)); });
+    void api<WorkbenchInfo>('').then((value) => {
+      if (!active) return;
+      setInfo(value);
+      let saved = '';
+      try { saved = localStorage.getItem('office-workbench-session') || ''; } catch { /* private mode */ }
+      const sorted = [...(value.sessions || [])].sort((a, b) => b.createdAt - a.createdAt);
+      const target = (initialSessionId && sorted.find((s) => s.id === initialSessionId))
+        || (saved ? sorted.find((s) => s.id === saved) : undefined)
+        || sorted[0];
+      setProject(target?.project || value.projects?.[0]?.name || '');
+      setSelected(target?.id || '');
+    }).catch((caught) => { if (active) setError((caught as Error).message); });
     return () => { active = false; };
-  }, []);
-  useEffect(() => {
-    if (!selected) { setConversation(null); return; }
-    let active = true, pending = false;
-    const poll = async () => {
-      if (pending) return; pending = true;
-      try {
-        const value = await api<WorkConversation>(`/sessions/${selected}`);
-        if (active && current.current === selected) { setConversation(value); setError(''); }
-      } catch (e) { if (active) setError((e as Error).message); }
-      finally { pending = false; }
-    };
-    void poll(); const timer = setInterval(() => { void poll(); }, 1800);
-    try { localStorage.setItem('office-workbench-session', selected); } catch {}
-    return () => { active = false; clearInterval(timer); };
-  }, [selected]);
-  const messages = conversation?.messages;
-  useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest' }); }, [messages]);
-  useEffect(() => {
-    if (conversation?.status !== 'idle' || conversation?.messages.at(-1)?.role === 'assistant') setAwaiting(false);
-  }, [conversation]);
+  }, [initialSessionId]);
 
-  const perform = async (action: () => Promise<void>) => {
-    setError(''); setSending(true);
-    try { await action(); } catch (e) { setError((e as Error).message); } finally { setSending(false); }
-  };
-  const createProject = (event: FormEvent) => {
-    event.preventDefault();
-    void perform(async () => {
-      await api('/projects', info.token, { name: projectDraft });
-      await loadInfo(); setProject(projectDraft); setSelected(''); setConversation(null); setProjectDraft('');
+  useEffect(() => {
+    if (selected) { try { localStorage.setItem('office-workbench-session', selected); } catch { /* private mode */ } }
+  }, [selected]);
+
+  useEffect(() => {
+    if (project && !sidebarOpen) inputRef.current?.focus({ preventScroll: true });
+  }, [project, sidebarOpen]);
+
+  // Real conversation loading. SSE wakes this effect for OpenCode deltas and
+  // permission changes; polling remains a fallback if the stream cannot connect.
+  useEffect(() => {
+    if (!selected) { setConversation(null); setLoadingConversation(false); return; }
+    let active = true, pending = false, dirty = false;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let streamAbort: AbortController | undefined;
+    setConversation(null); setLoadingConversation(true); setError(''); setAtBottom(true);
+    const load = async () => {
+      if (pending) { dirty = true; return; }
+      pending = true;
+      try {
+        const value = await api<WorkConversation>(`/sessions/${encodeURIComponent(selected)}`);
+        if (!active) return;
+        setConversation(value); setError(''); setLoadingConversation(false);
+      } catch (caught) {
+        if (active) { setLoadingConversation(false); setError((caught as Error).message); }
+      } finally {
+        pending = false;
+        if (dirty && active) { dirty = false; void load(); }
+      }
+    };
+    const schedule = () => {
+      if (refreshTimer) return;
+      refreshTimer = setTimeout(() => { refreshTimer = undefined; if (active) void load(); }, 120);
+    };
+    const connect = async () => {
+      if (!active || !info.token) return;
+      streamAbort = new AbortController();
+      try {
+        await subscribeWorkbenchSession(selected, info.token, schedule, streamAbort.signal);
+      } catch (caught) {
+        if (!active || (caught as Error).name === 'AbortError') return;
+      }
+      if (active) reconnectTimer = setTimeout(() => { reconnectTimer = undefined; void connect(); }, 2500);
+    };
+    void load();
+    const pollTimer = setInterval(() => { void load(); }, 4000);
+    void connect();
+    return () => {
+      active = false;
+      clearInterval(pollTimer);
+      if (refreshTimer) clearTimeout(refreshTimer);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      streamAbort?.abort();
+    };
+  }, [selected, info.token]);
+
+  const refresh = useCallback(async () => {
+    if (!selected) return;
+    try {
+      const value = await api<WorkConversation>(`/sessions/${encodeURIComponent(selected)}`);
+      setConversation(value); setError('');
+    } catch (caught) { setError((caught as Error).message); }
+  }, [selected]);
+
+  const principal = Object.values(agents).find((agent) => agent.provider === 'opencode' && agent.kind === 'main' && agent.sessionId === selected);
+
+  // Mirror completed assistant replies into the 3D speech bubble, matching the
+  // previous side conversation while keeping the live transcript in this panel.
+  useEffect(() => {
+    if (!principal || !conversation) return;
+    const list: ChatMessage[] = conversation.messages.slice(-8).flatMap((message) => {
+      if (message.role !== 'assistant') return [];
+      const text = message.parts.filter((part) => part.type === 'text' && part.text?.trim()).map((part) => part.text).join('\n').trim();
+      if (!text) return [];
+      return [{ id: `wb-${message.id}`, role: 'agent' as const, text, ts: 0 }];
     });
-  };
-  const createSession = async (): Promise<WorkSession> => {
+    const signature = JSON.stringify(list);
+    if (signature !== bubbleSignature.current) {
+      bubbleSignature.current = signature;
+      useOfficeStore.getState().setChatBubble(principal.key, list);
+    }
+  }, [principal, conversation]);
+
+  useEffect(() => {
+    if (!conversation) return;
+    if (conversation.status !== 'idle' || conversation.messages.at(-1)?.role === 'assistant') clearAwaiting();
+  }, [conversation, clearAwaiting]);
+
+  useEffect(() => {
+    if (!atBottom) return;
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [conversation, atBottom]);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+  }, [draft]);
+
+  const projectSessions = useMemo(
+    () => [...(info.sessions || [])].filter((s) => s.project === project).sort((a, b) => b.createdAt - a.createdAt),
+    [info.sessions, project],
+  );
+  const sessions = useMemo(() => {
+    const query = sessionQuery.trim().toLowerCase();
+    return query ? projectSessions.filter((s) => s.title.toLowerCase().includes(query)) : projectSessions;
+  }, [projectSessions, sessionQuery]);
+  const currentSession = info.sessions?.find((s) => s.id === selected);
+
+  const pendingPermissions = conversation?.permissions ?? [];
+  const pendingQuestions = conversation?.questions ?? [];
+  const blocked = pendingPermissions.length > 0 || pendingQuestions.length > 0;
+  const running = awaiting || (!!conversation?.status && conversation.status !== 'idle');
+  const working = running || blocked;
+  const retrying = conversation?.status === 'retry' || !!conversation?.runs?.some((run) => run.status === 'retry');
+  const fullAccess = conversation?.session.fullAccess === true;
+  const hasMessages = (conversation?.messages.length ?? 0) > 0;
+  const statusKey = blocked ? 'waiting' : retrying ? 'retry' : running ? 'working' : 'idle';
+  const statusLabel = conversation
+    ? t(`work.status.${statusKey}`)
+    : selected ? label('Carregando…', 'Loading…') : label('Ocioso', 'Idle');
+  const statusDot = statusKey === 'working' ? 'bg-state-working' : statusKey === 'waiting' || statusKey === 'retry' ? 'bg-state-waiting' : 'bg-ink-500';
+  const projectForm = (
+    <form onSubmit={createProject} className="mt-2 space-y-2">
+      <input className={field} aria-label={label('Nome do novo projeto', 'New project name')} value={projectDraft} onChange={(event) => setProjectDraft(event.target.value.toLowerCase())} placeholder="meu-projeto" maxLength={48} pattern="[a-z0-9][a-z0-9_-]*" required />
+      <button className={button + ' w-full'} disabled={sending || !info.token}>{label('Criar projeto', 'Create project')}</button>
+    </form>
+  );
+
+  async function perform(action: () => Promise<void>) {
+    setError(''); setSending(true);
+    try { await action(); } catch (caught) { setError((caught as Error).message); } finally { setSending(false); }
+  }
+
+  function createProject(event: FormEvent) {
+    event.preventDefault();
+    const name = projectDraft.trim();
+    if (!name) return;
+    void perform(async () => {
+      await api('/projects', info.token, { name });
+      await loadInfo(); setProject(name); setSelected(''); setConversation(null); setProjectDraft(''); setSessionQuery(''); setSidebarOpen(false); inputRef.current?.focus();
+    });
+  }
+
+  async function createSession(): Promise<WorkSession> {
     const session = await api<WorkSession>(`/projects/${project}/sessions`, info.token, {});
-    await loadInfo(); setSelected(session.id); setConversation(null); return session;
-  };
-  const send = (event: FormEvent) => {
-    event.preventDefault(); if (!draft.trim() || !project || sending) return;
+    await loadInfo(); setSelected(session.id); setConversation(null);
+    return session;
+  }
+
+  function selectSession(id: string) {
+    clearAwaiting(); setSelected(id); setSidebarOpen(false); setError('');
+  }
+
+  function selectProject(name: string) {
+    clearAwaiting(); setProject(name); setSelected(''); setConversation(null); setSessionQuery(''); setError('');
+  }
+
+  function newConversation() {
+    if (!project) return;
+    clearAwaiting(); setSelected(''); setConversation(null); setDraft(''); setError(''); setAtBottom(true); setSidebarOpen(false); inputRef.current?.focus();
+  }
+
+  function scrollToBottom() {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    setAtBottom(true);
+  }
+
+  function send(event?: FormEvent) {
+    event?.preventDefault();
     const message = draft.trim();
+    if (!message || !project || !info.token || sending || working || (!!selected && !conversation)) return;
     void perform(async () => {
       const sessionID = selected || (await createSession()).id;
       await api(`/sessions/${sessionID}/messages`, info.token, { message, agent });
-      setDraft(''); setAwaiting(true); await loadInfo();
-      setConversation(await api<WorkConversation>(`/sessions/${sessionID}`));
+      setDraft(''); setAwaiting(true); setAtBottom(true);
+      if (awaitingTimer.current) clearTimeout(awaitingTimer.current);
+      awaitingTimer.current = setTimeout(() => { awaitingTimer.current = null; setAwaiting(false); }, 4000);
+      await loadInfo();
+      setConversation(await api<WorkConversation>(`/sessions/${encodeURIComponent(sessionID)}`));
+    });
+  }
+
+  function onDraftKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      if (!working && !sending && draft.trim() && project && info.token && (!selected || conversation)) {
+        event.preventDefault();
+        void send();
+      }
+    }
+  }
+
+  const stop = () => {
+    if (!selected || !info.token) return;
+    void perform(async () => {
+      await api(`/sessions/${encodeURIComponent(selected)}/abort`, info.token, {});
+      clearAwaiting();
+      await refresh();
     });
   };
-  const refresh = async () => { if (selected) setConversation(await api<WorkConversation>(`/sessions/${selected}`)); };
-  const running = awaiting || (conversation?.status && conversation.status !== 'idle');
-  const fullAccess = conversation?.session.fullAccess === true;
-  const sessions = info.sessions?.filter(s => s.project === project) || [];
-  const retrying = conversation?.runs?.some(run => run.status === 'retry');
-  const setAccess = (enabled: boolean) => { void perform(async () => {
-    await api(`/sessions/${selected}/access`, info.token, { enabled });
-    await refresh();
-    await loadInfo();
-  }); };
-  const toolStatus = (status?: string) => ({ running: label('Em execução', 'Running'), pending: label('Aguardando', 'Pending'), completed: label('Concluído', 'Completed'), error: label('Falhou', 'Failed') }[status || ''] || status);
-  const providerError = (error: string) => /\b429\b|Too Many Requests/i.test(error)
-    ? label('A NVIDIA limitou as requisições (HTTP 429). Esta tentativa falhou após as repetições do OpenCode.', 'NVIDIA rate limited the requests (HTTP 429). This attempt failed after OpenCode retries.') : error;
+
+  const setAccess = (enabled: boolean) => {
+    if (!selected || !info.token) return;
+    void perform(async () => {
+      await api(`/sessions/${encodeURIComponent(selected)}/access`, info.token, { enabled });
+      await refresh(); await loadInfo();
+    });
+  };
+
+  const reply = (permissionID: string, value: 'once' | 'reject') => {
+    if (!selected || !info.token) return;
+    void perform(async () => {
+      await api(`/sessions/${encodeURIComponent(selected)}/permissions/${encodeURIComponent(permissionID)}`, info.token, { reply: value });
+      await refresh();
+    });
+  };
+
+  const answer = (questionID: string, answers: string[][]) => {
+    if (!selected || !info.token) return;
+    void perform(async () => {
+      await api(`/sessions/${encodeURIComponent(selected)}/questions/${encodeURIComponent(questionID)}`, info.token, { answers });
+      await refresh();
+    });
+  };
+
+  const rejectQuestion = (questionID: string) => {
+    if (!selected || !info.token) return;
+    void perform(async () => {
+      await api(`/sessions/${encodeURIComponent(selected)}/questions/${encodeURIComponent(questionID)}`, info.token, { reject: true });
+      await refresh();
+    });
+  };
+
+  const suggestions = [
+    label('Criar uma página inicial simples e explicar como testar.', 'Build a simple homepage and explain how to test it.'),
+    label('Analisar os arquivos deste projeto e apontar melhorias.', 'Review this project’s files and point out improvements.'),
+    label('Rodar os testes e corrigir os erros.', 'Run the tests and fix failing checks.'),
+  ];
+  const messageNodes: ReactNode[] = [];
+  let previousDay = '';
+  for (const message of conversation?.messages ?? []) {
+    if (message.createdAt) {
+      const day = new Date(message.createdAt).toDateString();
+      if (day !== previousDay) {
+        previousDay = day;
+        messageNodes.push(<DaySeparator key={`day-${day}`}>{dayLabel(message.createdAt, pt)}</DaySeparator>);
+      }
+    }
+    messageNodes.push(<WorkMessageView key={message.id} message={message} agentName="OpenCode" />);
+  }
+
+  const canSend = !!project && !!info.token && !!draft.trim() && !sending && !working && (!selected || !!conversation);
+  const runStatus = (value: string) => value === 'retry' ? label('Aguardando NVIDIA', 'Waiting for NVIDIA') : value === 'busy' ? label('Trabalhando', 'Working') : label('Ocioso', 'Idle');
 
   return (
-    <div className="absolute inset-0 z-40 bg-black/60 p-2 sm:p-5" onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="workbench-title" className="mx-auto flex h-full max-w-6xl flex-col overflow-hidden rounded-xl border border-ink-600 bg-ink-900 shadow-2xl">
-        <header className="flex items-center gap-3 border-b border-ink-700 px-4 py-3">
-          <div className="min-w-0 flex-1"><h2 id="workbench-title" className="font-semibold">{label('Chat de trabalho', 'Work chat')}</h2>
-            <p className="text-xs text-ink-300">OpenCode · NVIDIA · {label('arquivos e histórico salvos', 'saved files and history')}</p></div>
-          <button onClick={onClose} className={button} aria-label={label('Fechar chat de trabalho', 'Close work chat')}><IconClose size={18} /></button>
+    <div
+      className="absolute inset-0 z-40 bg-black/70 p-0 backdrop-blur-[1px] sm:p-4"
+      onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Escape') onClose(); }}
+    >
+      <section role="dialog" aria-modal="true" aria-labelledby="workbench-title" className="mx-auto flex h-full w-full max-w-[1500px] flex-col overflow-hidden border border-ink-700 bg-ink-900 shadow-2xl sm:rounded-2xl">
+        <header className="flex items-center gap-3 border-b border-ink-700 px-3 py-3 sm:px-4">
+          <button type="button" onClick={() => setSidebarOpen(true)} className="rounded-lg p-1.5 text-ink-300 hover:bg-ink-700 hover:text-ink-100 sm:hidden" aria-label={label('Abrir conversas', 'Open conversations')} title={label('Conversas', 'Conversations')}>
+            <IconSidebar size={18} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <h2 id="workbench-title" className="truncate font-semibold text-ink-100">{currentSession?.title || label('Chat de trabalho', 'Work chat')}</h2>
+            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-xs text-ink-400">
+              <span>OpenCode</span><span className="text-ink-500">·</span><span>NVIDIA</span>
+              {project && <><span className="text-ink-500">·</span><span className="truncate">{project}</span></>}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-ink-300 transition-colors hover:bg-ink-700 hover:text-ink-100" aria-label={label('Fechar', 'Close')} title={label('Fechar (Esc)', 'Close (Esc)')}>
+            <IconClose size={18} />
+          </button>
         </header>
+
         {fullAccess && (
           <div role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-state-waiting/40 bg-state-waiting/10 px-4 py-2 text-xs text-state-waiting">
             <strong>{t('work.fullAccess')}</strong>
             <span className="min-w-0 flex-1 text-ink-300">{t('work.fullAccess.note')}</span>
-            <button disabled={sending} className="underline disabled:opacity-40" onClick={() => setAccess(false)}>{t('work.fullAccess.revoke')}</button>
+            <button type="button" disabled={sending} className="underline disabled:opacity-40" onClick={() => setAccess(false)}>{t('work.fullAccess.revoke')}</button>
           </div>
         )}
-        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-          <aside className="shrink-0 overflow-y-auto border-b border-ink-700 p-3 sm:w-64 sm:border-r sm:border-b-0">
-            <label className="text-xs text-ink-300" htmlFor="work-project">{label('Projeto', 'Project')}</label>
-            <select id="work-project" value={project} className={field} disabled={sending} onChange={e => { setProject(e.target.value); setSelected(''); setConversation(null); setAwaiting(false); }}>
+
+        <div className="relative flex min-h-0 flex-1">
+          {sidebarOpen && <button type="button" className="absolute inset-0 z-20 bg-black/50 sm:hidden" aria-label={label('Fechar conversas', 'Close conversations')} onClick={() => setSidebarOpen(false)} />}
+          <aside className={cx(
+            'absolute inset-y-0 left-0 z-30 flex w-80 max-w-[86%] flex-col overflow-y-auto border-r border-ink-700 bg-ink-900 p-3 transition-transform duration-200 sm:static sm:z-auto sm:w-72 sm:max-w-none sm:translate-x-0',
+            sidebarOpen ? 'translate-x-0' : '-translate-x-full',
+          )}>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-[11px] font-semibold tracking-wider text-ink-400 uppercase">{label('Conversas', 'Conversations')}</h3>
+              <button type="button" onClick={() => setSidebarOpen(false)} className="rounded p-1 text-ink-300 hover:text-ink-100 sm:hidden" aria-label={label('Fechar conversas', 'Close conversations')}>
+                <IconClose size={16} />
+              </button>
+            </div>
+
+            <label htmlFor="work-project" className="text-[11px] text-ink-400">{label('Projeto', 'Project')}</label>
+            <select id="work-project" value={project} className={field} disabled={sending} onChange={(event) => selectProject(event.target.value)}>
               <option value="">{label('Selecione um projeto', 'Select a project')}</option>
-              {info.projects?.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+              {info.projects?.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
             </select>
-            <form onSubmit={createProject} className="mt-3 flex gap-2 sm:flex-col">
-              <input className={field} aria-label={label('Nome do novo projeto', 'New project name')} value={projectDraft} onChange={e => setProjectDraft(e.target.value.toLowerCase())} placeholder="meu-projeto" maxLength={48} pattern="[a-z0-9][a-z0-9_-]*" required />
-              <button className={button} disabled={sending || !info.token}>{label('Criar projeto', 'Create project')}</button>
-            </form>
-            <button className={button + ' mt-4 w-full'} disabled={!project || sending} onClick={() => { setSelected(''); setConversation(null); setDraft(''); setAwaiting(false); input.current?.focus(); }}>{label('+ Nova conversa', '+ New conversation')}</button>
-            <div className="mt-3 hidden space-y-1 sm:block">
-              {[...sessions].reverse().map(s => <button key={s.id} className={'w-full rounded-lg p-2 text-left text-xs ' + (selected === s.id ? 'bg-brand-400/15 text-brand-300' : 'text-ink-200 hover:bg-ink-700')} onClick={() => { setSelected(s.id); setConversation(null); setAwaiting(false); setError(''); }}>{s.title}</button>)}
+
+            <button type="button" className={button + ' mt-2 flex w-full items-center justify-center gap-1.5'} disabled={!project || sending} onClick={newConversation}>
+              <IconPlus size={14} />{label('Nova conversa', 'New conversation')}
+            </button>
+
+            {projectSessions.length > 0 && (
+              <input
+                className="mt-3 w-full rounded-lg border border-ink-700 bg-ink-950 px-2.5 py-1.5 text-xs text-ink-100 outline-none placeholder:text-ink-500 focus:border-brand-400"
+                value={sessionQuery}
+                onChange={(event) => setSessionQuery(event.target.value)}
+                placeholder={label('Buscar conversas', 'Search conversations')}
+                aria-label={label('Buscar conversas', 'Search conversations')}
+              />
+            )}
+
+            <div className="mt-2 space-y-1">
+              {sessions.map((session) => {
+                const active = selected === session.id;
+                return (
+                  <button
+                    key={session.id}
+                    type="button"
+                    onClick={() => selectSession(session.id)}
+                    className={cx('block w-full rounded-lg px-2.5 py-2 text-left transition-colors', active ? 'bg-brand-400/15 text-brand-200' : 'text-ink-300 hover:bg-ink-800 hover:text-ink-100')}
+                  >
+                    <span className="block truncate text-xs font-medium">{session.title}</span>
+                    <span className="mt-0.5 block text-[10px] text-ink-500">{sessionDate(session.createdAt, pt)}</span>
+                  </button>
+                );
+              })}
+              {sessions.length === 0 && (
+                <p className="px-1 py-3 text-[11px] leading-relaxed text-ink-500">
+                  {sessionQuery ? label('Nenhuma conversa encontrada.', 'No conversation found.') : label('Nenhuma conversa ainda.', 'No conversations yet.')}
+                </p>
+              )}
             </div>
-            {sessions.length > 0 && <select className={field + ' mt-2 sm:hidden'} aria-label={label('Conversa', 'Conversation')} value={selected} onChange={e => { setSelected(e.target.value); setConversation(null); setAwaiting(false); setError(''); }}><option value="">{label('Nova conversa', 'New conversation')}</option>{sessions.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select>}
-            <p className="mt-4 text-xs leading-relaxed text-ink-400">{label('Os projetos deste chat ficam separados dos sistemas publicados no servidor.', 'These projects are separate from the systems published on your server.')}</p>
+
+            <div className="mt-4 border-t border-ink-700 pt-3">
+              {info.projects?.length ? (
+                <details>
+                  <summary className="cursor-pointer text-xs text-ink-400 hover:text-ink-200">{label('Novo projeto', 'New project')}</summary>
+                  {projectForm}
+                </details>
+              ) : (
+                <div>
+                  <p className="text-xs font-medium text-ink-300">{label('Crie um projeto', 'Create a project')}</p>
+                  {projectForm}
+                </div>
+              )}
+            </div>
+
+            <p className="mt-4 rounded-lg border border-ink-700/80 bg-ink-950/50 p-2 text-[11px] leading-relaxed text-ink-400">
+              {label('Projetos em /workspace. O agente roda no host Linux; com Acesso total, pode executar comandos e publicar.', 'Projects live in /workspace. The agent runs on the Linux host; with Full access, it can run commands and publish.')}
+            </p>
           </aside>
+
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex items-center justify-between border-b border-ink-700 px-4 py-2 text-xs text-ink-300">
-              <span>{project || label('Crie um projeto para começar', 'Create a project to start')}</span>
-              <span aria-live="polite">{conversation?.permissions.length || conversation?.questions.length ? label('Aguardando sua resposta', 'Waiting for you') : retrying ? label('Aguardando a NVIDIA…', 'Waiting for NVIDIA…') : running ? label('Trabalhando…', 'Working…') : label('Ocioso', 'Idle')}</span>
-              {running && selected && <button className="text-state-error underline" disabled={sending} onClick={() => { void perform(async () => { await api(`/sessions/${selected}/abort`, info.token, {}); setAwaiting(false); await refresh(); }); }}>{label('Interromper', 'Stop')}</button>}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-ink-700 px-4 py-2 text-[11px] text-ink-300">
+              <span className={cx('inline-flex size-1.5 rounded-full', statusDot)} aria-hidden="true" />
+              <span className="font-mono tracking-wide uppercase">{statusLabel}</span>
+              {!!conversation?.runs?.length && (
+                <>
+                  <span className="text-ink-500">·</span>
+                  <span>{t('work.subagents', { active: conversation.runs.filter((run) => run.status !== 'idle').length, total: conversation.runs.length })}</span>
+                </>
+              )}
+              <span className="min-w-0 flex-1" />
+              {running && selected && (
+                <button type="button" className="text-xs text-state-error underline disabled:opacity-40" disabled={sending} onClick={stop}>{t('chat.stop')}</button>
+              )}
             </div>
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
-              {!!conversation?.runs?.length && <div className="rounded-lg border border-ink-600 p-3 text-xs"><h3 className="mb-2 font-semibold text-ink-200">{label('Atividade dos agentes', 'Agent activity')}</h3>{conversation.runs.map(run => <div key={run.id} className="mb-2"><div className="flex justify-between gap-2"><span className="truncate">{run.label}</span><span className={run.status === 'retry' ? 'text-state-waiting' : 'text-ink-300'}>{run.status === 'retry' ? label('Aguardando NVIDIA', 'Waiting for NVIDIA') : run.status === 'busy' ? label('Trabalhando', 'Working') : label('Ocioso', 'Idle')}</span></div>{run.status === 'retry' && <p className="mt-1 text-state-waiting">{label('Limite temporário da API. O OpenCode fará nova tentativa.', 'Temporary API limit. OpenCode will retry.')}{run.attempt ? ` ${label('Tentativa', 'Attempt')} ${run.attempt}.` : ''}</p>}</div>)}</div>}
-              {!conversation?.messages.length && <div className="mx-auto max-w-xl py-8 text-sm leading-relaxed text-ink-300"><p className="mb-3 font-medium text-ink-100">{label('Peça um trabalho como no OpenCode.', 'Ask for work as you would in OpenCode.')}</p><p>{label('Exemplo: “Crie uma página inicial para minha empresa e me explique como testar.”', 'Example: “Build a homepage for my company and explain how to test it.”')}</p><p className="mt-3">{label('Use Planejar para discutir antes de implementar. Em Executar, o agente pode criar e editar arquivos do projeto. Comandos que exigirem permissão aparecerão aqui para você aprovar.', 'Use Plan to discuss before implementing. Build can create and edit project files. Commands requiring permission will appear here for approval.')}</p></div>}
-              {conversation?.messages.map(message => <article key={message.id} className={'rounded-xl border p-3 ' + (message.role === 'user' ? 'ml-5 border-brand-400/20 bg-brand-400/10' : 'mr-5 border-ink-700 bg-ink-950/60')}>
-                <div className="mb-2 text-xs font-semibold text-ink-300">{message.role === 'user' ? label('Você', 'You') : 'OpenCode · NVIDIA'}</div>
-                {message.parts.map((part, i) => part.type === 'text' ? <div key={i} className="whitespace-pre-wrap break-words text-sm leading-relaxed">{part.text}</div> : <details key={i} open={part.status === 'error' ? true : undefined} className={'my-2 rounded border p-2 text-xs ' + (part.status === 'error' ? 'border-state-error/50' : 'border-ink-700')}><summary className="cursor-pointer font-mono">{part.label || part.tool} · {toolStatus(part.status)}</summary>{part.error && <p className="mt-2 whitespace-pre-wrap break-words text-state-error">{providerError(part.error)}</p>}{part.output && <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-ink-300">{part.output}</pre>}<details className="mt-2 text-ink-400"><summary className="cursor-pointer">{label('Parâmetros da ferramenta', 'Tool parameters')}</summary><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all">{part.input}</pre></details></details>)}
-                {message.error && <p className="mt-2 text-sm text-state-error">{message.error}</p>}
-              </article>)}
-              {conversation?.permissions.map(permission => <WorkPermissionCard key={permission.id} permission={permission} fromSubagent={permission.sessionID !== selected} automatic={fullAccess} disabled={sending} onAllow={() => { void perform(async () => { await api(`/sessions/${selected}/permissions/${permission.id}`, info.token, { reply: 'once' }); await refresh(); }); }} onAllowAll={() => setAccess(true)} onDeny={() => { void perform(async () => { await api(`/sessions/${selected}/permissions/${permission.id}`, info.token, { reply: 'reject' }); await refresh(); }); }} />)}
-              {conversation?.questions.map(question => <WorkQuestionCard key={question.id} question={question} disabled={sending} answer={answers => { void perform(async () => { await api(`/sessions/${selected}/questions/${question.id}`, info.token, { answers }); await refresh(); }); }} reject={() => { void perform(async () => { await api(`/sessions/${selected}/questions/${question.id}`, info.token, { reject: true }); await refresh(); }); }} />)}
-              {running && !conversation?.permissions.length && !conversation?.questions.length && <p role="status" className="text-sm text-ink-300">{retrying ? label('Aguardando liberação da NVIDIA; os arquivos e o histórico estão preservados.', 'Waiting for NVIDIA; files and history are preserved.') : label('O OpenCode ainda está processando a tarefa. A resposta aparecerá aqui quando chegar.', 'OpenCode is still processing this task. The response will appear here when it arrives.')}</p>}
-              <div ref={bottom} />
+
+            <div className="relative flex min-h-0 flex-1">
+              <div ref={scrollRef} onScroll={(event) => {
+                const el = event.currentTarget;
+                setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 120);
+              }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-live="polite">
+                <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-5 sm:px-6">
+                  {!!conversation?.runs?.length && (
+                    <div className="rounded-xl border border-ink-700 bg-ink-900/50 p-3 text-xs">
+                      <h3 className="mb-2 font-semibold text-ink-200">{t('work.subagents', { active: conversation.runs.filter((run) => run.status !== 'idle').length, total: conversation.runs.length })}</h3>
+                      {conversation.runs.map((run) => (
+                        <div key={run.id} className="mb-2 last:mb-0">
+                          <div className="flex justify-between gap-2">
+                            <span className="truncate text-ink-300">{run.label}</span>
+                            <span className={run.status === 'retry' ? 'text-state-waiting' : 'text-ink-400'}>{runStatus(run.status)}</span>
+                          </div>
+                          {run.status === 'retry' && <p className="mt-1 text-state-waiting">{label('Limite temporário da API. O OpenCode fará nova tentativa.', 'Temporary API limit. OpenCode will retry.')}{run.attempt ? ` ${label('Tentativa', 'Attempt')} ${run.attempt}.` : ''}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {!project && (
+                    <div className="mx-auto max-w-md py-16 text-center text-sm leading-relaxed text-ink-400">
+                      <p className="font-medium text-ink-200">{label('Crie ou selecione um projeto', 'Create or select a project')}</p>
+                      <p className="mt-2">{label('Abra Conversas no painel lateral para escolher um projeto.', 'Open Conversations in the side panel to choose a project.')}</p>
+                    </div>
+                  )}
+
+                  {project && selected && !conversation && loadingConversation && (
+                    <div className="flex items-center justify-center gap-2 py-16 text-sm text-ink-400" role="status">
+                      <span className="inline-flex gap-1" aria-hidden="true">
+                        <span className="size-1.5 animate-bounce rounded-full bg-ink-500 [animation-delay:-0.3s]" />
+                        <span className="size-1.5 animate-bounce rounded-full bg-ink-500 [animation-delay:-0.15s]" />
+                        <span className="size-1.5 animate-bounce rounded-full bg-ink-500" />
+                      </span>
+                      {label('Carregando conversa…', 'Loading conversation…')}
+                    </div>
+                  )}
+
+                  {project && (!selected || conversation) && !hasMessages && !loadingConversation && (
+                    <div className="mx-auto max-w-lg py-8 text-center">
+                      <p className="text-base font-medium text-ink-100">{label('O que vamos construir?', 'What shall we build?')}</p>
+                      <p className="mt-2 text-sm leading-relaxed text-ink-400">{label('Descreva o pedido. Use Planejar para discutir ou Executar para alterar arquivos e rodar ferramentas.', 'Describe the task. Use Plan to discuss or Build to change files and run tools.')}</p>
+                      <div className="mt-5 space-y-2 text-left">
+                        {suggestions.map((suggestion) => (
+                          <button
+                            key={suggestion}
+                            type="button"
+                            onClick={() => { setDraft(suggestion); inputRef.current?.focus(); }}
+                            className="block w-full rounded-xl border border-ink-700 bg-ink-950/50 px-3 py-2 text-left text-sm text-ink-300 transition-colors hover:border-brand-400/40 hover:bg-ink-900 hover:text-ink-100"
+                          >
+                            {suggestion}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {project && hasMessages && messageNodes}
+
+                  {pendingPermissions.map((permission) => (
+                    <WorkPermissionCard
+                      key={permission.id}
+                      permission={permission}
+                      fromSubagent={permission.sessionID !== selected}
+                      automatic={fullAccess}
+                      disabled={!!sending}
+                      onAllow={() => reply(permission.id, 'once')}
+                      onAllowAll={() => setAccess(true)}
+                      onDeny={() => reply(permission.id, 'reject')}
+                    />
+                  ))}
+
+                  {pendingQuestions.map((question) => (
+                    <WorkQuestionCard
+                      key={question.id}
+                      question={question}
+                      disabled={sending}
+                      answer={(answers) => answer(question.id, answers)}
+                      reject={() => rejectQuestion(question.id)}
+                    />
+                  ))}
+
+                  {running && !blocked && (
+                    <div role="status" className="flex items-center gap-2 py-1 text-xs text-ink-400">
+                      <span className="inline-flex gap-1" aria-hidden="true">
+                        <span className="size-1.5 animate-bounce rounded-full bg-ink-500 [animation-delay:-0.3s]" />
+                        <span className="size-1.5 animate-bounce rounded-full bg-ink-500 [animation-delay:-0.15s]" />
+                        <span className="size-1.5 animate-bounce rounded-full bg-ink-500" />
+                      </span>
+                      {retrying ? t('chat.opencodeRetry') : t('chat.opencodeWorking')}
+                    </div>
+                  )}
+                </div>
+              </div>
+              {!atBottom && hasMessages && (
+                <button type="button" onClick={scrollToBottom} className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full border border-ink-600 bg-ink-900 px-3 py-1.5 text-xs text-ink-200 shadow-lg transition-colors hover:border-brand-400/50 hover:text-ink-100">
+                  {t('chat.scrollBottom')}
+                </button>
+              )}
             </div>
-            {error && <p role="alert" className="border-t border-state-error/30 px-4 py-2 text-sm text-state-error">{error}</p>}
-            <form onSubmit={send} className="border-t border-ink-700 p-3">
-              <textarea ref={input} className={field + ' min-h-24 resize-y'} aria-label={label('Pedido para o OpenCode', 'Request for OpenCode')} placeholder={project ? label('O que vamos fazer neste projeto?', 'What shall we do in this project?') : label('Crie ou selecione um projeto primeiro.', 'Create or select a project first.')} value={draft} onChange={e => setDraft(e.target.value)} maxLength={16000} disabled={!project || !!running || sending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
-              <div className="mt-2 flex items-center gap-2"><select aria-label={label('Modo do agente', 'Agent mode')} className={field + ' max-w-36'} value={agent} onChange={e => setAgent(e.target.value)} disabled={!!running || sending}><option value="build">{label('Executar', 'Build')}</option><option value="plan">{label('Planejar', 'Plan')}</option></select><span className="min-w-0 flex-1 truncate text-xs text-ink-400">{label('Pode fechar o painel; a execução continua.', 'You can close the panel; execution continues.')}</span><button className="rounded-lg bg-brand-400 px-4 py-2 text-sm font-semibold text-ink-950 disabled:opacity-40" disabled={!project || !draft.trim() || !!running || sending || !info.token}>{sending ? label('Enviando…', 'Sending…') : label('Enviar', 'Send')}</button></div>
+
+            {error && <p role="alert" className="border-t border-state-error/30 bg-ink-950/40 px-4 py-2 text-xs text-state-error">{error}</p>}
+
+            <form onSubmit={send} className="border-t border-ink-700 bg-ink-900/80 p-3 sm:p-4">
+              <div className="mx-auto w-full max-w-4xl">
+                <div className={cx(
+                  'rounded-2xl border bg-ink-950 p-2 transition-colors',
+                  blocked ? 'border-state-waiting/40' : 'border-ink-600 focus-within:border-brand-400/70',
+                )}>
+                  <textarea
+                    ref={inputRef}
+                    rows={1}
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value.slice(0, 16000))}
+                    onKeyDown={onDraftKeyDown}
+                    maxLength={16000}
+                    disabled={!project || sending}
+                    placeholder={project ? label('Mensagem para o OpenCode…', 'Message OpenCode…') : label('Crie ou selecione um projeto primeiro.', 'Create or select a project first.')}
+                    aria-label={label('Mensagem para o OpenCode', 'Message for OpenCode')}
+                    className="max-h-56 min-h-[44px] w-full resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm leading-relaxed text-ink-100 outline-none placeholder:text-ink-500 disabled:opacity-50"
+                  />
+                  <div className="flex flex-wrap items-center gap-2 px-1 pt-1.5">
+                    <div className="inline-flex rounded-lg border border-ink-700 bg-ink-900 p-0.5" role="group" aria-label={t('chat.mode.label')}>
+                      {(['build', 'plan'] as const).map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={agent === value}
+                          disabled={!project || sending || working}
+                          onClick={() => setAgent(value)}
+                          className={cx('rounded-md px-2.5 py-1 text-xs transition-colors disabled:opacity-40', agent === value ? 'bg-brand-400/20 text-brand-200' : 'text-ink-400 hover:text-ink-200')}
+                        >
+                          {t(`chat.mode.${value}`)}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="hidden min-w-0 flex-1 truncate text-[11px] text-ink-500 md:inline">{label('Enter envia · Shift+Enter quebra linha', 'Enter sends · Shift+Enter new line')}</span>
+                    <button type="submit" disabled={!canSend} className="rounded-lg bg-brand-400 px-4 py-2 text-sm font-semibold text-ink-950 transition-opacity disabled:opacity-40">
+                      {sending ? t('chat.sending') : t('chat.send')}
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-1.5 px-1 text-[10px] text-ink-500">{label('A execução continua se você fechar o painel.', 'Execution continues if you close the panel.')}</p>
+              </div>
             </form>
           </div>
         </div>
@@ -172,4 +644,3 @@ export function WorkbenchPanel({ onClose }: { onClose: () => void }) {
     </div>
   );
 }
-

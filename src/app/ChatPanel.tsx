@@ -11,6 +11,7 @@ import { sendChatMessage } from '../data/chat.ts';
 import { getWorkbenchInfo } from '../data/workbench.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore, type ChatMessage } from '../state/store.ts';
+import { ChatMarkdown } from './ChatMarkdown.tsx';
 import { IconClose } from './icons.tsx';
 import { OpenCodeChat } from './OpenCodeChat.tsx';
 import { Avatar, cx, StateBadge, Tag } from './ui.tsx';
@@ -18,10 +19,10 @@ import { Avatar, cx, StateBadge, Tag } from './ui.tsx';
 const EMPTY: ChatMessage[] = [];
 
 /**
- * "Talk" entry point. OpenCode sessions managed by the workbench open the real conversation
- * of their main/root agent; other providers keep the existing side-chat behaviour.
+ * "Talk" entry point. OpenCode sessions managed by the workbench open the full
+ * conversation workspace of their main/root agent; other providers keep the side chat.
  */
-export function ChatPanel({ onClose }: { onClose: () => void }) {
+export function ChatPanel({ onClose, onOpenWorkbench }: { onClose: () => void; onOpenWorkbench?: (sessionId: string) => void }) {
   const chatKey = useOfficeStore((s) => s.chatKey);
   const agent = useOfficeStore((s) => (s.chatKey ? s.agents[s.chatKey] : undefined));
   const agents = useOfficeStore((s) => s.agents);
@@ -39,13 +40,22 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
     return () => { active = false; };
   }, [needsWorkbench, agent?.sessionId]);
 
+  const workbenchSession = needsWorkbench && workbench?.enabled && agent
+    ? workbench.sessions?.find((s) => s.id === agent.sessionId)
+    : undefined;
+  const workbenchSessionId = workbenchSession?.id;
+
+  useEffect(() => {
+    if (workbenchSessionId && onOpenWorkbench) onOpenWorkbench(workbenchSessionId);
+  }, [workbenchSessionId, onOpenWorkbench]);
+
   if (!agent || !chatKey) return null;
   if (needsWorkbench) {
     if (workbench === undefined) return <ChatLoadingPanel agent={agent} onClose={onClose} />;
-    const session = workbench?.sessions?.find((s) => s.id === agent.sessionId);
-    if (session && workbench) {
+    if (workbenchSession) {
+      if (onOpenWorkbench) return <ChatLoadingPanel agent={agent} onClose={onClose} />;
       const principal = Object.values(agents).find((a) => a.provider === 'opencode' && a.kind === 'main' && a.sessionId === agent.sessionId);
-      return <OpenCodeChat key={session.id} agent={agent} principal={principal} session={session} token={workbench.token} onClose={onClose} />;
+      return <OpenCodeChat key={workbenchSession.id} agent={agent} principal={principal} session={workbenchSession} token={workbench?.token} onClose={onClose} />;
     }
   }
   return <ObservationChatPanel onClose={onClose} />;
@@ -173,13 +183,14 @@ function ObservationChatPanel({ onClose }: { onClose: () => void }) {
             <span className="mb-0.5 text-[10px] tracking-wide text-ink-400 uppercase">{m.role === 'user' ? t('chat.you') : agent.name}</span>
             <div
               className={cx(
-                'max-w-[90%] rounded-2xl px-3 py-2 text-sm leading-snug break-words whitespace-pre-wrap',
-                m.role === 'user' ? 'rounded-br-sm bg-brand text-ink-950' : 'rounded-bl-sm bg-ink-800 text-ink-100',
+                'max-w-[90%] rounded-2xl px-3 py-2 text-sm leading-snug break-words',
+                m.role === 'user' ? 'rounded-br-sm bg-brand text-ink-950 whitespace-pre-wrap' : 'rounded-bl-sm bg-ink-800 text-ink-100',
                 m.error && 'border border-state-error/60 bg-ink-900 text-state-error',
               )}
             >
-              {m.error ? t(m.error) : m.text || (m.pending ? t('chat.typing') : '')}
-              {m.pending && m.text && <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-ink-300 align-middle" />}
+              {m.error ? t(m.error) : m.role === 'agent' && m.text
+                ? <ChatMarkdown text={m.text} />
+                : m.text || (m.pending ? t('chat.typing') : '')}
             </div>
           </div>
         ))}

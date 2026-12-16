@@ -25,6 +25,9 @@ export interface WorkbenchOptions {
   fetchFn?: typeof fetch; monitor?: boolean;
 }
 
+interface LiveText { sessionID: string; messageID: string; text: string; updatedAt: number }
+interface StreamClient { res: ServerResponse; timer?: ReturnType<typeof setTimeout> }
+
 /** Narrow gateway to the registered workbench OpenCode sessions (host runner or container). */
 export class Workbench {
   private readonly request: typeof fetch;
@@ -40,6 +43,10 @@ export class Workbench {
   private readonly autoSweeping = new Set<string>();
   private autoTimer: ReturnType<typeof setInterval> | undefined;
   private creating = false;
+  private readonly partInfo = new Map<string, { type: string; messageID: string; sessionID: string }>();
+  private readonly liveText = new Map<string, LiveText>();
+  private readonly messageRoles = new Map<string, string>();
+  private readonly streams = new Map<string, Set<StreamClient>>();
 
   constructor(private readonly options: WorkbenchOptions) {
     const url = new URL(options.url);
@@ -63,6 +70,62 @@ export class Workbench {
   close() {
     this.stop.abort();
     if (this.autoTimer) { clearInterval(this.autoTimer); this.autoTimer = undefined; }
+    for (const clients of this.streams.values()) for (const client of clients) {
+      if (client.timer) { clearTimeout(client.timer); client.timer = undefined; }
+      try { client.res.end(); } catch { /* already closed */ }
+    }
+    this.streams.clear();
+  }
+
+  private clearLive(sessionID: string) {
+    for (const [partID, live] of this.liveText) if (live.sessionID === sessionID) this.liveText.delete(partID);
+  }
+
+  /** Notify browser chat tabs that a real OpenCode event changed this root conversation. */
+  private notifyStreams(sessionID: string) {
+    const root = this.parents.get(sessionID) || sessionID;
+    const clients = this.streams.get(root);
+    if (!clients?.size) return;
+    for (const client of clients) {
+      if (client.timer) continue;
+      client.timer = setTimeout(() => {
+        client.timer = undefined;
+        try { client.res.write('event: change\ndata: {}\n\n'); } catch { /* client disconnected */ }
+      }, 80);
+      client.timer.unref?.();
+    }
+  }
+
+  private openStream(req: IncomingMessage, res: ServerResponse, sessionID: string) {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.write(': connected\n\n');
+    let clients = this.streams.get(sessionID);
+    if (!clients) { clients = new Set<StreamClient>(); this.streams.set(sessionID, clients); }
+    const client: StreamClient = { res };
+    clients.add(client);
+    const heartbeat = setInterval(() => {
+      try { res.write(': ping\n\n'); } catch { /* client disconnected */ }
+    }, 15000);
+    heartbeat.unref?.();
+    let closed = false;
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      clearInterval(heartbeat);
+      if (client.timer) { clearTimeout(client.timer); client.timer = undefined; }
+      const set = this.streams.get(sessionID);
+      set?.delete(client);
+      if (set && !set.size) this.streams.delete(sessionID);
+    };
+    req.on('close', cleanup);
+    req.on('error', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
   }
   private save() {
     const tmp = this.options.file + '.tmp';
@@ -256,6 +319,7 @@ export class Workbench {
     for (const [child, root] of this.parents) if (root === sessionID) this.parents.delete(child);
     for (const [child, root] of this.verifiedParents) if (root === sessionID) this.verifiedParents.delete(child);
     this.active.delete(sessionID);
+    this.clearLive(sessionID);
   }
 
   /** Global SSE is consumed only server-side; prompts and tool outputs never reach the 3D feed. */
@@ -264,6 +328,14 @@ export class Workbench {
     const e = obj(envelope.payload || raw), p = obj(e.properties), info = obj(p.info), part = obj(p.part);
     const sessionID = p.sessionID || part.sessionID || info.sessionID || info.id;
     if (!id(sessionID)) return;
+    if (e.type === 'message.updated' && id(info.id) && typeof info.role === 'string') {
+      this.messageRoles.set(info.id, info.role);
+      if (this.messageRoles.size > 4000) { const oldest = this.messageRoles.keys().next().value; if (oldest) this.messageRoles.delete(oldest); }
+    }
+    if (e.type === 'message.part.updated' && id(part.id) && typeof part.type === 'string') {
+      this.partInfo.set(part.id, { type: part.type, messageID: id(part.messageID) ? part.messageID : '', sessionID });
+      if (this.partInfo.size > 8000) { const oldest = this.partInfo.keys().next().value; if (oldest) this.partInfo.delete(oldest); }
+    }
     if (e.type === 'session.created' || e.type === 'session.updated') {
       const nextParent = id(info.parentID) ? (this.parents.get(info.parentID) || info.parentID) : undefined;
       if (nextParent && this.parents.has(sessionID) && this.parents.get(sessionID) !== nextParent) this.forgetSession(sessionID);
@@ -272,16 +344,31 @@ export class Workbench {
       }
     }
     if (!this.registry.sessions.some(s => s.id === (this.parents.get(sessionID) || sessionID))) return;
+    if (e.type === 'message.part.delta') {
+      const partID = id(p.partID) ? p.partID : '';
+      const messageID = id(p.messageID) ? p.messageID : '';
+      const delta = typeof p.delta === 'string' ? p.delta : '';
+      const known = partID ? this.partInfo.get(partID) : undefined;
+      const isText = p.field === 'text';
+      if (delta && isText && known && known.type === 'text' && known.messageID === messageID
+        && this.messageRoles.get(messageID) === 'assistant'
+        && this.registry.sessions.some(s => s.id === sessionID)) {
+        const previous = this.liveText.get(partID);
+        this.liveText.set(partID, { sessionID, messageID, text: (previous?.text || '') + delta, updatedAt: Date.now() });
+        if (this.liveText.size > 80) { const oldest = this.liveText.keys().next().value; if (oldest) this.liveText.delete(oldest); }
+      }
+    }
+    this.notifyStreams(sessionID);
     const state = obj(p.status);
     if (e.type === 'session.status') {
       if (!this.parents.has(sessionID)) {
         if (state.type === 'busy' || state.type === 'retry') this.active.add(sessionID);
-        if (state.type === 'idle') this.active.delete(sessionID);
+        if (state.type === 'idle') { this.active.delete(sessionID); this.clearLive(sessionID); }
       }
       if (state.type === 'busy') this.event('UserPromptSubmit', sessionID);
       if (state.type === 'idle') this.event('Stop', sessionID);
-    } else if (e.type === 'session.idle') { this.active.delete(sessionID); this.event('Stop', sessionID); }
-    else if (e.type === 'session.error') this.event('StopFailure', sessionID, { error_kind: 'provider_error' });
+    } else if (e.type === 'session.idle') { this.active.delete(sessionID); this.clearLive(sessionID); this.event('Stop', sessionID); }
+    else if (e.type === 'session.error') { this.clearLive(sessionID); this.event('StopFailure', sessionID, { error_kind: 'provider_error' }); }
     else if (e.type === 'session.deleted') {
       this.event(this.parents.has(sessionID) ? 'SubagentStop' : 'SessionEnd', sessionID);
       this.forgetSession(sessionID);
@@ -349,25 +436,61 @@ export class Workbench {
     }
   }
 
-  private messages(raw: unknown): WorkMessage[] {
+  private messages(raw: unknown, rootSessionID: string): WorkMessage[] {
     if (!Array.isArray(raw)) return [];
-    return raw.slice(-80).flatMap(entry => {
+    const live = new Map<string, Map<string, string>>();
+    for (const [partID, entry] of this.liveText) {
+      if (entry.sessionID !== rootSessionID) continue;
+      let parts = live.get(entry.messageID);
+      if (!parts) { parts = new Map(); live.set(entry.messageID, parts); }
+      parts.set(partID, entry.text);
+    }
+    const out: WorkMessage[] = [];
+    const seen = new Set<string>();
+    for (const entry of raw.slice(-80)) {
       const m = obj(entry), info = obj(m.info);
-      if (!id(info.id) || !['user', 'assistant'].includes(String(info.role))) return [];
+      if (!id(info.id) || !['user', 'assistant'].includes(String(info.role))) continue;
+      const liveParts = info.role === 'assistant' ? live.get(info.id) : undefined;
       const parts: WorkPart[] = [];
       for (const value of Array.isArray(m.parts) ? m.parts : []) {
         const part = obj(value);
-        if (part.type === 'text' && typeof part.text === 'string' && part.text.trim()) parts.push({ type: 'text', text: clean(part.text) });
+        if (part.type === 'text') {
+          const partID = id(part.id) ? part.id : '';
+          const base = typeof part.text === 'string' ? part.text : '';
+          const streamed = partID ? liveParts?.get(partID) : undefined;
+          const text = base.trim() ? base : streamed || '';
+          if (text.trim()) parts.push({ type: 'text', text: clean(text), ...(partID ? { id: partID } : {}) });
+          if (partID) liveParts?.delete(partID);
+        }
         if (part.type === 'tool') {
           const state = obj(part.state);
           parts.push({ type: 'tool', tool: clean(part.tool, 128), status: clean(state.status, 32), input: clean(JSON.stringify(state.input || {}), 4000), output: clean(state.output, 8000),
             error: clean(state.error, 4000), label: clean(obj(state.input).description || state.title, 120) });
         }
       }
+      if (liveParts?.size) {
+        for (const [partID, text] of liveParts) {
+          if (text.trim()) parts.push({ type: 'text', text: clean(text), id: partID });
+        }
+        liveParts.clear();
+      }
       const error = clean(obj(obj(info.error).data).message, 500);
-      if (!parts.length && !error) return [];
-      return [{ id: info.id, role: info.role as WorkMessage['role'], parts, ...(error ? { error } : {}) }];
-    });
+      if (!parts.length && !error) continue;
+      seen.add(info.id);
+      live.delete(info.id);
+      const time = obj(info.time);
+      const createdAt = typeof time.created === 'number' && Number.isFinite(time.created) ? time.created : undefined;
+      const completedAt = typeof time.completed === 'number' && Number.isFinite(time.completed) ? time.completed : undefined;
+      out.push({ id: info.id, role: info.role as WorkMessage['role'], parts, ...(error ? { error } : {}),
+        ...(createdAt ? { createdAt } : {}), ...(completedAt ? { completedAt } : {}) });
+    }
+    for (const [messageID, parts] of live) {
+      if (seen.has(messageID)) continue;
+      const messageParts: WorkPart[] = [];
+      for (const [partID, text] of parts) if (text.trim()) messageParts.push({ type: 'text', text: clean(text), id: partID });
+      if (messageParts.length) out.push({ id: messageID, role: 'assistant', parts: messageParts, createdAt: Date.now() });
+    }
+    return out;
   }
 
   async handle(req: IncomingMessage, res: ServerResponse, pathname: string) {
@@ -388,6 +511,13 @@ export class Workbench {
       if (pathname === '/api/workbench/approvals') {
         if (method !== 'GET') throw new WorkError(405, 'Método não permitido.');
         json(res, 200, await this.pendingApprovals()); return;
+      }
+      const streamMatch = /^\/api\/workbench\/sessions\/([A-Za-z0-9_-]+)\/stream$/.exec(pathname);
+      if (streamMatch && method === 'GET') {
+        if (!tokensEqual(headerValue(req.headers[CHAT_TOKEN_HEADER]), this.options.token)) throw new WorkError(403, 'Atualize a página e tente novamente.');
+        const session = this.session(streamMatch[1]);
+        this.openStream(req, res, session.id);
+        return;
       }
       if (pathname === '/api/workbench/projects' && method === 'POST') {
         if (!projectName(body.name)) throw new WorkError(400, 'Use até 48 letras minúsculas, números, hífen ou sublinhado no nome.');
@@ -432,7 +562,7 @@ export class Workbench {
         }
         const state = status[session.id];
         if (state?.type === 'retry') runs.unshift({ id: session.id, label: session.title, status: 'retry', attempt: state.attempt, next: state.next, message: clean(state.message, 500) });
-        json(res, 200, { session, messages: this.messages(messages), status: status[session.id]?.type || (this.active.has(session.id) ? 'busy' : 'idle'),
+        json(res, 200, { session, messages: this.messages(messages, session.id), status: status[session.id]?.type || (this.active.has(session.id) ? 'busy' : 'idle'),
           runs,
           permissions: (await this.ownedRequests(permissions, session)).map(p => this.publicPermission(p)),
           questions: await this.ownedRequests(questions, session),

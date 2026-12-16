@@ -1,9 +1,9 @@
 /**
  * Browser client for the Agent Office <-> OpenCode workbench.
  *
- * The service exposes a narrow gateway around a dedicated OpenCode container. GET data is
- * same-origin and protected by the site's nginx login; mutations additionally need the
- * per-run chat token returned by GET /api/workbench.
+ * The service exposes a narrow gateway around the registered workbench OpenCode
+ * sessions. GET data is same-origin and protected by the site's nginx login; mutations
+ * additionally need the per-run chat token returned by GET /api/workbench.
  */
 import { CHAT_TOKEN_HEADER } from '../../shared/chat.ts';
 import type { WorkbenchApprovals, WorkbenchInfo } from '../../shared/workbench.ts';
@@ -98,4 +98,52 @@ export function setFullAccess(sessionId: string, token: string, enabled: boolean
     token,
     body: { enabled },
   });
+}
+
+/**
+ * Subscribe to authenticated change notifications for one workbench conversation.
+ * The stream carries no prompt or answer text: it only wakes the client to fetch the
+ * protected snapshot, where live answer text is merged by the service.
+ */
+export async function subscribeWorkbenchSession(
+  sessionId: string,
+  token: string,
+  onChange: () => void,
+  signal: AbortSignal,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/workbench/sessions/${encodeURIComponent(sessionId)}/stream`, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { accept: 'text/event-stream', [CHAT_TOKEN_HEADER]: token },
+      signal,
+    });
+  } catch (caught) {
+    if ((caught as Error).name === 'AbortError') throw caught;
+    throw new Error('network', { cause: caught });
+  }
+  if (!response.ok || !response.body || !(response.headers.get('content-type') || '').includes('text/event-stream')) {
+    if (response.status === 401 || response.status === 403) resetWorkbenchInfo();
+    throw new Error(response.status === 403 ? 'forbidden' : 'network');
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      if (buffer.length > 65536) buffer = buffer.slice(-4096);
+      let boundary: number;
+      while ((boundary = buffer.indexOf('\n\n')) >= 0) {
+        const event = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        if (event.split('\n').some((line) => line.startsWith('event: change'))) onChange();
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }

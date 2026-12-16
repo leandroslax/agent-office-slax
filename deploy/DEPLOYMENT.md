@@ -1,5 +1,41 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Conversa ampla, Markdown e streaming — 16/12/2026
+
+O botão **Conversar** de um agente e o botão **Chat de trabalho** agora abrem a
+mesma área ampla de conversa do workbench. A lateral virou um histórico de
+conversas com projeto, busca, datas e ação de nova conversa; no celular ele abre
+como menu. Mensagens usam Markdown seguro, blocos de código com copiar e cópia do
+texto da mensagem. A resposta aparece em tempo real, o compositor cresce e a tela
+vazia sugere primeiros pedidos.
+
+- Imagem publicada: `agent-office-3d:chat-20261216`; container
+  `agent-office-3d-office-1` saudável. O runner OpenCode continua no host.
+- Backend: novas partes de texto incluem `id` e as mensagens incluem timestamps;
+  o serviço acompanha `message.part.delta` apenas de partes `text` de mensagens
+  `assistant` e nunca exibe o raciocínio interno. `GET
+  /api/workbench/sessions/<id>/stream` é um SSE autenticado pelo token da execução
+  que apenas avisa o cliente para acompanhar a resposta. O Nginx já tinha
+  `proxy_buffering off` e `proxy_read_timeout 200s`; o stream envia heartbeat a
+  cada 15s.
+- Permissões e conteúdo protegido: o stream não carrega prompt nem resposta; o
+  texto ao vivo chega pelo snapshot autenticado da sessão. Subagentes continuam
+  compartilhando permissões e resumo de atividade, mas o texto dos filhos não é
+  colocado no transcript do agente principal.
+- O aviso antigo de que os projetos ficavam separados dos sistemas publicados foi
+  substituído pelo aviso correto de execução no host Linux.
+- Testes: `npm run check` passou com **420 testes** (2 ignorados), lint, TypeScript
+  e builds. Novos testes cobrem Markdown sem HTML bruto, cópia, parser SSE, tela de
+  conversa e streaming no servidor.
+- Teste real no Chrome headless autenticado: uma conversa temporária foi criada e
+  recebeu um pedido à NVIDIA. O texto do assistente cresceu de 10 até 533
+  caracteres enquanto o status era “Trabalhando”; terminou com “Ocioso” e zero
+  erros JavaScript. A conversa temporária e o usuário temporário de validação
+  foram removidos depois do teste.
+- Rollback: a imagem `agent-office-3d:host-runner-20261216` permanece; para voltar,
+  restaure a tag no Compose e recrie o container `office`. Os dados do workbench e
+  a sessão existente não foram alterados por esta etapa.
+
 ## Runner OpenCode no host Linux — 16/12/2026
 
 O runner do workbench deixou de ser um container isolado. O OpenCode 1.19.6
@@ -8,9 +44,9 @@ NVIDIA continua local em `127.0.0.1:4097`. O Agent Office permanece no container
 `agent-office-3d-office-1`, mas monta `/workspace` do host e acessa o OpenCode em
 `127.0.0.1:14522`.
 
-- Código desta etapa: branch `codex/web-opencode-chat`; o Compose usa a imagem
-  `agent-office-3d:host-runner-20261216`. O serviço `opencode` do Compose foi
-  removido.
+- Código desta etapa: branch `codex/web-opencode-chat`; a imagem desta etapa foi
+  `agent-office-3d:host-runner-20261216` e a versão atual do Compose usa
+  `agent-office-3d:chat-20261216`. O serviço `opencode` do Compose foi removido.
 - Serviço: `agent-office-runner.service` (`deploy/host-runner/`), habilitado em
   `multi-user.target` e com reinício automático. OpenCode e fila NVIDIA rodam
   como `ubuntu`; o serviço não define `NoNewPrivileges` porque o agente precisa
