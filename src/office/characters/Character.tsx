@@ -176,7 +176,7 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
   const hovered = useOfficeStore((s) => s.hoveredKey === key);
   const chatting = useOfficeStore((s) => s.chatKey === key);
   const { crowd } = useScene();
-  const look = useMemo(() => lookFor(key), [key]);
+  const look = useMemo(() => lookFor(key, agent.avatarGender), [key, agent.avatarGender]);
   const g = charGeo();
   const mats = useMemo(() => createMats(agent.color, look), [agent.color, look]);
   useEffect(() => () => disposeMats(mats), [mats]);

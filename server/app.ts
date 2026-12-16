@@ -47,6 +47,9 @@ import {
 import { createStaticHandler } from './core/static.ts';
 import { createWsHub, rejectUpgrade } from './core/ws-hub.ts';
 import { SERVER_NAME, SERVER_VERSION } from './version.ts';
+import { configuredWorkbench } from './workbench.ts';
+import { Personalization } from './personalization.ts';
+import { dataDir } from '../scripts/lib/paths.mjs';
 
 export const MAX_BODY_BYTES = 64 * 1024;
 export const RATE_LIMIT = { limit: 1000, windowMs: 10_000 } as const;
@@ -197,6 +200,9 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   const chatEnabled = Boolean(opts.chat) && !allowRemote;
   // A fresh token per run: the page fetches it from GET /api/chat (same-origin only, no CORS).
   const chatToken = crypto.randomBytes(24).toString('hex');
+  const personalization = new Personalization(engine, path.join(dataDir(), 'agent-profiles.json'), chatToken);
+  // Like agent chat, the workbench gateway exposes the per-run mutation token and is local-only.
+  const workbench = allowRemote ? null : configuredWorkbench(engine, chatToken);
   const chatAdapter = createChatRegistry(opts.chatAdapters);
   const chatLimiter = new FixedWindowLimiter(opts.chatRateLimit ?? 30, 60_000);
   const activeChats = new Map<string, AbortController>();
@@ -347,6 +353,13 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
       });
       return;
     }
+    if (pathname === '/api/workbench' || pathname.startsWith('/api/workbench/')) {
+      if (!workbench) { sendJson(res, pathname === '/api/workbench' ? 200 : 503, { enabled: false }); return; }
+      await workbench.handle(req, res, pathname); return;
+    }
+    if (pathname === '/api/personalization' || pathname.startsWith('/api/personalization/')) {
+      await personalization.handle(req, res, pathname, () => hub.refresh()); return;
+    }
     if (pathname === '/api/state') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendError(res, 405, 'method_not_allowed', { Allow: 'GET, HEAD' });
       sendJson(res, 200, engine.snapshot());
@@ -475,6 +488,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     if (closing) return closing;
     closing = new Promise<void>((resolve) => {
       clearInterval(ticker);
+      workbench?.close();
       for (const ac of activeChats.values()) ac.abort();
       hub.close();
       server.close(() => resolve());

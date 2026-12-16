@@ -15,7 +15,7 @@ const MAX_CHARS = 220;
 export function ChatBubble({ agentKey, y, headY }: { agentKey: string; y: number; headY: number }) {
   const t = useT();
   const last = useOfficeStore((s) => {
-    const list = s.chats[agentKey];
+    const list = s.chatBubbles[agentKey] ?? s.chats[agentKey];
     return list && list.length ? list[list.length - 1] : undefined;
   });
   const viewingThisAgent = useOfficeStore((s) => s.viewMode === 'agentView' && s.viewAgentKey === agentKey);

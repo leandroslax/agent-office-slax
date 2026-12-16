@@ -16,10 +16,12 @@ import { EnterOfficeButton, FirstPersonHud } from './FirstPersonHud.tsx';
 import { useFullscreen, useMediaQuery, useStaleLive } from './hooks.ts';
 import { IconArrowUpRight } from './icons.tsx';
 import { OfflineOverlay } from './OfflineOverlay.tsx';
+import { OfficeApprovals } from './OfficeApprovals.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { TopBar, type OpenMenu } from './TopBar.tsx';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts.ts';
 import { cx } from './ui.tsx';
+import { WorkbenchPanel } from './WorkbenchPanel.tsx';
 
 export default function OfficeApp({ mode }: { mode: DataMode }) {
   useDataSource(mode);
@@ -40,6 +42,14 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [offlineDismissed, setOfflineDismissed] = useState(false);
   const fullscreen = useFullscreen();
+  const [workbenchEnabled, setWorkbenchEnabled] = useState(false);
+  const [workbenchOpen, setWorkbenchOpen] = useState(false);
+  useEffect(() => {
+    if (mode !== 'live') return;
+    const controller = new AbortController();
+    void fetch('/api/workbench', { signal: controller.signal }).then(r => r.json()).then(v => setWorkbenchEnabled(v.enabled === true)).catch(() => {});
+    return () => controller.abort();
+  }, [mode]);
 
   const sidebarOpen = isDesktop ? sidebarSetting : drawerOpen;
   const toggleSidebar = useCallback(() => {
@@ -56,13 +66,14 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   const closeChat = useCallback(() => useOfficeStore.getState().closeChat(), []);
 
   const onEscape = useCallback(() => {
+    if (workbenchOpen) return setWorkbenchOpen(false);
     const st = useOfficeStore.getState();
     if (st.chatKey) return st.closeChat();
     if (st.viewMode !== 'overview') return st.setView('overview');
     if (openMenu) return setOpenMenu(null);
     if (!isDesktop && drawerOpen) return setDrawerOpen(false);
     closeDetail();
-  }, [openMenu, isDesktop, drawerOpen, closeDetail]);
+  }, [openMenu, isDesktop, drawerOpen, closeDetail, workbenchOpen]);
 
   useKeyboardShortcuts({ toggleSidebar, toggleFullscreen: fullscreen.toggle, onEscape });
 
@@ -95,6 +106,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
         openMenu={openMenu}
         setOpenMenu={setOpenMenu}
         fullscreen={fullscreen}
+        onOpenWorkbench={workbenchEnabled ? () => setWorkbenchOpen(true) : undefined}
       />
 
       <div className="relative flex min-h-0 flex-1">
@@ -126,6 +138,8 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
 
           {showOffline && <OfflineOverlay onDismiss={() => setOfflineDismissed(true)} />}
 
+          <OfficeApprovals enabled={workbenchEnabled && mode === 'live'} />
+
           {overview && (
             <CameraControls
               className={cx(
@@ -141,6 +155,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
         </main>
 
         {chatOpen ? <ChatPanel onClose={closeChat} /> : selectedKey && <DetailPanel onClose={closeDetail} />}
+        {workbenchOpen && <WorkbenchPanel onClose={() => setWorkbenchOpen(false)} />}
       </div>
     </div>
   );

@@ -121,8 +121,11 @@ export interface ActivityEntry {
 }
 
 export type AgentKind = 'main' | 'subagent';
+export type AvatarGender = 'male' | 'female' | 'neutral';
+export interface AgentProfile { name: string; gender: AvatarGender | 'auto' }
 
 export interface AgentSnapshot {
+  avatarGender?: AvatarGender;
   /** Unique key: `${provider}:${sessionId}` for main agents, `${provider}:${sessionId}:${agentId}` for subagents. */
   key: string;
   provider: ProviderId;

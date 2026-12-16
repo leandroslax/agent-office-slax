@@ -102,6 +102,8 @@ export interface OfficeStore {
   pointerLocked: boolean;
   /** Side chats per agent key (kept for the browser session only, never persisted). */
   chats: Record<string, ChatMessage[]>;
+  /** Latest real OpenCode replies, kept separate from the NVIDIA observation chat. */
+  chatBubbles: Record<string, ChatMessage[]>;
   /** Agent whose chat panel is open. */
   chatKey: string | null;
 
@@ -130,6 +132,8 @@ export interface OfficeStore {
   closeChat: () => void;
   pushChat: (key: string, msg: ChatMessage) => void;
   patchChat: (key: string, id: string, patch: Partial<ChatMessage>) => void;
+  /** Replace the real-session bubble list without touching the observation chat history. */
+  setChatBubble: (key: string, messages: ChatMessage[]) => void;
 }
 
 const MAX_ACTIVITY = 300;
@@ -217,6 +221,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   nearbyKey: null,
   pointerLocked: false,
   chats: {},
+  chatBubbles: {},
   chatKey: null,
 
   setConnection: (patch) => set((s) => ({ connection: { ...s.connection, ...patch } })),
@@ -245,8 +250,11 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
       if (!s.agents[key]) return {};
       const agents = { ...s.agents };
       delete agents[key];
+      const chatBubbles = { ...s.chatBubbles };
+      delete chatBubbles[key];
       return {
         agents,
+        chatBubbles,
         selectedKey: s.selectedKey === key ? null : s.selectedKey,
         followKey: s.followKey === key ? null : s.followKey,
         hoveredKey: s.hoveredKey === key ? null : s.hoveredKey,
@@ -276,6 +284,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
       viewAgentKey: null,
       chatKey: null,
       chats: {},
+      chatBubbles: {},
       viewMode: s.viewMode === 'agentView' ? 'firstPerson' : s.viewMode,
       filters: { project: null, session: null },
     })),
@@ -319,6 +328,8 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
       if (!list) return {};
       return { chats: { ...s.chats, [key]: list.map((m) => (m.id === id ? { ...m, ...patch } : m)) } };
     }),
+  setChatBubble: (key, messages) =>
+    set((s) => ({ chatBubbles: { ...s.chatBubbles, [key]: messages.slice(-60) } })),
 }));
 
 /** True when an agent passes the current project/session filters. */

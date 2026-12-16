@@ -8,6 +8,7 @@
  */
 import { createClaudeCodeChat } from './claude-code.ts';
 import type { AgentChatAdapter } from './types.ts';
+import { createNvidiaChat } from './nvidia.ts';
 
 function stub(id: string, displayName: string): AgentChatAdapter {
   return {
@@ -27,6 +28,7 @@ export function createChatRegistry(extra: AgentChatAdapter[] = []): (providerId:
   const map = new Map<string, AgentChatAdapter>();
   for (const a of plannedChatAdapters) map.set(a.id, a);
   map.set('claude-code', createClaudeCodeChat());
+  map.set('opencode', createNvidiaChat());
   for (const a of extra) map.set(a.id, a);
   return (id) => {
     const a = map.get(id);

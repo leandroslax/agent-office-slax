@@ -1,0 +1,35 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+  "provider": {
+    "nvidia": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "NVIDIA",
+      "options": {
+        "baseURL": "http://127.0.0.1:4097/v1",
+        "apiKey": "office-internal-inference-queue"
+      },
+      "models": {
+        "nvidia/nemotron-3-ultra-550b-a55b": {
+          "name": "NVIDIA Nemotron Ultra",
+          "limit": { "context": 262144, "output": 16384 }
+        }
+      }
+    }
+  },
+  "permission": {
+    "*": "ask",
+    "read": "allow",
+    "glob": "allow",
+    "grep": "allow",
+    "list": "allow",
+    "edit": "allow",
+    "question": "allow",
+    "bash": "ask",
+    "external_directory": "deny"
+  },
+  "agent": {
+    "build": { "steps": 12 },
+    "plan": { "steps": 8, "permission": { "edit": "deny", "bash": "deny", "task": "deny" } }
+  }
+}

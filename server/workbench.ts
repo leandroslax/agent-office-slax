@@ -1,0 +1,511 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { OfficeEngine } from '../shared/engine.ts';
+import type { WorkSession, WorkProject, WorkMessage, WorkPart, WorkPermission, WorkQuestion, WorkRunState, WorkbenchApprovals, WorkApprovalSession } from '../shared/workbench.ts';
+import { readBody } from './core/body.ts';
+import { headerValue, tokensEqual } from './core/security.ts';
+import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
+import { opencodeAdapter } from './adapters/opencode/index.ts';
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {};
+const id = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
+const projectName = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9][a-z0-9_-]{0,47}$/.test(v);
+const clean = (v: unknown, limit = 20000) => typeof v === 'string'
+  ? v.replace(/nvapi-[A-Za-z0-9_-]+/g, '[chave protegida]').slice(0, limit) : '';
+const json = (res: ServerResponse, status: number, data: unknown) => {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(data));
+};
+class WorkError extends Error { constructor(readonly status: number, message: string) { super(message); } }
+interface Registry { projects: WorkProject[]; sessions: WorkSession[] }
+export interface WorkbenchOptions {
+  engine: OfficeEngine; token: string; url: string; password: string; root: string; file: string; model: string;
+  fetchFn?: typeof fetch; monitor?: boolean;
+}
+
+/** Narrow gateway to a dedicated OpenCode container, never to the host's existing projects. */
+export class Workbench {
+  private readonly request: typeof fetch;
+  private registry: Registry;
+  private readonly stop = new AbortController();
+  private readonly parents = new Map<string, string>();
+  /** Parent links proven through the runner API (same directory, valid ancestry). Only this map authorizes access. */
+  private readonly verifiedParents = new Map<string, string>();
+  private readonly toolStates = new Map<string, string>();
+  private readonly submitting = new Set<string>();
+  private readonly active = new Set<string>();
+  private readonly pendingNotified = new Set<string>();
+  private readonly autoSweeping = new Set<string>();
+  private autoTimer: ReturnType<typeof setInterval> | undefined;
+  private creating = false;
+
+  constructor(private readonly options: WorkbenchOptions) {
+    const url = new URL(options.url);
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+      throw new Error('Workbench requires a loopback OpenCode URL');
+    }
+    this.request = options.fetchFn || fetch;
+    fs.mkdirSync(options.root, { recursive: true });
+    fs.mkdirSync(path.dirname(options.file), { recursive: true });
+    if (fs.existsSync(options.file)) {
+      const data = JSON.parse(fs.readFileSync(options.file, 'utf8')) as Registry;
+      if (!Array.isArray(data.projects) || !Array.isArray(data.sessions) || data.projects.some(p => !projectName(p.name)) || data.sessions.some(s => !id(s.id) || !projectName(s.project) || (s.fullAccess !== undefined && typeof s.fullAccess !== 'boolean'))) {
+        throw new Error('Invalid workbench registry');
+      }
+      this.registry = data;
+    } else this.registry = { projects: [], sessions: [] };
+    this.ensureAutoApproval();
+    if (options.monitor !== false) void this.monitor();
+  }
+
+  close() {
+    this.stop.abort();
+    if (this.autoTimer) { clearInterval(this.autoTimer); this.autoTimer = undefined; }
+  }
+  private save() {
+    const tmp = this.options.file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(this.registry), { mode: 0o600 });
+    fs.renameSync(tmp, this.options.file);
+  }
+  private directory(name: string) {
+    if (!projectName(name) || !this.registry.projects.some(p => p.name === name)) throw new WorkError(404, 'Projeto não encontrado.');
+    const root = fs.realpathSync(this.options.root);
+    const dir = path.join(root, name);
+    if (fs.realpathSync(dir) !== dir) throw new WorkError(400, 'O projeto precisa ficar na área de trabalho.');
+    return dir;
+  }
+  private session(sessionID: string) {
+    const session = this.registry.sessions.find(s => s.id === sessionID);
+    if (!session || !id(sessionID)) throw new WorkError(404, 'Conversa não encontrada.');
+    this.directory(session.project);
+    return session;
+  }
+  private publicPermission(permission: WorkPermission): WorkPermission {
+    return {
+      id: permission.id,
+      sessionID: permission.sessionID,
+      permission: clean(permission.permission, 128),
+      patterns: Array.isArray(permission.patterns) ? permission.patterns.map((pattern) => clean(pattern, 4000)) : [],
+    };
+  }
+  private async belongsTo(sessionID: string, root: WorkSession): Promise<boolean> {
+    if (sessionID === root.id || this.verifiedParents.get(sessionID) === root.id) return true;
+    if (!id(sessionID)) return false;
+    if (this.verifiedParents.has(sessionID)) return false;
+    const chain: string[] = [];
+    let current = sessionID;
+    try {
+      for (let depth = 0; depth < 8; depth++) {
+        const info = await this.api<{ parentID?: string; directory?: string }>(`/session/${current}`, root.project);
+        if (info.directory !== this.directory(root.project) || !id(info.parentID) || chain.includes(current)) return false;
+        chain.push(current);
+        if (info.parentID === root.id || this.verifiedParents.get(info.parentID) === root.id) {
+          for (const child of chain) {
+            this.verifiedParents.set(child, root.id);
+            this.parents.set(child, root.id);
+            this.event('SubagentStart', child);
+          }
+          return true;
+        }
+        if (this.verifiedParents.has(info.parentID)) return false;
+        current = info.parentID;
+      }
+    } catch { /* Unknown or foreign session. */ }
+    return false;
+  }
+  private async ownedRequests<T extends { id: string; sessionID: string }>(requests: T[], session: WorkSession): Promise<T[]> {
+    const result: T[] = [];
+    for (const request of requests.slice(0, 100)) {
+      if (await this.belongsTo(request.sessionID, session)) {
+        result.push(request);
+        if (request.sessionID !== session.id && !this.pendingNotified.has(request.id)) {
+          if (this.pendingNotified.size > 1000) this.pendingNotified.clear();
+          this.pendingNotified.add(request.id); this.event('PermissionRequest', request.sessionID);
+        }
+      }
+    }
+    return result;
+  }
+  private url(route: string, project?: string) {
+    const url = new URL(route, this.options.url);
+    if (project) url.searchParams.set('directory', this.directory(project));
+    return url;
+  }
+  private headers() { return { Authorization: 'Basic ' + Buffer.from('opencode:' + this.options.password).toString('base64'), 'Content-Type': 'application/json' }; }
+
+  private ensureAutoApproval() {
+    const enabled = this.registry.sessions.some(s => s.fullAccess);
+    if (enabled && !this.autoTimer && !this.stop.signal.aborted) {
+      this.autoTimer = setInterval(() => { void this.approveAllFullAccess(); }, 1500);
+      this.autoTimer.unref?.();
+    } else if (!enabled && this.autoTimer) {
+      clearInterval(this.autoTimer); this.autoTimer = undefined;
+    }
+  }
+
+  /** Reply only to permissions owned by a root/session marked as full access. Questions are never auto-answered. */
+  private async approveAllFullAccess() {
+    for (const session of this.registry.sessions.filter(s => s.fullAccess)) {
+      await this.approveOwnedPermissions(session);
+    }
+  }
+
+  private async approveOwnedPermissions(session: WorkSession): Promise<number> {
+    if (!session.fullAccess || this.autoSweeping.has(session.id) || this.stop.signal.aborted) return 0;
+    this.autoSweeping.add(session.id);
+    let approved = 0;
+    try {
+      const pending = await this.api<WorkPermission[]>('/permission', session.project);
+      const owned = await this.ownedRequests(Array.isArray(pending) ? pending : [], session);
+      for (const permission of owned) {
+        if (!session.fullAccess || this.stop.signal.aborted) break;
+        try {
+          // "once" keeps OpenCode's persisted allow-list untouched, so revoking full access is immediate.
+          await this.api(`/permission/${permission.id}/reply`, session.project, { reply: 'once' });
+          approved += 1;
+        } catch { /* Still pending (or another client answered first); the UI or next tick can retry. */ }
+      }
+    } catch { /* The runner may be restarting; retry on the next tick. */ }
+    finally { this.autoSweeping.delete(session.id); }
+    return approved;
+  }
+
+  private autoApproveIfNeeded(sessionID: string) {
+    // Only API-verified parent links authorize auto-approval; the periodic sweep retries as a fallback.
+    const root = this.registry.sessions.find(s => s.id === (this.verifiedParents.get(sessionID) || sessionID));
+    if (root?.fullAccess) void this.approveOwnedPermissions(root);
+  }
+
+  /** After a runner reconnect there is no event replay: rebuild the root "waiting" state from live pending requests. */
+  private async restorePending(session: WorkSession) {
+    try {
+      const [permissions, questions] = await Promise.all([
+        this.api<WorkPermission[]>('/permission', session.project),
+        this.api<WorkQuestion[]>('/question', session.project),
+      ]);
+      const ownedPermissions = await this.ownedRequests(Array.isArray(permissions) ? permissions : [], session);
+      const ownedQuestions = await this.ownedRequests(Array.isArray(questions) ? questions : [], session);
+      const rootWaiting = ownedPermissions.some((request) => request.sessionID === session.id)
+        || ownedQuestions.some((request) => request.sessionID === session.id);
+      if (rootWaiting) this.event('PermissionRequest', session.id);
+      this.autoApproveIfNeeded(session.id);
+    } catch { /* The runner may still be loading; a later reconnect or the UI retries. */ }
+  }
+
+  /** Permissions/questions for waiting roots plus every root with full access (for the main-screen indicator). */
+  async pendingApprovals(): Promise<WorkbenchApprovals> {
+    const waiting = new Set<string>();
+    for (const agent of this.options.engine.snapshot().agents) {
+      if (agent.provider === 'opencode' && agent.state === 'waiting') waiting.add(agent.sessionId);
+    }
+    const sessions: WorkApprovalSession[] = [];
+    for (const session of this.registry.sessions) {
+      const waitingRoot = waiting.has(session.id);
+      if (!session.fullAccess && !waitingRoot) continue;
+      if (session.fullAccess && !waitingRoot) {
+        // Nothing is blocked, but the main screen still needs to show/revoke the full-access warning.
+        sessions.push({ session, permissions: [], questions: [] });
+        continue;
+      }
+      try {
+        const [permissions, questions] = await Promise.all([
+          this.api<WorkPermission[]>('/permission', session.project),
+          this.api<WorkQuestion[]>('/question', session.project),
+        ]);
+        const ownedPermissions = (await this.ownedRequests(Array.isArray(permissions) ? permissions : [], session)).map(p => this.publicPermission(p));
+        const ownedQuestions = await this.ownedRequests(Array.isArray(questions) ? questions : [], session);
+        if (session.fullAccess || ownedPermissions.length || ownedQuestions.length) {
+          sessions.push({ session, permissions: ownedPermissions, questions: ownedQuestions });
+        }
+      } catch { /* The runner may be restarting; the next poll retries. */
+        if (session.fullAccess) sessions.push({ session, permissions: [], questions: [] });
+      }
+    }
+    return { enabled: true, sessions };
+  }
+  private async api<T>(route: string, project?: string, data?: unknown): Promise<T> {
+    const response = await this.request(this.url(route, project), {
+      method: data === undefined ? 'GET' : 'POST', headers: this.headers(), redirect: 'error',
+      signal: AbortSignal.any([this.stop.signal, AbortSignal.timeout(15000)]),
+      ...(data === undefined ? {} : { body: JSON.stringify(data) }),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new WorkError(response.status === 429 ? 429 : 502, 'O OpenCode não conseguiu atender. Tente novamente.');
+    }
+    if (response.status === 204) return undefined as T;
+    const raw = await response.text();
+    if (raw.length > 4 * 1024 * 1024) throw new WorkError(502, 'Resposta do OpenCode muito grande.');
+    return JSON.parse(raw) as T;
+  }
+  private event(name: string, sessionID: string, extra: Obj = {}) {
+    const parent = this.parents.get(sessionID);
+    const session = this.registry.sessions.find(s => s.id === (parent || sessionID));
+    if (!session) return;
+    const payload = { hook_event_name: name, session_id: parent || sessionID, cwd: this.directory(session.project),
+      ...(parent ? { agent_id: sessionID, agent_type: 'OpenCode subagent' } : {}), ...extra };
+    for (const event of opencodeAdapter.normalize({ v: 1, source: 'hook', ts: Date.now(), payload }, Date.now())) this.options.engine.ingest(event);
+  }
+
+  /** Remove display hints and authorization caches when a session disappears or changes parent. */
+  private forgetSession(sessionID: string) {
+    this.parents.delete(sessionID);
+    this.verifiedParents.delete(sessionID);
+    for (const [child, root] of this.parents) if (root === sessionID) this.parents.delete(child);
+    for (const [child, root] of this.verifiedParents) if (root === sessionID) this.verifiedParents.delete(child);
+    this.active.delete(sessionID);
+  }
+
+  /** Global SSE is consumed only server-side; prompts and tool outputs never reach the 3D feed. */
+  consume(raw: unknown) {
+    const envelope = obj(raw);
+    const e = obj(envelope.payload || raw), p = obj(e.properties), info = obj(p.info), part = obj(p.part);
+    const sessionID = p.sessionID || part.sessionID || info.sessionID || info.id;
+    if (!id(sessionID)) return;
+    if (e.type === 'session.created' || e.type === 'session.updated') {
+      const nextParent = id(info.parentID) ? (this.parents.get(info.parentID) || info.parentID) : undefined;
+      if (nextParent && this.parents.has(sessionID) && this.parents.get(sessionID) !== nextParent) this.forgetSession(sessionID);
+      if (nextParent && this.registry.sessions.some(s => s.id === nextParent) && !this.parents.has(sessionID)) {
+        this.parents.set(sessionID, nextParent); this.event('SubagentStart', sessionID);
+      }
+    }
+    if (!this.registry.sessions.some(s => s.id === (this.parents.get(sessionID) || sessionID))) return;
+    const state = obj(p.status);
+    if (e.type === 'session.status') {
+      if (!this.parents.has(sessionID)) {
+        if (state.type === 'busy' || state.type === 'retry') this.active.add(sessionID);
+        if (state.type === 'idle') this.active.delete(sessionID);
+      }
+      if (state.type === 'busy') this.event('UserPromptSubmit', sessionID);
+      if (state.type === 'idle') this.event('Stop', sessionID);
+    } else if (e.type === 'session.idle') { this.active.delete(sessionID); this.event('Stop', sessionID); }
+    else if (e.type === 'session.error') this.event('StopFailure', sessionID, { error_kind: 'provider_error' });
+    else if (e.type === 'session.deleted') {
+      this.event(this.parents.has(sessionID) ? 'SubagentStop' : 'SessionEnd', sessionID);
+      this.forgetSession(sessionID);
+    }
+    else if (e.type === 'permission.asked' || e.type === 'permission.updated') {
+      this.event('PermissionRequest', sessionID);
+      this.autoApproveIfNeeded(sessionID);
+    }
+    else if (e.type === 'question.asked') this.event('PermissionRequest', sessionID);
+    else if (e.type === 'permission.replied' && p.reply === 'reject') this.event('PermissionDenied', sessionID);
+    else if (e.type === 'message.updated' && info.role === 'assistant' && typeof info.modelID === 'string') this.event('Notification', sessionID, { model: info.modelID, notification_type: 'model_info' });
+    else if (e.type === 'message.part.updated' && part.type === 'tool' && typeof part.tool === 'string' && id(part.callID)) {
+      const status = obj(part.state).status;
+      const key = sessionID + ':' + part.callID;
+      if (this.toolStates.get(key) === status) return;
+      if (this.toolStates.size > 2000) this.toolStates.clear();
+      if (typeof status === 'string') this.toolStates.set(key, status);
+      const extra = { tool_name: part.tool, tool_use_id: part.callID };
+      if (status === 'running') this.event('PreToolUse', sessionID, extra);
+      if (status === 'completed') this.event('PostToolUse', sessionID, extra);
+      if (status === 'error') this.event('PostToolUseFailure', sessionID, { ...extra, error_kind: 'tool_error' });
+    }
+  }
+
+  private async monitor() {
+    while (!this.stop.signal.aborted) {
+      try {
+        const response = await this.request(this.url('/global/event'), { headers: this.headers(), redirect: 'error', signal: this.stop.signal });
+        if (!response.ok || !response.body) throw new Error('Event stream unavailable');
+        this.active.clear();
+        for (const project of this.registry.projects) {
+          try {
+            const statuses = await this.api<Record<string, { type: string }>>('/session/status', project.name);
+            for (const session of this.registry.sessions.filter(s => s.project === project.name)) {
+              if (statuses[session.id]?.type && statuses[session.id].type !== 'idle') this.active.add(session.id);
+            }
+          } catch { /* Retry on the next connection. */ }
+        }
+        // Restore only real sessions that still exist in the dedicated OpenCode server.
+        for (const session of this.registry.sessions.slice(-100)) {
+          try {
+            await this.api(`/session/${session.id}`, session.project);
+            this.event('SessionStart', session.id);
+            await this.restorePending(session);
+          } catch { /* Deleted session, or server still loading. */ }
+        }
+        const reader = response.body.getReader(), decoder = new TextDecoder();
+        let buffer = '';
+        while (!this.stop.signal.aborted) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          if (buffer.length > 1024 * 1024) { buffer = ''; continue; }
+          let end: number;
+          while ((end = buffer.indexOf('\n')) >= 0) {
+            const line = buffer.slice(0, end).trim(); buffer = buffer.slice(end + 1);
+            if (line.startsWith('data:')) { try { this.consume(JSON.parse(line.slice(5))); } catch { /* Unknown event. */ } }
+          }
+        }
+      } catch { /* The runner may restart independently; reconnect without logging contents. */ }
+      if (!this.stop.signal.aborted) await new Promise<void>(resolve => {
+        const finish = () => { clearTimeout(timer); this.stop.signal.removeEventListener('abort', finish); resolve(); };
+        const timer = setTimeout(finish, 3000); this.stop.signal.addEventListener('abort', finish, { once: true });
+      });
+    }
+  }
+
+  private messages(raw: unknown): WorkMessage[] {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(-80).flatMap(entry => {
+      const m = obj(entry), info = obj(m.info);
+      if (!id(info.id) || !['user', 'assistant'].includes(String(info.role))) return [];
+      const parts: WorkPart[] = [];
+      for (const value of Array.isArray(m.parts) ? m.parts : []) {
+        const part = obj(value);
+        if (part.type === 'text' && typeof part.text === 'string' && part.text.trim()) parts.push({ type: 'text', text: clean(part.text) });
+        if (part.type === 'tool') {
+          const state = obj(part.state);
+          parts.push({ type: 'tool', tool: clean(part.tool, 128), status: clean(state.status, 32), input: clean(JSON.stringify(state.input || {}), 4000), output: clean(state.output, 8000),
+            error: clean(state.error, 4000), label: clean(obj(state.input).description || state.title, 120) });
+        }
+      }
+      const error = clean(obj(obj(info.error).data).message, 500);
+      if (!parts.length && !error) return [];
+      return [{ id: info.id, role: info.role as WorkMessage['role'], parts, ...(error ? { error } : {}) }];
+    });
+  }
+
+  async handle(req: IncomingMessage, res: ServerResponse, pathname: string) {
+    try {
+      const method = req.method || 'GET';
+      if (!['GET', 'POST'].includes(method)) throw new WorkError(405, 'Método não permitido.');
+      if (method === 'POST' && !tokensEqual(headerValue(req.headers[CHAT_TOKEN_HEADER]), this.options.token)) throw new WorkError(403, 'Atualize a página e tente novamente.');
+      let body: Obj = {};
+      if (method === 'POST') {
+        if (!headerValue(req.headers['content-type'])?.toLowerCase().startsWith('application/json')) throw new WorkError(415, 'Envie JSON.');
+        const result = await readBody(req, 32 * 1024);
+        if (!result.ok) throw new WorkError(413, 'Mensagem muito grande.');
+        try { body = obj(JSON.parse(result.body.toString('utf8'))); } catch { throw new WorkError(400, 'Pedido inválido.'); }
+      }
+      if (pathname === '/api/workbench' && method === 'GET') {
+        json(res, 200, { enabled: true, token: this.options.token, ...this.registry, model: this.options.model }); return;
+      }
+      if (pathname === '/api/workbench/approvals') {
+        if (method !== 'GET') throw new WorkError(405, 'Método não permitido.');
+        json(res, 200, await this.pendingApprovals()); return;
+      }
+      if (pathname === '/api/workbench/projects' && method === 'POST') {
+        if (!projectName(body.name)) throw new WorkError(400, 'Use até 48 letras minúsculas, números, hífen ou sublinhado no nome.');
+        if (this.registry.projects.some(p => p.name === body.name)) throw new WorkError(409, 'Esse projeto já existe.');
+        if (this.registry.projects.length >= 50) throw new WorkError(409, 'Limite de 50 projetos atingido.');
+        fs.mkdirSync(path.join(this.options.root, body.name), { recursive: false });
+        const project = { name: body.name, createdAt: Date.now() }; this.registry.projects.push(project); this.save();
+        json(res, 201, project); return;
+      }
+      const create = /^\/api\/workbench\/projects\/([a-z0-9_-]+)\/sessions$/.exec(pathname);
+      if (create && method === 'POST') {
+        this.directory(create[1]);
+        if (this.creating) throw new WorkError(429, 'Aguarde a criação da conversa.');
+        if (this.registry.sessions.length >= 300) throw new WorkError(409, 'Limite de conversas atingido.');
+        this.creating = true;
+        try {
+          const title = clean(body.title, 100) || 'Nova conversa';
+          const created = await this.api<{ id: string }>('/session', create[1], { title });
+          if (!id(created.id)) throw new WorkError(502, 'Resposta inválida do OpenCode.');
+          const session = { id: created.id, project: create[1], title, createdAt: Date.now() };
+          this.registry.sessions.push(session); this.save(); this.event('SessionStart', session.id);
+          json(res, 201, session); return;
+        } finally { this.creating = false; }
+      }
+      const match = /^\/api\/workbench\/sessions\/([A-Za-z0-9_-]+)(?:\/(messages|abort|permissions|questions|access)(?:\/([A-Za-z0-9_-]+))?)?$/.exec(pathname);
+      if (!match) throw new WorkError(404, 'Página não encontrada.');
+      const session = this.session(match[1]);
+      if (method === 'GET' && !match[2]) {
+        const [messages, status, permissions, questions, children] = await Promise.all([
+          this.api(`/session/${session.id}/message?limit=80`, session.project),
+          this.api<Record<string, { type: string; attempt?: number; next?: number; message?: string }>>('/session/status', session.project),
+          this.api<WorkPermission[]>('/permission', session.project), this.api<WorkQuestion[]>('/question', session.project),
+          this.api<{ id: string; parentID?: string; directory?: string; title?: string }[]>(`/session/${session.id}/children`, session.project),
+        ]);
+        const runs: WorkRunState[] = [];
+        for (const child of Array.isArray(children) ? children.slice(0, 50) : []) {
+          if (!id(child.id) || child.parentID !== session.id || child.directory !== this.directory(session.project)) continue;
+          if (!this.parents.has(child.id)) { this.parents.set(child.id, session.id); this.event('SubagentStart', child.id); }
+          const state = status[child.id];
+          runs.push({ id: child.id, label: clean(child.title, 120) || 'Subagente', status: state?.type || 'idle',
+            ...(state?.type === 'retry' ? { attempt: state.attempt, next: state.next, message: clean(state.message, 500) } : {}) });
+        }
+        const state = status[session.id];
+        if (state?.type === 'retry') runs.unshift({ id: session.id, label: session.title, status: 'retry', attempt: state.attempt, next: state.next, message: clean(state.message, 500) });
+        json(res, 200, { session, messages: this.messages(messages), status: status[session.id]?.type || (this.active.has(session.id) ? 'busy' : 'idle'),
+          runs,
+          permissions: (await this.ownedRequests(permissions, session)).map(p => this.publicPermission(p)),
+          questions: await this.ownedRequests(questions, session),
+        }); return;
+      }
+      if (method !== 'POST') throw new WorkError(405, 'Método não permitido.');
+      if (match[2] === 'messages') {
+        if (fs.existsSync(path.join(path.dirname(this.options.file), 'runner-maintenance'))) throw new WorkError(503, 'O OpenCode está sendo atualizado. Aguarde alguns segundos e envie novamente.');
+        const text = typeof body.message === 'string' ? body.message.trim() : '';
+        if (!text || text.length > 16000 || !['build', 'plan'].includes(String(body.agent))) throw new WorkError(400, 'Escreva uma mensagem de até 16 mil caracteres e escolha Planejar ou Executar.');
+        if (this.submitting.has(session.id) || this.active.has(session.id)) throw new WorkError(409, 'Aguarde a resposta ou interrompa a execução.');
+        this.submitting.add(session.id);
+        let reserved = false;
+        try {
+          const statuses = await this.api<Record<string, { type: string }>>('/session/status', session.project);
+          if (statuses[session.id]?.type && statuses[session.id].type !== 'idle') throw new WorkError(409, 'Aguarde a resposta ou interrompa a execução.');
+          if (this.active.has(session.id)) throw new WorkError(409, 'Aguarde a resposta ou interrompa a execução.');
+          if (this.active.size >= 2 || Object.values(statuses).filter(s => s.type !== 'idle').length >= 2) throw new WorkError(429, 'Já há duas tarefas em andamento.');
+          this.active.add(session.id);
+          reserved = true;
+          if (fs.existsSync(path.join(path.dirname(this.options.file), 'runner-maintenance'))) throw new WorkError(503, 'O OpenCode está sendo atualizado. Aguarde alguns segundos e envie novamente.');
+          await this.api(`/session/${session.id}/prompt_async`, session.project, { agent: body.agent,
+            model: { providerID: 'nvidia', modelID: this.options.model }, parts: [{ type: 'text', text }] });
+          if (session.title === 'Nova conversa') { session.title = text.slice(0, 70); this.save(); }
+          json(res, 202, { ok: true }); return;
+        } catch (error) { if (reserved) this.active.delete(session.id); throw error; }
+        finally { this.submitting.delete(session.id); }
+      }
+      if (match[2] === 'abort') { await this.api(`/session/${session.id}/abort`, session.project, {}); this.active.delete(session.id); json(res, 200, { ok: true }); return; }
+      if (match[2] === 'access') {
+        if (typeof body.enabled !== 'boolean') throw new WorkError(400, 'Informe enabled verdadeiro ou falso.');
+        if (body.enabled) {
+          session.fullAccess = true; this.save(); this.ensureAutoApproval();
+          await this.approveOwnedPermissions(session);
+        } else {
+          delete session.fullAccess; this.save(); this.ensureAutoApproval();
+        }
+        json(res, 200, { ok: true, session }); return;
+      }
+      if (match[2] === 'permissions' && match[3]) {
+        const permissions = await this.api<WorkPermission[]>('/permission', session.project);
+        const permission = permissions.find(p => p.id === match[3]);
+        if (!permission || !await this.belongsTo(permission.sessionID, session)) throw new WorkError(404, 'Permissão não encontrada.');
+        if (!['once', 'reject'].includes(String(body.reply))) throw new WorkError(400, 'Escolha permitir ou negar.');
+        if (body.reply === 'reject' && session.fullAccess) throw new WorkError(409, 'Revogue o acesso total antes de negar uma solicitação.');
+        await this.api(`/permission/${match[3]}/reply`, session.project, { reply: body.reply }); json(res, 200, { ok: true }); return;
+      }
+      if (match[2] === 'questions' && match[3]) {
+        const questions = await this.api<WorkQuestion[]>('/question', session.project);
+        const question = questions.find(q => q.id === match[3]);
+        if (!question || !await this.belongsTo(question.sessionID, session)) throw new WorkError(404, 'Pergunta não encontrada.');
+        if (body.reject === true) await this.api(`/question/${match[3]}/reject`, session.project, {});
+        else {
+          const answers = body.answers;
+          if (!Array.isArray(answers) || answers.length !== question.questions.length || answers.some(a => !Array.isArray(a) || !a.length || a.some(s => typeof s !== 'string' || !s.trim() || s.length > 2000))) throw new WorkError(400, 'Responda todas as perguntas.');
+          await this.api(`/question/${match[3]}/reply`, session.project, { answers });
+        }
+        json(res, 200, { ok: true }); return;
+      }
+      throw new WorkError(404, 'Página não encontrada.');
+    } catch (error) {
+      json(res, error instanceof WorkError ? error.status : 503, { error: error instanceof WorkError ? error.message : 'O OpenCode está indisponível no momento. Tente novamente.' });
+    }
+  }
+}
+
+export function configuredWorkbench(engine: OfficeEngine, token: string): Workbench | null {
+  if (!process.env.OFFICE_WORKBENCH_URL) return null;
+  const password = fs.readFileSync(process.env.OFFICE_WORKBENCH_PASSWORD_FILE || '', 'utf8').trim();
+  if (password.length < 24) throw new Error('Workbench password must have at least 24 characters');
+  return new Workbench({ engine, token, url: process.env.OFFICE_WORKBENCH_URL, password,
+    root: process.env.OFFICE_WORKBENCH_ROOT || '/workspace',
+    file: path.join(process.env.AGENT_OFFICE_HOME || '', 'workbench.json'),
+    model: process.env.NVIDIA_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b',
+  });
+}

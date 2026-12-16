@@ -131,6 +131,8 @@ interface SubagentMeta {
 }
 
 export class OfficeEngine {
+  private profiles = new Map<string, import('./protocol.ts').AgentProfile>();
+  private baseNames = new Map<string, string>();
   readonly options: EngineOptions;
   private agents = new Map<string, AgentSnapshot>();
   private activity: ActivityEntry[] = [];
@@ -166,6 +168,20 @@ export class OfficeEngine {
 
   get size(): number {
     return this.agents.size;
+  }
+  setProfile(key: string, profile: import('./protocol.ts').AgentProfile | null): void {
+    if (profile) this.profiles.set(key, profile); else this.profiles.delete(key);
+    const agent = this.agents.get(key);
+    if (!agent) return;
+    agent.name = profile?.name || this.baseNames.get(key) || agent.name;
+    agent.avatarGender = profile && profile.gender !== 'auto' ? profile.gender : undefined;
+    for (const entry of this.activity) if (entry.agentKey === key) entry.agentName = agent.name;
+    for (const other of this.agents.values()) for (const entry of other.recent) if (entry.agentKey === key) entry.agentName = agent.name;
+    this.emit({ type: 'agent.upsert', agent: this.clone(agent) });
+  }
+  private applyProfile(agent: AgentSnapshot): void {
+    const profile = this.profiles.get(agent.key);
+    if (profile) { agent.name = profile.name; agent.avatarGender = profile.gender === 'auto' ? undefined : profile.gender; }
   }
 
   /** Remove every agent (used by demo mode resets). */
@@ -586,6 +602,7 @@ export class OfficeEngine {
     if (a) {
       if (e.agentName && !e.agentId) a.name = e.agentName;
       if (e.agentRole && !e.agentId) a.role = e.agentRole;
+      this.applyProfile(a);
       return a;
     }
     const projectName = e.projectName ?? basename(e.projectPath);
@@ -612,6 +629,8 @@ export class OfficeEngine {
       recent: [],
       simulated: Boolean(e.simulated),
     };
+    this.baseNames.set(key, a.name);
+    this.applyProfile(a);
     this.agents.set(key, a);
     return a;
   }
@@ -621,6 +640,7 @@ export class OfficeEngine {
     let a = this.agents.get(key);
     if (a) {
       if (e.agentType && !a.role) a.role = e.agentType;
+      this.applyProfile(a);
       return a;
     }
     // Match the subagent with the pending Agent tool call that launched it:
@@ -661,6 +681,8 @@ export class OfficeEngine {
       recent: [],
       simulated: Boolean(e.simulated),
     };
+    this.baseNames.set(key, a.name);
+    this.applyProfile(a);
     this.agents.set(key, a);
     return a;
   }

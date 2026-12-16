@@ -87,6 +87,7 @@ export function sanitizeAgent(raw: unknown): AgentSnapshot | null {
     parentKey: str(raw.parentKey),
     shortId: str(raw.shortId) ?? key.slice(-8),
     name: str(raw.name) ?? '?',
+    avatarGender: ['male', 'female', 'neutral'].includes(String(raw.avatarGender)) ? raw.avatarGender as AgentSnapshot['avatarGender'] : undefined,
     role: str(raw.role),
     color: HEX_COLOR.test(str(raw.color) ?? '') ? (raw.color as string) : '#77DD77',
     deskIndex: Number.isInteger(raw.deskIndex) ? (raw.deskIndex as number) : -1,

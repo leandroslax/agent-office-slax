@@ -5,15 +5,88 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CHAT_MAX_MESSAGE } from '../../shared/chat.ts';
+import type { AgentSnapshot } from '../../shared/protocol.ts';
+import type { WorkbenchInfo } from '../../shared/workbench.ts';
 import { sendChatMessage } from '../data/chat.ts';
+import { getWorkbenchInfo } from '../data/workbench.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore, type ChatMessage } from '../state/store.ts';
 import { IconClose } from './icons.tsx';
+import { OpenCodeChat } from './OpenCodeChat.tsx';
 import { Avatar, cx, StateBadge, Tag } from './ui.tsx';
 
 const EMPTY: ChatMessage[] = [];
 
+/**
+ * "Talk" entry point. OpenCode sessions managed by the workbench open the real conversation
+ * of their main/root agent; other providers keep the existing side-chat behaviour.
+ */
 export function ChatPanel({ onClose }: { onClose: () => void }) {
+  const chatKey = useOfficeStore((s) => s.chatKey);
+  const agent = useOfficeStore((s) => (s.chatKey ? s.agents[s.chatKey] : undefined));
+  const agents = useOfficeStore((s) => s.agents);
+  const mode = useOfficeStore((s) => s.connection.mode);
+  const [workbench, setWorkbench] = useState<WorkbenchInfo | null | undefined>(undefined);
+  const needsWorkbench = __DEPLOY_TARGET__ !== 'pages' && mode === 'live' && !!agent && !agent.simulated && agent.provider === 'opencode';
+
+  useEffect(() => {
+    if (!needsWorkbench) { setWorkbench(null); return; }
+    let active = true;
+    setWorkbench(undefined);
+    void getWorkbenchInfo(true)
+      .then((info) => { if (active) setWorkbench(info.enabled ? info : null); })
+      .catch(() => { if (active) setWorkbench(null); });
+    return () => { active = false; };
+  }, [needsWorkbench, agent?.sessionId]);
+
+  if (!agent || !chatKey) return null;
+  if (needsWorkbench) {
+    if (workbench === undefined) return <ChatLoadingPanel agent={agent} onClose={onClose} />;
+    const session = workbench?.sessions?.find((s) => s.id === agent.sessionId);
+    if (session && workbench) {
+      const principal = Object.values(agents).find((a) => a.provider === 'opencode' && a.kind === 'main' && a.sessionId === agent.sessionId);
+      return <OpenCodeChat key={session.id} agent={agent} principal={principal} session={session} token={workbench.token} onClose={onClose} />;
+    }
+  }
+  return <ObservationChatPanel onClose={onClose} />;
+}
+
+function ChatLoadingPanel({ agent, onClose }: { agent: AgentSnapshot; onClose: () => void }) {
+  const t = useT();
+  return (
+    <aside
+      aria-labelledby="agent-chat-title"
+      className={cx(
+        'z-40 flex min-h-0 flex-col border-ink-700 bg-ink-900',
+        'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[62dvh] max-sm:rounded-t-xl max-sm:border-t max-sm:shadow-2xl max-sm:shadow-black/70',
+        'sm:absolute sm:inset-y-0 sm:right-0 sm:w-[340px] sm:border-l sm:shadow-2xl sm:shadow-black/60',
+        'xl:static xl:w-[360px] xl:shrink-0 xl:shadow-none',
+      )}
+    >
+      <header className="flex items-start gap-3 border-b border-ink-700 p-4">
+        <Avatar name={agent.name} color={agent.color} size="lg" dim={agent.state === 'disconnected'} />
+        <div className="min-w-0 flex-1">
+          <h2 id="agent-chat-title" className="truncate text-base font-semibold text-ink-100">{t('chat.title', { name: agent.name })}</h2>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <StateBadge state={agent.state} />
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('chat.close')}
+          title={`${t('chat.close')} (Esc)`}
+          className="-mt-1 -mr-1 rounded p-1.5 text-ink-300 hover:text-ink-100"
+        >
+          <IconClose size={16} />
+        </button>
+      </header>
+      <p className="px-4 py-6 text-center text-sm text-ink-400">{t('chat.loading')}</p>
+    </aside>
+  );
+}
+
+function ObservationChatPanel({ onClose }: { onClose: () => void }) {
   const t = useT();
   const chatKey = useOfficeStore((s) => s.chatKey);
   const agent = useOfficeStore((s) => (s.chatKey ? s.agents[s.chatKey] : undefined));
@@ -90,7 +163,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
       </header>
 
       <p className={cx('border-b border-ink-700 px-4 py-2 text-[11px] leading-snug', demo ? 'text-state-waiting' : 'text-ink-300')}>
-        {demo ? t('chat.demoNote') : t('chat.note')}
+        {demo ? t('chat.demoNote') : agent.provider === 'opencode' ? t('chat.nvidiaNote') : t('chat.note')}
       </p>
 
       <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3" aria-live="polite">

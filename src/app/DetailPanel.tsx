@@ -7,6 +7,7 @@ import { useNow, useRestoreFocus, useStaleLive } from './hooks.ts';
 import { lookupMessage } from './messages.ts';
 import { IconClose, IconFocus, IconFollow } from './icons.tsx';
 import { Avatar, CopyButton, cx, StaleHint, StateBadge, StateDot, Tag } from './ui.tsx';
+import { AgentProfileForm } from './AgentProfileForm.tsx';
 
 export function DetailPanel({ onClose }: { onClose: () => void }) {
   const t = useT();
@@ -127,6 +128,7 @@ export function DetailPanel({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+        <AgentProfileForm key={agent.key} agent={agent} />
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-sm">
           <Field label={t('app.detail.state')}>
             <span className="flex flex-wrap items-center gap-x-2">

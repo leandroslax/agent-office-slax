@@ -24,6 +24,7 @@ export interface WsHubOptions {
 }
 
 export interface WsHub {
+  refresh(): void;
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void;
   readonly clientCount: number;
   close(): void;
@@ -116,6 +117,7 @@ export function createWsHub(opts: WsHubOptions): WsHub {
   heartbeat.unref();
 
   return {
+    refresh() { broadcast({ type: 'hello', protocol: PROTOCOL_VERSION, serverVersion: opts.serverVersion, providers: opts.providers(), snapshot: engine.snapshot() }); },
     handleUpgrade(req, socket, head) {
       if (wss.clients.size >= WS_MAX_CLIENTS) {
         rejectUpgrade(socket, 503, 'Service Unavailable');

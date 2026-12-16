@@ -1,0 +1,252 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Workbench } from '../server/workbench.ts';
+import { OfficeEngine } from '../shared/engine.ts';
+import type { WorkSession } from '../shared/workbench.ts';
+import { rawRequest, type RawResponse } from './helpers/http.ts';
+
+const token = 'a'.repeat(48);
+let root: string, server: http.Server, port: number, work: Workbench, engine: OfficeEngine;
+let sent: { path: string; directory: string | null; body: Record<string, unknown> }[];
+let status: Record<string, { type: string }>, permissions: unknown[], questions: unknown[];
+let messages: unknown[];
+let ancestors: Record<string, { parentID: string; directory: string }>;
+let counter = 0;
+const fetchFn: typeof fetch = async (input, init) => {
+  const url = new URL(String(input));
+  const body = init?.body ? JSON.parse(String(init.body)) : {};
+  sent.push({ path: url.pathname, directory: url.searchParams.get('directory'), body });
+  expect(new Headers(init?.headers).get('Authorization')).toBe('Basic ' + Buffer.from('opencode:private-test-password-123456789').toString('base64'));
+  if (url.pathname === '/session' && init?.method === 'POST') return Response.json({ id: 'ses_' + ++counter });
+  if (url.pathname === '/session/status') return Response.json(status);
+  if (url.pathname === '/permission') return Response.json(permissions);
+  if (url.pathname === '/question') return Response.json(questions);
+  if (url.pathname.endsWith('/message')) return Response.json(messages);
+  if (url.pathname.endsWith('/prompt_async')) return new Response(null, { status: 204 });
+  if (ancestors[url.pathname]) return Response.json(ancestors[url.pathname]);
+  return Response.json(true);
+};
+const request = (route: string, body?: unknown, headers: Record<string, string> = {}): Promise<RawResponse> => rawRequest(port, {
+  path: '/api/workbench' + route, method: body === undefined ? 'GET' : 'POST',
+  headers: { 'content-type': 'application/json', 'x-agent-office-chat': token, ...headers },
+  ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+});
+const create = async () => {
+  expect((await request('/projects', { name: 'demo' })).status).toBe(201);
+  return (await request('/projects/demo/sessions', {})).json<{ id: string }>().id;
+};
+beforeEach(async () => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'office-workbench-')); sent = []; status = {}; permissions = []; questions = []; messages = []; ancestors = {}; counter = 0;
+  engine = new OfficeEngine();
+  work = new Workbench({ engine, token, root: path.join(root, 'projects'), file: path.join(root, 'registry.json'), model: 'nvidia/test',
+    url: 'http://127.0.0.1:14522', password: 'private-test-password-123456789', fetchFn, monitor: false });
+  server = http.createServer((req, res) => { void work.handle(req, res, new URL(req.url || '/', 'http://local').pathname); });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  port = (server.address() as { port: number }).port;
+});
+afterEach(async () => { work.close(); await new Promise<void>(resolve => server.close(() => resolve())); fs.rmSync(root, { recursive: true, force: true }); });
+
+describe('real OpenCode workbench gateway', () => {
+  it('requires a per-run token for mutations and validates project paths before touching the runner', async () => {
+    expect((await request('/projects', { name: 'demo' }, { 'x-agent-office-chat': 'wrong' })).status).toBe(403);
+    for (const name of ['../escape', '/etc', 'A', 'a/b', '.', 'a'.repeat(49)]) expect((await request('/projects', { name })).status).toBe(400);
+    expect(sent).toHaveLength(0);
+    expect((await request('/projects', { name: 'demo' })).status).toBe(201);
+    expect((await request('/projects', { name: 'demo' })).status).toBe(409);
+    fs.rmdirSync(path.join(root, 'projects', 'demo')); fs.symlinkSync(os.tmpdir(), path.join(root, 'projects', 'demo'));
+    expect((await request('/projects/demo/sessions', {})).status).toBe(400);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('creates real sessions, persists the registry, and submits subsequent requests to the same session', async () => {
+    const session = await create();
+    expect((await request(`/sessions/${session}/messages`, { message: 'Crie um arquivo.', agent: 'build' })).status).toBe(202);
+    // A reservation remains until OpenCode reports idle, so a quick double-send cannot create two prompts.
+    expect((await request(`/sessions/${session}/messages`, { message: 'Agora ajuste o arquivo.', agent: 'build' })).status).toBe(409);
+    work.consume({ payload: { type: 'session.idle', properties: { sessionID: session } } });
+    expect((await request(`/sessions/${session}/messages`, { message: 'Agora ajuste o arquivo.', agent: 'build' })).status).toBe(202);
+    const prompts = sent.filter(s => s.path.endsWith('/prompt_async'));
+    expect(prompts.map(p => p.path)).toEqual([`/session/${session}/prompt_async`, `/session/${session}/prompt_async`]);
+    expect(prompts[0].directory).toBe(fs.realpathSync(path.join(root, 'projects', 'demo')));
+    expect(prompts[0].body).toEqual({ agent: 'build', model: { providerID: 'nvidia', modelID: 'nvidia/test' }, parts: [{ type: 'text', text: 'Crie um arquivo.' }] });
+    const restored = new Workbench({ engine, token, root: path.join(root, 'projects'), file: path.join(root, 'registry.json'), model: 'test', url: 'http://127.0.0.1:14522', password: 'private-test-password-123456789', fetchFn, monitor: false });
+    try {
+      const registry = JSON.parse(fs.readFileSync(path.join(root, 'registry.json'), 'utf8'));
+      expect(registry.sessions[0].id).toBe(session); expect(registry.sessions[0].title).toBe('Crie um arquivo.');
+      expect(fs.statSync(path.join(root, 'registry.json')).mode & 0o777).toBe(0o600);
+    } finally { restored.close(); }
+  });
+
+  it('rejects unknown sessions, invalid modes and overlapping turns, and supports interruption', async () => {
+    expect((await request('/sessions/ses_host/messages', { message: 'test', agent: 'build' })).status).toBe(404);
+    const session = await create();
+    expect((await request(`/sessions/${session}/messages`, { message: 'test', agent: '--shell' })).status).toBe(400);
+    status[session] = { type: 'busy' };
+    expect((await request(`/sessions/${session}/messages`, { message: 'test', agent: 'build' })).status).toBe(409);
+    expect((await request(`/sessions/${session}/abort`, {})).status).toBe(200);
+    expect(sent.at(-1)?.path).toBe(`/session/${session}/abort`);
+    status = {};
+    fs.writeFileSync(path.join(root, 'runner-maintenance'), 'maintenance');
+    expect((await request(`/sessions/${session}/messages`, { message: 'test', agent: 'build' })).status).toBe(503);
+  });
+
+  it('returns real history, tool results and pending permissions without provider credentials', async () => {
+    const session = await create();
+    messages = [{ info: { id: 'msg_1', role: 'assistant' }, parts: [{ type: 'text', text: 'Concluído' }, { type: 'tool', tool: 'read', state: { status: 'completed', input: {}, output: 'nvapi-SENSITIVE123' } }] }];
+    permissions = [{ id: 'perm_1', sessionID: session, permission: 'bash', patterns: ['npm test'], metadata: { secret: 'not-visible' } }, { id: 'perm_other', sessionID: 'ses_other', patterns: [] }];
+    const result = await request(`/sessions/${session}`);
+    expect(result.status).toBe(200); expect(result.body).toContain('Concluído'); expect(result.body).toContain('npm test');
+    expect(result.body).not.toContain('SENSITIVE123'); expect(result.body).not.toContain('not-visible'); expect(result.body).not.toContain('perm_other');
+  });
+  it('shows the real tool failure and retrying subagent instead of an empty answer', async () => {
+    const session = await create();
+    messages = [{ info: { id: 'msg_empty', role: 'assistant' }, parts: [{ type: 'text', text: '' }] }, { info: { id: 'msg_task', role: 'assistant' }, parts: [{ type: 'tool', tool: 'task', state: { status: 'error', error: 'NVIDIA HTTP 429', input: { description: 'QA' } } }] }];
+    status[session] = { type: 'retry' };
+    const result = (await request(`/sessions/${session}`)).json<{ messages: { id: string; parts: { error: string }[] }[]; runs: { status: string }[] }>();
+    expect(result.messages).toHaveLength(1); expect(result.messages[0].parts[0].error).toBe('NVIDIA HTTP 429'); expect(result.runs[0].status).toBe('retry');
+  });
+
+  it('limits concurrent work across different projects, not only within one project', async () => {
+    const first = await create();
+    await request('/projects', { name: 'two' });
+    const second = (await request('/projects/two/sessions', {})).json<{ id: string }>().id;
+    await request('/projects', { name: 'three' });
+    const third = (await request('/projects/three/sessions', {})).json<{ id: string }>().id;
+    for (const sessionID of [first, second]) work.consume({ payload: { type: 'session.status', properties: { sessionID, status: { type: 'busy' } } } });
+    status[first] = { type: 'busy' };
+    expect((await request(`/sessions/${first}/messages`, { message: 'test', agent: 'build' })).status).toBe(409);
+    expect((await request(`/sessions/${third}/messages`, { message: 'test', agent: 'build' })).status).toBe(429);
+    work.consume({ payload: { type: 'session.idle', properties: { sessionID: first } } });
+    expect((await request(`/sessions/${third}/messages`, { message: 'test', agent: 'build' })).status).toBe(202);
+  });
+
+  it('only replies to permissions and questions owned by the selected web session', async () => {
+    const session = await create();
+    permissions = [{ id: 'perm_other', sessionID: 'ses_other', patterns: [] }, { id: 'perm_1', sessionID: session, permission: 'bash', patterns: ['npm test'] }];
+    expect((await request(`/sessions/${session}/permissions/perm_other`, { reply: 'once' })).status).toBe(404);
+    expect((await request(`/sessions/${session}/permissions/perm_1`, { reply: 'always' })).status).toBe(400);
+    expect((await request(`/sessions/${session}/permissions/perm_1`, { reply: 'once' })).status).toBe(200);
+    expect(sent.at(-1)?.body).toEqual({ reply: 'once' });
+    questions = [{ id: 'question_1', sessionID: session, questions: [{ question: 'Qual formato?' }] }];
+    expect((await request(`/sessions/${session}/questions/question_1`, { answers: [] })).status).toBe(400);
+    expect((await request(`/sessions/${session}/questions/question_1`, { answers: [['Markdown']] })).status).toBe(200);
+    expect(sent.at(-1)?.body).toEqual({ answers: [['Markdown']] });
+  });
+
+  it('translates real runner events into monitor states without sending the prompt or tool output into the office', async () => {
+    const session = await create();
+    const send = (type: string, properties: unknown) => work.consume({ directory: path.join(root, 'projects', 'demo'), payload: { type, properties } });
+    send('session.status', { sessionID: session, status: { type: 'busy' } });
+    send('message.part.updated', { part: { sessionID: session, type: 'tool', tool: 'write', callID: 'call_1', state: { status: 'running', input: 'SECRET' } } });
+    send('message.part.updated', { part: { sessionID: session, type: 'tool', tool: 'write', callID: 'call_1', state: { status: 'completed', output: 'SECRET' } } });
+    send('session.idle', { sessionID: session });
+    const snapshot = engine.snapshot(); expect(snapshot.agents[0].provider).toBe('opencode'); expect(snapshot.agents[0].simulated).toBe(false);
+    expect(snapshot.agents[0].toolCount).toBe(1); expect(snapshot.agents[0].state).toBe('done');
+    expect(JSON.stringify(snapshot)).not.toContain('SECRET');
+    send('session.status', { sessionID: 'ses_not_owned', status: { type: 'busy' } });
+    expect(engine.snapshot().agents).toHaveLength(1);
+  });
+
+  it('can approve a verified child agent in the same project, while rejecting unrelated sessions', async () => {
+    const session = await create();
+    ancestors['/session/ses_child'] = { parentID: session, directory: fs.realpathSync(path.join(root, 'projects', 'demo')) };
+    ancestors['/session/ses_foreign'] = { parentID: 'ses_elsewhere', directory: '/different-project' };
+    permissions = [{ id: 'perm_child', sessionID: 'ses_child', permission: 'bash', patterns: ['npm test'] }, { id: 'perm_foreign', sessionID: 'ses_foreign', patterns: [] }];
+    const history = (await request(`/sessions/${session}`)).json<{ permissions: { id: string }[] }>();
+    expect(history.permissions.map(p => p.id)).toEqual(['perm_child']);
+    expect((await request(`/sessions/${session}/permissions/perm_child`, { reply: 'once' })).status).toBe(200);
+    expect((await request(`/sessions/${session}/permissions/perm_foreign`, { reply: 'once' })).status).toBe(404);
+    expect(engine.snapshot().agents.some(a => a.agentId === 'ses_child' && a.state === 'waiting')).toBe(true);
+  });
+
+  it('enables revocable full access for the root and its verified children, without auto-answering questions', async () => {
+    const session = await create();
+    ancestors['/session/ses_child'] = { parentID: session, directory: fs.realpathSync(path.join(root, 'projects', 'demo')) };
+    ancestors['/session/ses_foreign'] = { parentID: 'ses_elsewhere', directory: '/different-project' };
+    permissions = [
+      { id: 'perm_root', sessionID: session, permission: 'bash', patterns: ['npm test'], metadata: { secret: 'hidden' } },
+      { id: 'perm_child', sessionID: 'ses_child', permission: 'bash', patterns: ['echo hi'] },
+      { id: 'perm_foreign', sessionID: 'ses_foreign', permission: 'bash', patterns: ['rm -rf /'] },
+    ];
+    questions = [{ id: 'question_1', sessionID: 'ses_child', questions: [{ question: 'Qual formato?' }] }];
+
+    expect((await request(`/sessions/${session}/access`, { enabled: true }, { 'x-agent-office-chat': 'wrong' })).status).toBe(403);
+    expect((await request(`/sessions/${session}/access`, { enabled: 'yes' })).status).toBe(400);
+    const enabled = await request(`/sessions/${session}/access`, { enabled: true });
+    expect(enabled.status).toBe(200); expect(enabled.json<{ session: { fullAccess: boolean } }>().session.fullAccess).toBe(true);
+    expect(sent.filter(s => s.path.endsWith('/reply') && s.path.includes('/permission/')).map(s => [s.path, s.body.reply])).toEqual([
+      [`/permission/perm_root/reply`, 'once'],
+      [`/permission/perm_child/reply`, 'once'],
+    ]);
+    expect(sent.some(s => s.path.includes('/question/') && s.path.endsWith('/reply'))).toBe(false);
+    const stored = JSON.parse(fs.readFileSync(path.join(root, 'registry.json'), 'utf8')) as { sessions: { fullAccess?: boolean }[] };
+    expect(stored.sessions[0].fullAccess).toBe(true);
+    // While full access is active, an explicit deny from a stale tab is refused instead of racing auto-approval.
+    expect((await request(`/sessions/${session}/permissions/perm_root`, { reply: 'reject' })).status).toBe(409);
+
+    // A later request from the root or a verified subagent is approved without a new UI click.
+    sent.length = 0;
+    permissions = [{ id: 'perm_new', sessionID: 'ses_child', permission: 'bash', patterns: ['echo later'] }];
+    work.consume({ payload: { type: 'permission.asked', properties: { sessionID: 'ses_child' } } });
+    await expect.poll(() => sent.some(s => s.path === '/permission/perm_new/reply' && s.body.reply === 'once')).toBe(true);
+
+    const disabled = await request(`/sessions/${session}/access`, { enabled: false });
+    expect(disabled.status).toBe(200); expect(disabled.json<{ session: { fullAccess?: boolean } }>().session.fullAccess).toBeUndefined();
+    sent.length = 0;
+    permissions = [{ id: 'perm_after_revoke', sessionID: session, permission: 'bash', patterns: ['echo later'] }];
+    work.consume({ payload: { type: 'permission.asked', properties: { sessionID: session } } });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(sent.some(s => s.path === '/permission/perm_after_revoke/reply')).toBe(false);
+  });
+
+  it('exposes waiting-root permissions to the main screen and keeps full-access roots visible', async () => {
+    const session = await create();
+    permissions = [
+      { id: 'perm_1', sessionID: session, permission: 'bash', patterns: ['npm test'], metadata: { secret: 'hidden' } },
+      { id: 'perm_other', sessionID: 'ses_foreign', permission: 'bash', patterns: ['echo nope'] },
+    ];
+    work.consume({ payload: { type: 'permission.asked', properties: { sessionID: session } } });
+    const waiting = await request('/approvals');
+    expect(waiting.status).toBe(200);
+    const snapshot = waiting.json<{ enabled: boolean; sessions: { session: { id: string; fullAccess?: boolean }; permissions: { id: string; metadata?: unknown }[] }[] }>();
+    expect(snapshot.enabled).toBe(true);
+    expect(snapshot.sessions.map(s => s.session.id)).toEqual([session]);
+    expect(snapshot.sessions[0].permissions.map(p => p.id)).toEqual(['perm_1']);
+    expect(snapshot.sessions[0].permissions[0].metadata).toBeUndefined();
+
+    // Even with no waiting agent, the root is listed so the main screen can show the warning/revoke control.
+    expect((await request(`/sessions/${session}/access`, { enabled: true })).status).toBe(200);
+    work.consume({ payload: { type: 'session.idle', properties: { sessionID: session } } });
+    const full = await request('/approvals');
+    expect(full.json<{ sessions: { session: { id: string; fullAccess?: boolean } }[] }>().sessions.some(s => s.session.id === session && s.session.fullAccess === true)).toBe(true);
+  });
+
+  it('never authorizes an SSE parentID that the runner API does not confirm in the same directory', async () => {
+    const session = await create();
+    ancestors['/session/ses_evil'] = { parentID: session, directory: '/different-project' };
+    permissions = [{ id: 'perm_evil', sessionID: 'ses_evil', permission: 'bash', patterns: ['echo evil'] }];
+    work.consume({ payload: { type: 'session.created', properties: { sessionID: 'ses_evil', info: { id: 'ses_evil', parentID: session } } } });
+    expect((await request(`/sessions/${session}/access`, { enabled: true })).status).toBe(200);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(sent.some(s => s.path === '/permission/perm_evil/reply')).toBe(false);
+    const approval = await request('/approvals');
+    expect(approval.json<{ sessions: { permissions: { id: string }[] }[] }>().sessions.flatMap(s => s.permissions.map(p => p.id))).not.toContain('perm_evil');
+  });
+
+  it('rebuilds the waiting state from live pending requests when the monitor reconnects', async () => {
+    const session = await create();
+    permissions = [{ id: 'perm_restore', sessionID: session, permission: 'bash', patterns: ['npm test'] }];
+    const fresh = new OfficeEngine();
+    fresh.ingest({ provider: 'opencode', kind: 'session.start', sessionId: session, ts: Date.now() });
+    const restored = new Workbench({ engine: fresh, token, root: path.join(root, 'projects'), file: path.join(root, 'registry.json'), model: 'test', url: 'http://127.0.0.1:14522', password: 'private-test-password-123456789', fetchFn, monitor: false });
+    try {
+      const saved = JSON.parse(fs.readFileSync(path.join(root, 'registry.json'), 'utf8')) as { sessions: WorkSession[] };
+      const restore = restored as unknown as { restorePending(value: WorkSession): Promise<void> };
+      await restore.restorePending(saved.sessions[0]);
+      expect(fresh.snapshot().agents.find(a => a.sessionId === session)?.state).toBe('waiting');
+    } finally { restored.close(); }
+  });
+});

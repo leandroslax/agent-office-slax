@@ -1,0 +1,12 @@
+FROM node:24-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends git ripgrep python3 ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN npm install -g opencode-ai@1.19.6 --no-audit --no-fund
+RUN mkdir -p /workspace /home/node/.config/opencode /home/node/.local/share/opencode && chown -R node:node /workspace /home/node
+COPY deploy/runner-config.json /home/node/.config/opencode/opencode.json
+COPY scripts/runner-entry.mjs /usr/local/lib/office-runner.mjs
+COPY scripts/nvidia-queue.mjs /usr/local/lib/nvidia-queue.mjs
+ENV XDG_CONFIG_HOME=/home/node/.config XDG_DATA_HOME=/home/node/.local/share OPENCODE_DISABLE_AUTOUPDATE=true
+WORKDIR /workspace
+USER node
+EXPOSE 4096
+CMD ["node", "/usr/local/lib/office-runner.mjs"]

@@ -28,10 +28,11 @@ const PANTS = ['#2f3a4a', '#3a3f3b', '#4a3f35', '#283238', '#5a4b3c', '#3d4a5c']
 const SHOES = ['#1d201e', '#f2f1ec', '#5f3f2b', '#2b2f2c'];
 const ACCESSORIES: Accessory[] = ['headset', 'none', 'glasses', 'headset', 'none', 'glasses', 'none'];
 
-export function lookFor(key: string): Look {
+export function lookFor(key: string, gender?: import('../../../shared/protocol.ts').AvatarGender): Look {
   const rng = mulberry32(hashString(key) ^ 0x9e3779b9);
   const pick = <T>(arr: readonly T[]) => arr[Math.floor(rng() * arr.length)];
-  const hair = pick(HAIRS);
+  const choices: HairStyle[] = gender === 'female' ? ['long', 'bun', 'curly'] : gender === 'male' ? ['short', 'cap', 'curly', 'bald', 'beanie'] : gender === 'neutral' ? ['short', 'beanie', 'curly'] : HAIRS;
+  const hair = pick(choices);
   let accessory = pick(ACCESSORIES);
   // caps/beanies + headsets clash visually; glasses are fine.
   if ((hair === 'beanie' || hair === 'cap') && accessory === 'headset') accessory = 'glasses';

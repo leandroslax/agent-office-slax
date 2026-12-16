@@ -1,0 +1,16 @@
+.git
+node_modules
+dist
+dist-pages
+dist-server
+.env
+.env.*
+.private
+backups
+.agent-office
+.agent-office-test
+coverage
+*.log
+.DS_Store
+__pycache__
+*.pyc
