@@ -8,6 +8,7 @@ perguntas e permissões). Subagentes compartilham a conversa e as permissões do
 agente principal. As solicitações aparecem no chat e na tela principal com
 **Permitir**, **Permitir tudo** e **Negar**.
 
+- Código do build: commit `b779e90` na branch `codex/web-opencode-chat`.
 - Imagens: `agent-office-3d:opencode-chat-20261216` (Office e build de verificação)
   e `agent-office-3d:opencode-queue-1.19.6` (runner com gateway NVIDIA privado
   em `127.0.0.1:4097`, fila serializada e espaçamento entre chamadas).
