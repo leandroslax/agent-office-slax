@@ -1,0 +1,24 @@
+[Unit]
+Description=Agent Office 3D OpenCode host runner (NVIDIA API)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/workspace
+Environment=HOME=/home/ubuntu
+Environment=XDG_CONFIG_HOME=/opt/agent-office-host/config
+Environment=XDG_DATA_HOME=/opt/agent-office-host/data
+Environment=XDG_STATE_HOME=/opt/agent-office-host/state
+Environment=XDG_CACHE_HOME=/opt/agent-office-host/cache
+Environment=PATH=/home/ubuntu/.opencode/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/usr/bin/node /opt/agent-office-3d/deploy/host-runner/runner-entry.mjs
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+# The agent needs the host's sudo to publish; do not set NoNewPrivileges here.
+
+[Install]
+WantedBy=multi-user.target

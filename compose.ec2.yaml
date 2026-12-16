@@ -3,7 +3,7 @@ services:
     build:
       context: .
       target: runtime
-    image: agent-office-3d:opencode-chat-20261216
+    image: agent-office-3d:host-runner-20261216
     restart: unless-stopped
     init: true
     # Loopback-only bind is required for chat. Nginx is the sole public entry point.
@@ -19,7 +19,7 @@ services:
       - /home/ubuntu/.agent-office-3d:/app/runtime
       - /home/ubuntu/.config/opencode/nvidia.key:/run/secrets/nvidia.key:ro
       - /home/ubuntu/.agent-office-3d/opencode-password:/run/secrets/opencode-password:ro
-      - work_projects:/workspace
+      - /workspace:/workspace
     mem_limit: 768m
     cpus: 1.0
     pids_limit: 128
@@ -32,34 +32,3 @@ services:
       options:
         max-size: 10m
         max-file: "3"
-
-  opencode:
-    build:
-      context: .
-      dockerfile: Dockerfile.runner
-    image: agent-office-3d:opencode-queue-1.19.6
-    restart: unless-stopped
-    init: true
-    ports:
-      - "127.0.0.1:14522:4096"
-    volumes:
-      - work_projects:/workspace
-      - opencode_data:/home/node/.local/share/opencode
-      - /home/ubuntu/.config/opencode/nvidia.key:/run/secrets/nvidia.key:ro
-      - /home/ubuntu/.agent-office-3d/opencode-password:/run/secrets/opencode-password:ro
-    mem_limit: 1536m
-    cpus: 1.0
-    pids_limit: 256
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: "3"
-
-volumes:
-  work_projects:
-  opencode_data:

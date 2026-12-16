@@ -76,20 +76,24 @@ valida. Os hooks enviam diretamente para loopback com um token privado.
 Por padrão do projeto, o estado do monitor fica em memória. Reiniciar o serviço
 limpa a visualização até receber novos eventos; isso não apaga as sessões do
 OpenCode. O histórico do Chat de trabalho e da conversa real fica persistido no
-runner/volume do OpenCode. O histórico do chat de observação NVIDIA continua
-somente na aba do navegador.
+serviço OpenCode do host, em `/opt/agent-office-host/data/opencode`. O histórico
+do chat de observação NVIDIA continua somente na aba do navegador.
 
 ## Operação
 
 ```sh
 cd /opt/agent-office-3d
+sudo systemctl status agent-office-runner.service
+sudo journalctl -u agent-office-runner.service -n 100 --no-pager
 sudo docker compose -p agent-office-3d -f compose.ec2.yaml ps
 sudo docker compose -p agent-office-3d -f compose.ec2.yaml logs --tail 100 office
 sudo docker compose -p agent-office-3d -f compose.ec2.yaml up -d --build
 ```
 
-O serviço usa 1 CPU, até 768 MiB e reinício automático. A configuração local
-com o token e `chat: true` fica em `/home/ubuntu/.agent-office-3d/config.json`.
+O OpenCode de trabalho roda no host como serviço systemd, com a fila NVIDIA
+privada em `127.0.0.1:4097`. O container do Agent Office usa 1 CPU, até 768 MiB e
+reinício automático. A configuração local com o token e `chat: true` fica em
+`/home/ubuntu/.agent-office-3d/config.json`.
 Não imprima nem compartilhe esse arquivo. Backups e segredos são excluídos do
 contexto de build e do Git.
 

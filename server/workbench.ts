@@ -25,7 +25,7 @@ export interface WorkbenchOptions {
   fetchFn?: typeof fetch; monitor?: boolean;
 }
 
-/** Narrow gateway to a dedicated OpenCode container, never to the host's existing projects. */
+/** Narrow gateway to the registered workbench OpenCode sessions (host runner or container). */
 export class Workbench {
   private readonly request: typeof fetch;
   private registry: Registry;

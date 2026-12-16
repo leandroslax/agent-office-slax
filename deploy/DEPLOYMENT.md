@@ -1,5 +1,45 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Runner OpenCode no host Linux — 16/12/2026
+
+O runner do workbench deixou de ser um container isolado. O OpenCode 1.19.6
+agora roda como serviço systemd no host Linux, com o usuário `ubuntu`, e a fila
+NVIDIA continua local em `127.0.0.1:4097`. O Agent Office permanece no container
+`agent-office-3d-office-1`, mas monta `/workspace` do host e acessa o OpenCode em
+`127.0.0.1:14522`.
+
+- Código desta etapa: branch `codex/web-opencode-chat`; o Compose usa a imagem
+  `agent-office-3d:host-runner-20261216`. O serviço `opencode` do Compose foi
+  removido.
+- Serviço: `agent-office-runner.service` (`deploy/host-runner/`), habilitado em
+  `multi-user.target` e com reinício automático. OpenCode e fila NVIDIA rodam
+  como `ubuntu`; o serviço não define `NoNewPrivileges` porque o agente precisa
+  do `sudo` do usuário para instalar/publicar.
+- Config do OpenCode: `/opt/agent-office-host/config/opencode/opencode.json`.
+  Mantém o modelo NVIDIA, `bash: ask`, `external_directory: ask` e passos
+  `build` 40 / `plan` 16. Permissões de escrita/leitura fora do workspace agora
+  podem ser pedidas e, com **Permitir tudo**, aprovadas automaticamente.
+- Dados migrados: projetos em `/workspace`; SQLite/histórico em
+  `/opt/agent-office-host/data/opencode`. A sessão
+  `ses_d7f804748ffeTLNoAVOKH0pwNx`, os três subagentes históricos e a marca
+  `fullAccess` foram preservados. O Compose não define mais o serviço `opencode`.
+- Validado: `GET /config` com `provider.baseURL` local, fila em `4097`, OpenCode
+  em `14522`, sessão e histórico legíveis, Agent Office saudável e execução real
+  de `hostname` pelo OpenCode no host retornando `ip-172-31-22-44`. O teste de
+  `bash` foi aprovado manualmente; o **Permitir tudo** usa o mesmo `reply once`
+  já validado anteriormente.
+- Verificação: `npm run check` passou com lint, TypeScript, 412 testes
+  (2 ignorados) e builds; a imagem `host-runner-20261216` foi construída e o
+  container está saudável. A imagem e o serviço do runner antigo permanecem
+  disponíveis para rollback.
+- Backups: `/opt/agent-office-3d/backups/host-runner-20261216/` contém fonte e
+  runtime anteriores, os volumes `work_projects` e `opencode_data` antes da
+  migração e a lista de imagens. Os volumes Docker antigos permanecem intactos.
+- Rollback: parar/desabilitar `agent-office-runner.service`, restaurar o
+  Compose/runner config anterior do backup, recriar `opencode` e `office` e
+  conferir `nginx -t` (o proxy não foi alterado). Não remova `/workspace`,
+  `/opt/agent-office-host` nem os volumes antigos.
+
 ## Integração OpenCode, permissões e fila NVIDIA — 16/12/2026
 
 O painel **Conversar** dos agentes do Chat de trabalho agora abre a conversa real
