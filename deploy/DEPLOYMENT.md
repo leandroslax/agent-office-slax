@@ -1,5 +1,49 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Integração OpenCode, permissões e fila NVIDIA — 16/12/2026
+
+O painel **Conversar** dos agentes do Chat de trabalho agora abre a conversa real
+da sessão principal do OpenCode (histórico, pedidos, ferramentas, interrupção,
+perguntas e permissões). Subagentes compartilham a conversa e as permissões do
+agente principal. As solicitações aparecem no chat e na tela principal com
+**Permitir**, **Permitir tudo** e **Negar**.
+
+- Imagens: `agent-office-3d:opencode-chat-20261216` (Office e build de verificação)
+  e `agent-office-3d:opencode-queue-1.19.6` (runner com gateway NVIDIA privado
+  em `127.0.0.1:4097`, fila serializada e espaçamento entre chamadas).
+- **Permitir tudo** grava `fullAccess` no registro da sessão e aprova
+  automaticamente, com `once`, as permissões futuras do agente principal e dos
+  subagentes até a revogação. Perguntas não são auto-respondidas. Enquanto o
+  acesso total está ativo, os botões individuais ficam ocultos e o servidor
+  recusa `reject` com HTTP 409; o aviso e a revogação aparecem no chat e na tela
+  principal.
+- A autorização de subagentes usa somente vínculos verificados pela API do
+  runner no mesmo diretório do projeto; eventos SSE não concedem acesso por si.
+  Pendências são reconstruídas na reconexão do monitor. O envio duplicado na
+  mesma sessão é bloqueado enquanto a execução está reservada.
+- Perfis de agente (nome e aparência) e a fila NVIDIA, preparados localmente nas
+  etapas anteriores, entraram neste build. A fila também está descrita em
+  `deploy/runner-config.json` (`baseURL` local do runner).
+- Verificação: `npm run check` e estágio Docker `verify` passaram com 412 testes
+  (2 ignorados), lint, TypeScript, build do app/servidor e build de páginas.
+- Deploy validado: containers novos com health `200`, 1 agente e provedores
+  `claude-code`/`opencode`; runner ouvindo 4096 e 4097 e com `baseURL`
+  `http://127.0.0.1:4097/v1`; sessão existente preservada e ociosa.
+- Teste ao vivo do novo endpoint de acesso total: habilitar, ver o indicador em
+  `/api/workbench/approvals`, revogar e confirmar `fullAccess` ausente. Nenhuma
+  permissão de tarefa foi aprovada durante o deploy.
+- Backups no EC2: `/opt/agent-office-3d/backups/opencode-chat-20261216/`
+  (fonte e runtime anteriores à sincronização) e
+  `/opt/agent-office-3d/backups/opencode-chat-20261216/deploy-before/` (fonte,
+  runtime, volumes e imagens antes do deploy). Volumes não foram apagados.
+- Rollback: manter as imagens antigas `agent-office-3d:workbench-20261216` e
+  `agent-office-3d:opencode-1.19.6`; o Compose anterior está em
+  `backups/opencode-chat-20261216/source-before-sync.tar.gz`. Restaurar o
+  Compose/runner-config antigos, subir os containers e conferir
+  `nginx -t` antes de qualquer recarga (o proxy não foi alterado neste deploy).
+
+As seções abaixo preservam o histórico das etapas anteriores.
+
 ## Chat de trabalho pela web — 16/12/2026
 
 O botão **Chat de trabalho** agora cria projetos e sessões reais do OpenCode,
@@ -7,7 +51,7 @@ envia pedidos em Planejar/Executar, mostra histórico e resultados de ferramenta
 recebe aprovações/perguntas e permite interromper a execução.
 Veja [como usar](../docs/work-chat.md).
 
-- Imagem atual: `agent-office-3d:workbench-20261216`.
+- Imagem desta etapa: `agent-office-3d:workbench-20261216`.
 - Runner: `agent-office-3d-opencode-1`, OpenCode 1.19.6 em container separado,
   API privada em `127.0.0.1:14522`. Sem pastas de sistemas produtivos ou Docker socket.
 - Modelo NVIDIA e credenciais do site preservados. Senha interna do runner em
@@ -17,7 +61,7 @@ Veja [como usar](../docs/work-chat.md).
 - O container Office compartilha somente a área de projetos e acessa a API
   interna com autenticação. O runner não recebe diretórios dos demais sistemas.
 - Limites: até duas execuções simultâneas entre projetos; comandos pedem
-  aprovação, com permitir uma vez/negar. As permissões são validadas por sessão.
+  aprovação, com Permitir/Negar (a versão atual também oferece Permitir tudo com revogação). As permissões são validadas por sessão.
 - 396 testes aprovados e 2 ignorados; lint, TypeScript e build aprovados.
 - Validação real em instância temporária: criou `prova.md` com
   `WEB_CHAT_ETAPA_1`; uma segunda mensagem na mesma sessão alterou para

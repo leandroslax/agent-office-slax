@@ -40,13 +40,17 @@ permissões. Subagentes compartilham a conversa e as permissões do agente
 principal; não é preciso abrir um chat para cada subagente.
 
 As mesmas solicitações de permissão aparecem na tela principal, sobre o escritório
-3D, com **Permitir**, **Permitir tudo** e **Negar**. Enquanto o acesso total estiver
-ativo, ele fica visível na conversa e na tela principal, com o botão para revogar.
+3D, com **Permitir**, **Permitir tudo** e **Negar** quando a sessão ainda não está
+com acesso total. Enquanto o acesso total estiver ativo, ele fica visível na
+conversa e na tela principal, com o botão para revogar.
 
 - **Permitir** responde `once` ao OpenCode e vale só para aquela solicitação.
 - **Permitir tudo** ativa o acesso total da sessão raiz: qualquer permissão futura
   do agente principal e dos subagentes é aprovada automaticamente. O estado é
   salvo no registro da sessão e continua valendo após recarregar a página.
+- Enquanto o acesso total estiver ativo, os botões individuais de permissão ficam
+  ocultos e um **Negar** avulso é recusado pelo servidor. Revogue o acesso total
+  antes de negar uma solicitação específica.
 - **Revogar acesso total** desliga essa aprovação automática imediatamente. Como o
   Agent Office responde `once` a cada pedido (sem usar o `always` persistente do
   OpenCode), as próximas solicitações voltam a aparecer.
@@ -75,7 +79,8 @@ casos, use o Chat de trabalho.
   **Permitir** responde `once`; **Permitir tudo** salva a marca
   `fullAccess` no registro da sessão e o servidor aprova automaticamente, com
   `once`, as permissões futuras do agente principal e dos subagentes até a
-  revogação. Perguntas nunca são aprovadas automaticamente. Como a aprovação
+  revogação. Enquanto `fullAccess` está ativo, os controles avulsos ficam ocultos
+  e `reject` é recusado com HTTP 409. Perguntas nunca são aprovadas automaticamente. Como a aprovação
   automática é feita pelo Agent Office, ela só continua com o serviço no ar;
   isso preserva o botão de revogação.
 - NVIDIA usa a chave existente, montada somente para leitura. Nenhuma senha
