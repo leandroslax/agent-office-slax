@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`.31`** Lounge TV + PS5, sofa console activity and controller pose.
 - **`.32`** Manager review loop bounded (3 cycles) and escalated; blocked parents with finished children recovered.
 - **`.33`** Stale busy sessions recovered; top-reviewer review is capped and escalates to the owner with an approval in Avisos; owner decisions are visible from the top bar.
+- **`.34`** Detail panel shows the exact current task/review (project, path, assignee/reviewer, child tasks, evidence, summary); legacy “Claude Code/legacy agents” copy removed from the office; live-mode labels are provider-agnostic.
 - **Audit/runbook:** `docs/OPERATIONS.md`. **Preview:** <https://office.slax.com.br>. **Releases:** <https://github.com/leandroslax/agent-office-slax/releases>.
 
 

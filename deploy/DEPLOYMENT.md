@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Contexto real no detalhe — 17/12/2026 (`.34`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.34`.
+- O painel do agente (23 AI Software House) busca o estado da Software House e mostra o trabalho atual ou a revisão: tarefa, projeto, caminho, responsável/revisor, fase, filhas, evidências, resumo e decisão pendente do proprietário.
+- Removida a mensagem legada “agentes originais do Claude Code”; os rótulos de “ao vivo” ficaram provider-agnósticos.
+- **Validação:** 498 testes aprovados, 2 ignorados; imagem `.34` saudável.
+
 ## Auditoria de estabilidade — 17/12/2026 (`.33`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.33`.

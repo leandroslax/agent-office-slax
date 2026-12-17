@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AgentSnapshot } from '../../shared/protocol.ts';
-import { SH_STATUS_LABEL, type SHTaskStatus } from '../../shared/software-house.ts';
+import { SH_AGENTS, SH_PHASE_LABEL, SH_STATUS_LABEL, type SHTaskStatus } from '../../shared/software-house.ts';
+import { fetchSoftwareHouse, type SoftwareHouseInfo } from '../data/software-house.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore } from '../state/store.ts';
 import { activityText, formatAgo, formatClock, formatElapsed, labelFor, reasonLabel, shortSession } from './format.ts';
@@ -9,6 +10,7 @@ import { lookupMessage } from './messages.ts';
 import { IconClose, IconFocus, IconFollow } from './icons.tsx';
 import { Avatar, CopyButton, cx, StaleHint, StateBadge, StateDot, Tag } from './ui.tsx';
 import { AgentProfileForm } from './AgentProfileForm.tsx';
+import { currentWork, softwareHouseAgentId, type CurrentWork } from './workContext.ts';
 
 export function DetailPanel({ onClose }: { onClose: () => void }) {
   const t = useT();
@@ -25,8 +27,20 @@ export function DetailPanel({ onClose }: { onClose: () => void }) {
   const stale = useStaleLive();
   const now = useNow(1000);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const [house, setHouse] = useState<SoftwareHouseInfo | undefined>(undefined);
 
   const agent = selectedKey ? agents[selectedKey] : undefined;
+  const shAgentId = agent ? softwareHouseAgentId(agent) : undefined;
+  useEffect(() => {
+    if (!shAgentId) { setHouse(undefined); return; }
+    let active = true;
+    const load = async () => {
+      try { const next = await fetchSoftwareHouse(); if (active) setHouse(next); } catch { /* keep the last context while the service restarts */ }
+    };
+    void load();
+    const timer = setInterval(() => { void load(); }, 2000);
+    return () => { active = false; clearInterval(timer); };
+  }, [shAgentId]);
   const parent = agent?.parentKey ? agents[agent.parentKey] : undefined;
   const children = useMemo(
     () => (agent && agent.kind === 'main' ? Object.values(agents).filter((a) => a.parentKey === agent.key).sort((a, b) => a.createdAt - b.createdAt) : []),
@@ -135,6 +149,7 @@ export function DetailPanel({ onClose }: { onClose: () => void }) {
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
         <AgentProfileForm key={agent.key} agent={agent} />
+        {currentWork(agent, house)?.task && <CurrentWorkCard work={currentWork(agent, house)!} />}
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-sm">
           <Field label={t('app.detail.state')}>
             <span className="flex flex-wrap items-center gap-x-2">
@@ -320,6 +335,88 @@ export function DetailPanel({ onClose }: { onClose: () => void }) {
         </section>
       </div>
     </aside>
+  );
+}
+
+function CurrentWorkCard({ work }: { work: CurrentWork }) {
+  const t = useT();
+  const task = work.task!;
+  const project = work.project;
+  const assignee = SH_AGENTS.find((agent) => agent.id === task.assigneeId)?.name ?? task.assigneeId;
+  const reviewer = task.reviewerId ? SH_AGENTS.find((agent) => agent.id === task.reviewerId)?.name ?? task.reviewerId : undefined;
+  return (
+    <section className="mb-4 rounded-xl border border-ink-700 bg-ink-950/40 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-mono text-[10px] font-semibold tracking-wide text-ink-300 uppercase">{work.reviewing ? t('app.detail.reviewing') : t('app.detail.currentWork')}</h3>
+        <code className="font-mono text-[10px] text-ink-500">{task.phase} · {task.id}</code>
+      </div>
+      {work.reviewing && <p className="mt-1 text-[11px] text-brand-300">{t('app.detail.reviewingFor', { name: assignee })}</p>}
+      <p className="mt-1 text-sm font-medium text-ink-100">{task.title}</p>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+        <dt className="text-ink-500">{t('app.detail.projectSH')}</dt>
+        <dd className="min-w-0 text-ink-200">{project?.title ?? task.projectId}</dd>
+        {project?.path && (
+          <>
+            <dt className="text-ink-500">{t('app.detail.path')}</dt>
+            <dd className="min-w-0"><code className="break-all font-mono text-[11px] text-ink-300">{project.path}</code></dd>
+          </>
+        )}
+        <dt className="text-ink-500">{t('app.detail.assignee')}</dt>
+        <dd className="text-ink-200">{assignee}</dd>
+        {reviewer && (
+          <>
+            <dt className="text-ink-500">{t('app.detail.reviewer')}</dt>
+            <dd className="text-ink-200">{reviewer}</dd>
+          </>
+        )}
+        <dt className="text-ink-500">{t('app.detail.phase')}</dt>
+        <dd className="text-ink-200">{SH_PHASE_LABEL[task.phase]}</dd>
+        <dt className="text-ink-500">{t('app.detail.state')}</dt>
+        <dd className="text-ink-200">{SH_STATUS_LABEL[task.status]}</dd>
+        {task.focus && (
+          <>
+            <dt className="text-ink-500">{t('app.detail.taskFocus')}</dt>
+            <dd className="whitespace-pre-wrap text-ink-300">{task.focus}</dd>
+          </>
+        )}
+        {task.checkpoint && (
+          <>
+            <dt className="text-ink-500">{t('app.detail.checkpoint')}</dt>
+            <dd className="whitespace-pre-wrap text-ink-300">{task.checkpoint}</dd>
+          </>
+        )}
+      </dl>
+      {work.children.length > 0 && (
+        <div className="mt-2">
+          <p className="mb-1 text-[11px] text-ink-500">{t('app.detail.children')} ({work.children.length})</p>
+          <ul className="space-y-1">
+            {work.children.slice(0, 6).map((child) => (
+              <li key={child.id} className="flex items-start justify-between gap-2 text-[11px]">
+                <span className="min-w-0 text-ink-200">{child.title}</span>
+                <span className="shrink-0 text-ink-400">{SH_STATUS_LABEL[child.status]}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {work.evidenceFiles.length > 0 && (
+        <div className="mt-2">
+          <p className="mb-1 text-[11px] text-ink-500">{t('app.detail.evidence')}</p>
+          <ul className="space-y-0.5">
+            {work.evidenceFiles.map((file) => (
+              <li key={file}><code className="break-all font-mono text-[10px] text-ink-300">{file}</code></li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {work.reviewing && task.result && (
+        <div className="mt-2">
+          <p className="mb-1 text-[11px] text-ink-500">{t('app.detail.summary')}</p>
+          <p className="max-h-24 overflow-y-auto whitespace-pre-wrap text-[11px] text-ink-300">{task.result}</p>
+        </div>
+      )}
+      {task.ownerReviewApprovalId && <p className="mt-2 text-[11px] text-state-waiting">{t('app.detail.ownerDecisionPending')}</p>}
+    </section>
   );
 }
 
