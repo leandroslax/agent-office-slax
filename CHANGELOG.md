@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`.31`** Lounge TV + PS5, sofa console activity and controller pose.
 - **`.32`** Manager review loop bounded (3 cycles) and escalated; blocked parents with finished children recovered.
 - **`.33`** Stale busy sessions recovered; top-reviewer review is capped and escalates to the owner with an approval in Avisos; owner decisions are visible from the top bar.
+- **`.43`** Completed-project card (0 open tasks, done/closed counts); owner delivery clears waiting sessions too.
 - **`.42`** Owner “Concluir entrega”: closes/cancels open tasks, verifies the URL for delivery and records QA pending; proportional QA guidance.
 - **`.41`** Agent-reported task progress (0–100); status-based estimate for unreported leaves (in progress 50%, review 90%, done 100%).
 - **`.40`** Completion percentage and progress bar on every task card (done children for parents, done state for leaves).

@@ -623,10 +623,10 @@ export class SoftwareHouse {
     if (project.status === 'archived') throw new SHError(409, 'Restaure o projeto antes de entregar.');
     const open = this.state.tasks.filter((task) => task.projectId === project.id && !['done', 'cancelled'].includes(task.status));
     for (const task of open) {
-      if (task.status === 'in_progress') {
-        const session = this.options.workbench.findEmployeeSession(task.assigneeId);
-        if (session) { try { await this.options.workbench.abortEmployee(session.id); } catch { /* already idle */ } }
-      }
+      // Clear any running/waiting turn, not only in_progress ones; otherwise the agent's
+      // last task can leave a residual "Aguardando" state after the owner closes the project.
+      const session = this.options.workbench.findEmployeeSession(task.assigneeId);
+      if (session) { try { await this.options.workbench.abortEmployee(session.id); } catch { /* already idle */ } }
       task.status = 'cancelled';
       task.blockedReason = 'Encerrada pela entrega autorizada pelo proprietário.';
       task.updatedAt = this.now();

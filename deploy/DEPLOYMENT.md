@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Card de projeto concluído — 17/12/2026 (`.43`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.43`.
+- Card no quadro quando `openTasks = 0`: “Projeto concluído — nenhuma tarefa pendente”, contagens de concluídas/encerradas/canceladas.
+- `deliverProjectOwner` aborta sessões de todas as tarefas abertas (não só in_progress), eliminando “Aguardando” residual.
+- **Validação:** 509 testes aprovados, 2 ignorados; imagem `.43` saudável.
+
 ## Entrega pelo proprietário e QA proporcional — 17/12/2026 (`.42`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.42`.

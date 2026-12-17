@@ -103,6 +103,10 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
   const pendingApprovals = approvals.filter((approval) => approval.status === 'pending');
   const activeProjects = projects.filter((project) => ['active', 'paused'].includes(project.status));
   const openTasks = tasks.filter(isOpen);
+  const allClosed = tasks.length > 0 && openTasks.length === 0;
+  const doneTasksCount = tasks.filter((task) => task.status === 'done').length;
+  const cancelledTasksCount = tasks.filter((task) => task.status === 'cancelled').length;
+  const completedProjects = projects.filter((project) => project.status === 'completed');
   const blocked = tasks.filter((task) => task.status === 'blocked');
   const working = (info?.agentStatuses || []).filter((status) => ['working', 'planning', 'reviewing', 'testing', 'meeting'].includes(status.state)).length;
   const available = (info?.agentStatuses || []).filter((status) => status.state === 'available').length;
@@ -331,6 +335,10 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
           </div>}
 
           {tab === 'tasks' && <div>
+            {allClosed && <section className="mb-3 rounded-xl border border-state-done/40 bg-state-done/5 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-state-done">Projeto concluído — nenhuma tarefa pendente</strong><span className="font-mono text-[10px] text-ink-400">0 abertas</span></div>
+              <p className="mt-1 text-xs text-ink-300">{doneTasksCount} concluída(s) · {cancelledTasksCount} encerrada(s)/cancelada(s) na entrega · 0 pendente(s) aberta(s). {completedProjects.length ? `Projetos concluídos: ${completedProjects.map((project) => project.title).join(', ')}.` : ''}</p>
+            </section>}
             {tasks.length === 0 ? <p className="rounded-lg border border-dashed border-ink-700 p-8 text-center text-sm text-ink-400">Nenhuma tarefa ainda. Alex pode transformar uma solicitação em projeto e backlog.</p> : <div className="grid min-w-[1150px] grid-cols-7 gap-3">
               {SH_TASK_STATUSES.filter((status) => status !== 'cancelled').map((status) => {
                 const list = tasks.filter((task) => task.status === status);
