@@ -331,6 +331,15 @@ describe('Software House operations', () => {
     expect(child?.approvalId).toBe(parent.approvalId);
   });
 
+  it('infers the project URL from the brief and routes deploy even without the url field', async () => {
+    const project = await makeProject();
+    const deploy = await makeTask('marina', 'bruno', project.id, { phase: 'deploy', title: 'Deploy: Publicar em https://test.slax.test' });
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { projects: { id: string; url?: string }[]; tasks: (TaskLike & { parentId?: string; assigneeId?: string })[] } }>().state;
+    expect(state.projects.find((item) => item.id === project.id)?.url).toBe('https://test.slax.test');
+    expect(state.tasks.some((item) => item.parentId === deploy.id && item.assigneeId === 'felipe')).toBe(true);
+  });
+
   it('lets only Alex record the owner decision and audits it as owner', async () => {
     const project = await makeProject();
     const task = await makeTask('marina', 'bruno', project.id, { title: 'Publicar serviço' });

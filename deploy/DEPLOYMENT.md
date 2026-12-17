@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## URL inferida e duplicatas de deploy — 17/12/2026 (`.52`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.52`.
+- `inferProjectUrl`: usa título/briefing/tarefas quando `project.url` está vazio; deploy routing não depende mais de `url/repo`.
+- Cancela tentativas de deploy duplicadas quando já existe um caminho DevOps ativo (evita 3 bloqueadas + 1 em execução).
+- **Validação:** 517 testes aprovados, 2 ignorados; imagem `.52` saudável.
+
 ## Deploy roteado ao DevOps — 17/12/2026 (`.51`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.51`.

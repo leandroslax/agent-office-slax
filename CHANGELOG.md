@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`.31`** Lounge TV + PS5, sofa console activity and controller pose.
 - **`.32`** Manager review loop bounded (3 cycles) and escalated; blocked parents with finished children recovered.
 - **`.33`** Stale busy sessions recovered; top-reviewer review is capped and escalates to the owner with an approval in Avisos; owner decisions are visible from the top bar.
+- **`.52`** Infer the project URL from briefing/tasks and remove URL gating from deploy routing; cancel duplicate deploy attempts when a DevOps path already exists.
 - **`.51`** Route deploy tasks from leads to a DevOps child; cancel duplicate deploy attempts.
 - **`.50`** Hide tasks of archived projects from the Tasks board (with an explicit show-archived checkbox).
 - **`.49`** Alex and all management leads stay on site while any project is active or a leader is working on a request.

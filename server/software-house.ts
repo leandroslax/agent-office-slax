@@ -1205,8 +1205,29 @@ export class SoftwareHouse {
    */
   private async ensureDeployRouting(): Promise<void> {
     const devops = new Set(SH_AGENTS.filter((agent) => agent.department === 'infrastructure-ops').map((agent) => agent.id));
-    for (const project of this.state.projects.filter((item) => item.status === 'active' && (item.url || item.repo))) {
+    for (const project of this.state.projects.filter((item) => item.status === 'active')) {
+      this.inferProjectUrl(project);
       const open = () => this.state.tasks.filter((task) => task.projectId === project.id && task.phase === 'deploy' && !['done', 'cancelled'].includes(task.status));
+      const liveDevOps = this.state.tasks.filter((task) => task.projectId === project.id && devops.has(task.assigneeId) && ['ready', 'in_progress'].includes(task.status));
+      if (liveDevOps.length) {
+        const isAncestor = (task: SHTask, node: SHTask) => {
+          let cursor: SHTask | undefined = node;
+          const seen = new Set<string>();
+          while (cursor && !seen.has(cursor.id)) {
+            seen.add(cursor.id);
+            if (cursor.id === task.id) return true;
+            cursor = cursor.parentId ? this.state.tasks.find((item) => item.id === cursor!.parentId) : undefined;
+          }
+          return false;
+        };
+        for (const task of open()) {
+          if (liveDevOps.some((live) => !isAncestor(task, live)) && !this.childrenOf(task.id).some((child) => !['done', 'cancelled'].includes(child.status))) {
+            task.status = 'cancelled'; task.blockedReason = 'Substituída pelo caminho DevOps já em execução.'; task.updatedAt = this.now();
+            this.event('task.superseded', `Deploy ${task.title} cancelado; já existe um caminho DevOps ativo (${liveDevOps.map((live) => live.id).join(', ')}).`, { projectId: project.id, taskId: task.id });
+          }
+        }
+        this.save();
+      }
       const groups = new Map<string, SHTask[]>();
       for (const task of open()) {
         const key = task.parentId || '';
@@ -1244,6 +1265,16 @@ export class SoftwareHouse {
       }
       this.save();
     }
+  }
+
+  private inferProjectUrl(project: SHProject): void {
+    if (project.url || project.repo) return;
+    const text = [project.title, project.brief, ...this.state.tasks.filter((task) => task.projectId === project.id).map((task) => `${task.title}\n${task.description || ''}`)].join('\n');
+    const match = text.match(/https?:\/\/[^\s)\]},;]+/i);
+    if (!match) return;
+    project.url = match[0].replace(/[.,;]+$/, ''); project.updatedAt = this.now();
+    this.event('project.url_inferred', `URL do projeto inferida do briefing/tarefas: ${project.url}.`, { projectId: project.id });
+    this.save();
   }
 
   private routeDeployToDevOps(parent: SHTask): void {
