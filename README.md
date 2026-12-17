@@ -11,13 +11,17 @@ driven by real Claude Code hook events, entirely on your own machine.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-77DD77.svg)](LICENSE)
 [![Node >= 20.19](https://img.shields.io/badge/node-%3E%3D20.19-77DD77?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![CI](https://github.com/vitormenoli/agent-office-3d/actions/workflows/ci.yml/badge.svg)](https://github.com/vitormenoli/agent-office-3d/actions/workflows/ci.yml)
+[![CI](https://github.com/leandroslax/agent-office-slax/actions/workflows/ci.yml/badge.svg)](https://github.com/leandroslax/agent-office-slax/actions/workflows/ci.yml)
 [![Live demo](https://img.shields.io/badge/demo-GitHub%20Pages-77DD77)](https://vitormenoli.github.io/agent-office-3d/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-77DD77.svg)](CONTRIBUTING.md)
+[![Fork: AI Software House](https://img.shields.io/badge/fork-AI%20Software%20House-f6c177.svg)](https://github.com/leandroslax/agent-office-slax)
 
 **English** · [Português (BR)](README.pt-BR.md)
 
-[Live demo](https://vitormenoli.github.io/agent-office-3d/) ·
+**This fork:** [leandroslax/agent-office-slax](https://github.com/leandroslax/agent-office-slax) · [AI Software House](#ai-software-house-fork) · [Fork deployment](https://office.slax.com.br)
+
+[Upstream demo](https://vitormenoli.github.io/agent-office-3d/) ·
+[Fork deployment](https://office.slax.com.br) ·
 [Quick start](#quick-start) ·
 [Claude Code integration](docs/claude-code-integration.md) ·
 [Troubleshooting](docs/troubleshooting.md)
@@ -25,6 +29,8 @@ driven by real Claude Code hook events, entirely on your own machine.
 </div>
 
 ---
+
+> **AI Software House fork.** This private fork adds a 23-agent virtual software company on top of the same 3D office: OpenCode/NVIDIA orchestration, approval and audit, home office, project separation, automatic deploy and real waiting reasons. The original Claude Code office, hooks, first-person view and demo remain intact. See [AI Software House](#ai-software-house-fork) and the current [technical report](docs/software-house-report.md).
 
 ![The Agent Office 3D office in demo mode with several Claude Code agents and a subagent](docs/screenshots/office.png)
 
@@ -36,6 +42,55 @@ driven by real Claude Code hook events, entirely on your own machine.
 </table>
 
 <p align="center"><img src="docs/screenshots/live-claude-code.jpg" alt="Live mode with a real Claude Code session and three subagents" /><br /><sub><b>Live mode, real data:</b> a real Claude Code 2.1.336 session (main agent + 3 parallel <code>Explore</code> subagents) captured during testing — Portuguese UI.</sub></p>
+
+## AI Software House (fork)
+
+<p align="center"><img src="deploy/team-live.png" alt="AI Software House dashboard with the 23-agent company, projects, tasks and approvals" /><br /><sub><b>AI Software House:</b> the 23-agent company, task board, approvals and operational dashboard running in the 3D office.</sub></p>
+
+This fork turns the office into a **virtual software company**. The original hook-driven Claude Code office remains available; the AI Software House is an additional layer with its own roster, task board, approvals, dashboard and OpenCode/NVIDIA runtime. The legacy **Central de projetos** and its 6-role team are preserved as a separate planning hub.
+
+### Company and roles
+
+- **23 named agents in 6 departments:** Diretoria executiva (Alex), Gerenciamento de projetos (Marina), Produto e design (Sofia), Engenharia de software (Rafael), Qualidade e segurança (Bruno) and Infraestrutura e operações.
+- **Hierarchy:** Alex → Marina → Rafael/Sofia/Bruno → specialists. Each agent has a fixed role, limits, individual instructions and a direct manager.
+- **Alex** is the owner's single channel (`Perguntar ao Alex`); the other 22 work sessions are hidden from the normal history but are monitored in the office. Every agent has a persistent OpenCode session.
+- Technical roles can edit code; design/documentation/QA roles do not edit production code. The direct manager validates; specialists cannot mark their own work as done.
+- See [docs/team.md](docs/team.md), [docs/software-house.md](docs/software-house.md) and the current [report](docs/software-house-report.md).
+
+### Office, home office and 3D
+
+- Management stays in the office: **Alex, Marina, Rafael, Sofia and Bruno**. The other 18 start in **home office** and can choose the office with `softwarehouse_set_workplace`; the office has 10 desks (5 management + up to 5 optional extra desks).
+- The **Home Office** panel lists the 18. The 3D only draws agents that are active; idle/available agents remain in the sidebar and panel. The **status filter** (Available, Idle, Planning, Working, Meeting, Waiting, Reviewing, Testing, Blocked, Done, Error, Disconnected, Unknown, All) applies to the sidebar, 3D, top-bar counts and Home Office.
+- The 23 are tied to the **Software House** view: they are not mixed into the user's projects or the `Todos` view. The `Central de projetos` meta is also excluded from `Todos`.
+- The **Avisos** button in the top bar holds the full-access notices with a counter; pending permission cards stay on screen because they require an immediate decision.
+- `Central de projetos` and `Software House` are internal meta. They are hidden from the created-projects list; the projects created by the company are listed separately. The 23-agent company is not itself a client project.
+
+### Workflow, approvals and audit
+
+- Task board with hierarchy, dependencies, concurrency limit, per-task timeout, retries, loop prevention, child tasks and review escalation.
+- Every delivery needs **evidence**: files, commands, tests, URLs or artifacts. Tests are recorded with `softwarehouse_record_test`; artifacts with `softwarehouse_record_artifact`.
+- Publication/deploy tasks require approval. This fork adds a **standing owner deploy authorization** (`autoDeploy`, default on): the approval is recorded automatically with the owner as decision-maker and an audit note, and the team proceeds to deploy after tests. It can be disabled in **Software House → Configurações**.
+- The only external directory allowed for a deploy is the publication target registered in the project (`repo`/`url`); all other directories remain blocked.
+- **Waiting reasons are real:** the generic `software-house.permission` label was replaced by blocked task, child tasks, pending/rejected approval, dependencies, review, or provider error. The reason appears in the detail panel, sidebar and Home Office.
+- The review handoff no longer aborts an active review turn (`.21`); the top reviewer (Alex) keeps receiving validation after the three-nudge cap so a review cannot stall forever.
+- Audit events, decisions, approval decisions and token consumption are visible in the **Software House** dashboard. Tokens, credentials and operational state live only on the host, not in git.
+
+### OpenCode and NVIDIA
+
+- The AI Software House uses the **OpenCode host runner** (`agent-office-runner.service`) with 23 custom agents and a **15-tool `softwarehouse` MCP**.
+- Native `task` delegation is disabled because OpenCode 1.19.6 does not support nested delegation; the orchestration layer assigns and dispatches tasks instead.
+- Inference uses the configured **NVIDIA** model (shared inference queue). The host runner config is generated by `npm run software-house:config`; the safe installer `scripts/apply-team-when-idle.py` applies it when prior work is idle.
+- The fork's private deployment is at [office.slax.com.br](https://office.slax.com.br) (behind Basic Auth). [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md) documents the EC2 deployment, images and rollback.
+
+### Projects and examples
+
+Projects worked in this fork include **Service Desk SLAX**, **Site Legal** and **Aurora Coffee**. Their operational state is on the host and is not committed. The AI Software House creates and tracks its own projects through Alex; the Workbench/Central can track the user's created projects. Neither list includes the other's internal meta entries.
+
+### Current state
+
+- Release: `agent-office-3d:software-house-20261217.21` (`.21`).
+- `npm run check`: **470 passing tests, 2 skipped** at the `.21` baseline, including dedicated tests for orchestration, approvals, deploy authorization, waiting reasons, review handoff, project separation and status filters.
+- Known limits: the AI Software House needs the OpenCode/NVIDIA runner and host state; it is not a static browser demo. Deploy automation can be disabled by the owner; the deployment target must be registered per project. The fork is private.
 
 ## What's new in v0.2
 
@@ -62,8 +117,7 @@ subagents, it gets hard to know who is working, who finished and — most import
 **waiting for you**. Agent Office 3D turns every session and subagent into a character in a cozy
 isometric office, so you can tell at a glance.
 
-- **Free and open source** (MIT). Uses **no AI tokens** — it only reads hook events (the optional
-  agent chat is the one exception, and it is off by default).
+- **The original office is free and open source** (MIT) and uses **no AI tokens** — it only reads hook events (the optional agent chat is the one exception, and it is off by default). The fork's optional **AI Software House** uses the OpenCode/NVIDIA model, so that workflow consumes tokens; see [AI Software House](#ai-software-house-fork).
 - **Local-first.** No telemetry, no cloud, no account. Nothing leaves your machine.
 - **Never slows Claude Code down.** Hooks are async, always exit `0` and never print anything.
 
@@ -84,15 +138,18 @@ isometric office, so you can tell at a glance.
 - **English and Português (BR)** across the whole interface.
 - **Provider-agnostic core** — a small adapter interface; Codex, OpenCode, Gemini CLI and
   OpenClaw adapters are on the roadmap.
+- **AI Software House (fork)** — 23 named agents in six departments with hierarchy, task board, evidence and manager validation, approval/audit, home office, project separation, automatic deploy and real waiting reasons. See [AI Software House](#ai-software-house-fork).
 
 ## Quick start
 
 Requirements: **Node.js >= 20.19**, **Git**, and **Claude Code >= 2.1** for live mode
-(demo mode needs nothing but a browser with WebGL). Running the test suite (`npm test`,
+(demo mode needs nothing but a browser with WebGL). The optional AI Software House additionally needs **OpenCode 1.19.6+**, the host runner and the NVIDIA model; see below. Running the test suite (`npm test`,
 `npm run check`) needs **Node.js 22.22.2+ or 24.15+**.
 
 ```bash
-git clone https://github.com/vitormenoli/agent-office-3d.git
+# this fork is private; use your GitHub access
+# upstream: https://github.com/vitormenoli/agent-office-3d
+git clone https://github.com/leandroslax/agent-office-slax.git agent-office-3d
 cd agent-office-3d
 npm install
 npm run setup
@@ -132,6 +189,10 @@ npm start -- --rebuild
    and order (the file is rewritten as 2-space JSON, so custom whitespace is normalized).
 
 Non-interactive: `npm run setup -- --yes --scope project --project ../my-app`.
+
+### AI Software House (fork)
+
+The AI Software House needs the OpenCode host runner and the NVIDIA model. The 23 agents, the `softwarehouse` MCP, the 15-tool operations layer and the safe activation are documented in [docs/software-house.md](docs/software-house.md), [docs/nvidia-opencode.md](docs/nvidia-opencode.md) and [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md). `npm run software-house:config` regenerates the OpenCode configuration for the 23 agents. The fork deployment is at [office.slax.com.br](https://office.slax.com.br) (private, behind Basic Auth). Day-to-day state (projects, tasks, sessions, approvals, tokens) lives on the host under `~/.agent-office-3d` and is not committed.
 
 ## Usage
 
@@ -214,6 +275,10 @@ build has no backend and never connects to anything.
   **Host** and **Origin** on every request (DNS-rebinding and drive-by protection) and only accepts
   `ping` over the WebSocket.
 
+### AI Software House and the model provider
+
+The original hook-driven office remains local. The optional AI Software House sends task prompts, code and tool output to the configured OpenCode/NVIDIA model. Do not put secrets in AI-house projects; tokens and operational state live only on the host (`~/.agent-office-3d`), not in git.
+
 See [docs/privacy.md](docs/privacy.md) and [SECURITY.md](SECURITY.md).
 
 ## Configuration
@@ -266,6 +331,7 @@ Then delete the cloned folder. Details: [docs/uninstall.md](docs/uninstall.md).
 - **Hooks fire but nothing arrives:** `node` must be on the `PATH` of the shell Claude Code uses
   for hooks. Debug with `AGENT_OFFICE_DEBUG=1`.
 - **Black screen:** WebGL is disabled — enable hardware acceleration.
+- **AI Software House agent shows “Aguardando”:** the detail panel, sidebar and Home Office now show the real reason (blocked task, child tasks, approval, dependency, review or provider error). Use Software House → Aprovações and `systemctl status agent-office-runner` on the host. See [docs/software-house.md](docs/software-house.md) and [docs/software-house-report.md](docs/software-house-report.md).
 
 More in [docs/troubleshooting.md](docs/troubleshooting.md).
 
@@ -286,7 +352,11 @@ Claude Code ──hook (async)──► claude-code-hook.mjs ──POST + token�
 | `shared/engine.ts` | `OfficeEngine` state machine, shared by service and browser demo |
 | `shared/protocol.ts` | Event, snapshot and WebSocket message types |
 | `src/` | React app: landing page, office UI, 3D scene, data sources, i18n |
-| `scripts/` | setup, start, dev, hooks installer, uninstall, simulator |
+| `scripts/` | setup, start, dev, hooks installer, uninstall, simulator, safe Software House activation |
+| `server/software-house.ts` | AI Software House orchestration: tasks, queues, approvals, reviews, audit |
+| `shared/software-house.ts` · `shared/software-house.json` | 23-agent catalog, roles, hierarchy and rules |
+| `deploy/host-runner/` | OpenCode agent config, base prompt and `softwarehouse` MCP bridge |
+| `docs/software-house*.md` | AI Software House technical docs and report |
 
 Deep dive: [docs/architecture.md](docs/architecture.md) · adapters: [docs/adapters.md](docs/adapters.md).
 
@@ -294,6 +364,7 @@ Deep dive: [docs/architecture.md](docs/architecture.md) · adapters: [docs/adapt
 
 - [x] Claude Code adapter with subagents, 3D office, demo mode, EN/PT-BR (v0.1)
 - [x] First person, see as the agent, opt-in chat with a read-only copy of the agent (v0.2)
+- [x] AI Software House fork: 23 agents, OpenCode/NVIDIA, approval/audit, home office, automatic deploy, real waiting reasons and review-loop fix (.12–.21)
 - [ ] OpenAI Codex and Google Antigravity support, then other agents
 - [ ] More maps: futuristic office, house, spaceship
 - [ ] Floors per folder, rooms per project — suggested by [@vellosuite](https://github.com/vellosuite) ([#9](https://github.com/vitormenoli/agent-office-3d/issues/9))
@@ -308,6 +379,8 @@ Contributions of every size are welcome — bugs, adapters, translations, office
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md), then run
 `npm run check` before opening a pull request.
 
+This fork is private; for the original project use the upstream links. For this fork, use [leandroslax/agent-office-slax](https://github.com/leandroslax/agent-office-slax).
+
 ## Acknowledgements
 
 Conceptually inspired by Claw3D and office-simulation games — with its own
@@ -320,6 +393,8 @@ See [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
 Created by **Vitor Menoli** — [vitormenoli.com](https://vitormenoli.com/) ·
 [GitHub @vitormenoli](https://github.com/vitormenoli) ·
 [Community Discord](https://discord.gg/bMq8GC7dJV)
+
+**Fork:** Leandro Santos — [GitHub @leandroslax](https://github.com/leandroslax). The upstream project and its community remain credited above.
 
 If Agent Office 3D is useful to you, a star on GitHub helps a lot.
 
