@@ -50,7 +50,9 @@ Owner (CEO)
          └─ Renata — SRE Engineer
 ```
 
-Managers only create tasks for direct reports (`shCanCreateFor`); the reviewer is derived from the assignee's manager or explicit reviewer; a manager validates, the specialist executes. **Presence (`.61`):** only agents currently working (in-progress task, pending review, or live working/planning/meeting/reviewing/testing state) occupy the 10 desks; working overflow stays home. Idle agents stay home, with at most two occasional lounge visitors (6 min of every 20) who return home or are called to work. There is no permanent minimum team and no forced manager presence.
+Managers only create tasks for direct reports (`shCanCreateFor`); the reviewer is derived from the assignee's manager or explicit reviewer; a manager validates, the specialist executes. **Parallel work (`.62`):** design/QA leads own decomposition and create parallel children (one per independent screen/module/test suite); the orchestrator no longer auto-routes those phases to a single specialist. Deploy/post-deploy keep safety routing. The base and task prompts require splitting independent parts; QA/deploy closeout still depends on the build.
+
+**Presence (`.61`):** only agents currently working (in-progress task, pending review, or live working/planning/meeting/reviewing/testing state) occupy the 10 desks; working overflow stays home. Idle agents stay home, with at most two occasional lounge visitors (6 min of every 20) who return home or are called to work. There is no permanent minimum team and no forced manager presence.
 
 ## 4. Phase ownership and routing
 

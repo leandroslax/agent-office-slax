@@ -344,30 +344,33 @@ describe('Software House operations', () => {
     expect(state.tasks.some((item) => item.parentId === deploy.id && item.assigneeId === 'felipe')).toBe(true);
   });
 
-  it('routes a lead QA task to the QA specialist with the lead as reviewer', async () => {
+  it('lets the QA lead own the test task and create specialist children', async () => {
     const project = await makeProject();
-    const internal = (service as unknown as { state: { projects: (Record<string, unknown> & { id: string })[] } }).state;
+    const internal = (service as unknown as { state: { projects: (Record<string, unknown> & { id: string })[]; tasks: (TaskLike & { id: string; parentId?: string; assigneeId?: string })[] } }).state;
     internal.projects.find((item) => item.id === project.id)!.url = 'https://test.slax.test';
     const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA do jogo' });
     await service.tick();
-    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: (TaskLike & { id: string; parentId?: string; assigneeId?: string; reviewerId?: string })[] } }>().state;
-    const parent = state.tasks.find((item) => item.id === task.id)!;
-    expect(parent.status).toBe('waiting');
-    const child = state.tasks.find((item) => item.parentId === parent.id && item.assigneeId === 'thiago');
-    expect(child?.reviewerId).toBe('bruno');
+    const parent = internal.tasks.find((item) => item.id === task.id)!;
+    expect(['ready', 'in_progress']).toContain(parent.status);
+    expect(internal.tasks.some((item) => item.parentId === parent.id && item.assigneeId === 'thiago')).toBe(false);
+    expect((await mcp('create_task', { agent: 'bruno', projectId: project.id, title: 'QA filho', phase: 'test', assigneeId: 'thiago', parentId: parent.id })).status).toBe(200);
+    await service.tick();
+    expect(internal.tasks.some((item) => item.parentId === parent.id && item.assigneeId === 'thiago')).toBe(true);
+    expect(['in_progress', 'waiting']).toContain(internal.tasks.find((item) => item.id === parent.id)?.status);
   });
 
-  it('does not recreate the specialist child after it is completed', async () => {
+  it('does not recreate the postdeploy child after it is completed', async () => {
     const project = await makeProject();
-    const internal = (service as unknown as { state: { projects: (Record<string, unknown> & { id: string })[]; tasks: (TaskLike & { id: string; parentId?: string; assigneeId?: string; status: string })[] } }).state;
+    const internal = (service as unknown as { state: { projects: (Record<string, unknown> & { id: string })[]; tasks: (TaskLike & { id: string; parentId?: string; assigneeId?: string; status: string; phase?: string; projectId?: string; acceptance?: unknown[]; dependencies?: string[]; createdAt?: number; updatedAt?: number })[] } }).state;
     internal.projects.find((item) => item.id === project.id)!.url = 'https://test.slax.test';
-    const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA do jogo' });
+    internal.tasks.push({ ...(internal.tasks[0] || {}), id: 'tsk_deploy_done', projectId: project.id, title: 'Deploy concluído', phase: 'deploy', assigneeId: 'felipe', status: 'done', acceptance: [], dependencies: [], createdAt: 1, updatedAt: 1 });
+    const task = await makeTask('marina', 'bruno', project.id, { phase: 'postdeploy', title: 'Pós-deploy do jogo' });
     await service.tick();
-    const first = internal.tasks.find((item) => item.parentId === task.id && item.assigneeId === 'thiago');
+    const first = internal.tasks.find((item) => item.parentId === task.id && item.assigneeId === 'renata');
     expect(first).toBeTruthy();
     first!.status = 'done';
     await service.tick();
-    expect(internal.tasks.filter((item) => item.parentId === task.id && item.assigneeId === 'thiago')).toHaveLength(1);
+    expect(internal.tasks.filter((item) => item.parentId === task.id && item.assigneeId === 'renata')).toHaveLength(1);
   });
 
   it('lets a lead create a deploy child after the parent approval was auto-approved', async () => {

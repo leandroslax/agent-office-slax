@@ -1,7 +1,7 @@
 # AI Software House — catálogo dos 23 agentes
 
 > **Gerado automaticamente** por `npm run software-house:agents` a partir de `shared/software-house.json`, de `SH_PHASES` e dos departamentos definidos em `shared/software-house.ts`. Não edite este arquivo manualmente.
-> **Estado de referência:** imagem `.61` · 529 testes · Modo Autônomo ativo. O estado corrente completo está em [STATUS.md](STATUS.md); a arquitetura em [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md).
+> **Estado de referência:** imagem `.62` · 529 testes · Modo Autônomo ativo. O estado corrente completo está em [STATUS.md](STATUS.md); a arquitetura em [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md).
 
 ## Em uma frase
 

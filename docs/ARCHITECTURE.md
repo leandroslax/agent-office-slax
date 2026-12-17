@@ -1,6 +1,6 @@
 # Architecture — Agent Office 3D
 
-**Audited:** 2026-12-17 · **Reference image:** `.61` · **Reference code:** `139742c` + `.58`–`.61` fixes · **Tests:** 529 passed / 2 skipped
+**Audited:** 2026-12-17 · **Reference image:** `.62` · **Reference code:** `139742c` + `.58`–`.62` fixes · **Tests:** 529 passed / 2 skipped
 
 This document describes the implementation found in the source tree: the original hook-driven Agent Office 3D, the optional AI Software House layer, the OpenCode/NVIDIA runtime, persistence, real-time events, process management and the 3D visualisation. The Portuguese architecture of the 23-agent layer is in [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md); the generated agent catalog is [AGENTES.md](AGENTES.md).
 
@@ -134,7 +134,7 @@ OpenCode itself persists sessions and history under `/opt/agent-office-host/data
 
 ## 8. 3D visualisation and data flow
 
-`src/office/` renders a procedural 10-desk office (Three.js/R3F) and characters driven by `OfficeEngine` snapshots. `src/app/` contains the dashboard, task board, agent detail, Avisos, Workbench/Central panels, chat and decision cards. Clicks on a character select the agent; the side panel reads `store`/`softwareHouse`/`workbench` state and can answer/approve; bubbles read the owner-alert store or chat text. The office shows real agent state and workplace; `.61` gives the 10 desks to working agents, keeps working overflow home, and lets up to two idle agents visit the lounge occasionally (6 min of every 20); no minimum team/forced managers.
+`src/office/` renders a procedural 10-desk office (Three.js/R3F) and characters driven by `OfficeEngine` snapshots. `src/app/` contains the dashboard, task board, agent detail, Avisos, Workbench/Central panels, chat and decision cards. Clicks on a character select the agent; the side panel reads `store`/`softwareHouse`/`workbench` state and can answer/approve; bubbles read the owner-alert store or chat text. The office shows real agent state and workplace; `.62` lets design/QA leads decompose into parallel children (one per independent part) instead of auto-routing to one specialist; `.61` gives the 10 desks to working agents, keeps working overflow home, and lets up to two idle agents visit the lounge occasionally (6 min of every 20); no minimum team/forced managers.
 
 ## 9. Deployment topology
 
@@ -153,7 +153,7 @@ flowchart LR
   W --> Data["/opt/agent-office-host/data/opencode"]
 ```
 
-The repository's `compose.ec2.yaml` now pins `.61`, matching the reference EC2 deployment (the previous `.57` drift from `.21` was fixed in `.58`). See [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings). Local mode uses `http://127.0.0.1:4317` (`scripts/lib/paths.mjs`), not the EC2 port.
+The repository's `compose.ec2.yaml` now pins `.62`, matching the reference EC2 deployment (the previous `.57` drift from `.21` was fixed in `.58`). See [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings). Local mode uses `http://127.0.0.1:4317` (`scripts/lib/paths.mjs`), not the EC2 port.
 
 ## 10. Security and limitations
 

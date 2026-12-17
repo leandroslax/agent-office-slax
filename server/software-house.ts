@@ -1184,7 +1184,7 @@ export class SoftwareHouse {
       }
       for (const group of groups.values()) {
         if (group.length < 2) continue;
-        const keep = [...group].sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))[0];
+        const keep = [...group].sort((a, b) => b.createdAt - a.createdAt || group.indexOf(b) - group.indexOf(a))[0];
         for (const old of group.filter((task) => task.id !== keep.id)) {
           if (this.childrenOf(old.id).some((child) => !['done', 'cancelled'].includes(child.status))) continue;
           const session = this.options.workbench.findEmployeeSession(old.assigneeId);
@@ -1251,6 +1251,10 @@ export class SoftwareHouse {
     for (const project of this.state.projects.filter((item) => item.status === 'active' && (item.url || item.repo))) {
       const deployDone = this.state.tasks.some((item) => item.projectId === project.id && item.phase === 'deploy' && item.status === 'done');
       for (const task of this.state.tasks.filter((item) => item.projectId === project.id && !['done', 'cancelled', 'deploy'].includes(item.phase) && !['done', 'cancelled'].includes(item.status) && leads.has(item.assigneeId))) {
+        // Design and QA are manager-owned: the lead must decompose into parallel
+        // specialist children (screens, test suites) before anyone executes. Deploy
+        // and post-deploy keep the safety routing that prevents duplicate deploys.
+        if (task.phase === 'design' || task.phase === 'test') continue;
         if (task.phase === 'postdeploy' && !deployDone) continue;
         const phase = SH_PHASES.find((item) => item.id === task.phase);
         const target = phase ? shAgent(phase.owner) : undefined;
@@ -1464,7 +1468,7 @@ export class SoftwareHouse {
       `## Ações obrigatórias`,
       `- Use as ferramentas softwarehouse_* com agent='${agent.id}'. Consulte o estado antes de decidir.`,
       reports.length > 0
-        ? `- Como gestor, se precisar de trabalho de especialistas, crie tarefas-filhas para seus subordinados diretos (${reports.join(', ')}) usando softwarehouse_create_task com parentId='${task.id}'. Não use o tool task nativo. Depois de criar as tarefas-filhas necessárias, encerre este turno imediatamente: não aguarde, não monitore e não chame get_state/update_task repetidamente. A orquestração reativará sua sessão quando as tarefas-filhas terminarem; só então revise as evidências e conclua a tarefa-mãe.`
+        ? `- Como gestor, se precisar de trabalho de especialistas, crie tarefas-filhas para seus subordinados diretos (${reports.join(', ')}) usando softwarehouse_create_task com parentId='${task.id}'. **Divida partes independentes em tarefas paralelas, uma por tela/módulo/componente, com especialistas diferentes sempre que houver mais de um disponível; não concentre todo o escopo em uma única tarefa filha. Use dependência/pai-filho apenas para dependências reais.** Não use o tool task nativo. Depois de criar as tarefas-filhas necessárias, encerre este turno imediatamente: não aguarde, não monitore e não chame get_state/update_task repetidamente. A orquestração reativará sua sessão quando as tarefas-filhas terminarem; só então revise as evidências e conclua a tarefa-mãe.`
         : `- Você não tem subordinados diretos. Execute o trabalho dentro do escopo ou registre o bloqueio; não crie tarefas para outras pessoas.`,
       `- Mantenha o trabalho no diretório do projeto indicado. O alvo de publicação registrado no projeto (repo/url) pode ser acessado somente em tarefa de deploy autorizada; outros diretórios externos, credenciais e segredos continuam proibidos.`,
       `- Versionamento: todo projeto deve ser um repositório Git com README e CHANGELOG; registre commits por etapa e informe o commit na entrega. O repositório remoto de código fica em github.com/leandroslax/<nome>; o campo repo/url do projeto é o alvo de publicação e não substitui o Git. O repositório remoto configurado para o projeto está autorizado para commits/push; não leia nem copie chaves de acesso. Se o push não estiver disponível, registre a pendência e não simule.`,

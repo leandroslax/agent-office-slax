@@ -45,5 +45,5 @@
 
 ## Operational evidence and known risk
 
-- The reference `.61` deployment is configured with one large NVIDIA model; in the audited period the provider repeatedly returned `provider_error` / long response-header timeouts. A task could remain `in_progress` with zero tools until the stale watchdog aborted/restarted it. This is a **provider-throughput risk**, not a task-routing bug; the autonomy `.57` resolves permission waits, not model slowness.
+- The reference `.62` deployment is configured with one large NVIDIA model; in the audited period the provider repeatedly returned `provider_error` / long response-header timeouts. A task could remain `in_progress` with zero tools until the stale watchdog aborted/restarted it. This is a **provider-throughput risk**, not a task-routing bug; the autonomy `.57` resolves permission waits, not model slowness.
 - To use a different primary model, change `NVIDIA_MODEL`/the host OpenCode config (and queue/provider capacity) and re-activate with the safe installer. The optional `NVIDIA_FALLBACK_MODEL` is passed by the host runner; it must be a model the NVIDIA API accepts. Per-agent model selection would require a code/config change in the Workbench; it is not a current feature.
