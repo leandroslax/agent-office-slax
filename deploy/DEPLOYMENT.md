@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Time por projeto no escritório — 17/12/2026 (`.35`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.35`.
+- `projectOfficeIds`: piso permanente +, por projeto ativo, coordenador/gestor + 2 analistas + agentes com tarefas abertas, até 10 mesas. A mensagem da sidebar e o painel mostram o mix real no escritório/home.
+- **Validação:** 499 testes aprovados, 2 ignorados; imagem `.35` saudável.
+
 ## Contexto real no detalhe — 17/12/2026 (`.34`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.34`.

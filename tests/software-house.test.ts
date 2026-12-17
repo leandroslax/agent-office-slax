@@ -409,6 +409,20 @@ describe('Software House operations', () => {
     expect(state.agentStatuses.filter((item) => item.workplace === 'office')).toHaveLength(10);
   });
 
+  it('brings each active project coordinator, two analysts and its open-task team into the office', async () => {
+    const project = await makeProject();
+    await makeTask('marina', 'rafael', project.id, { title: 'Coordenação de engenharia', phase: 'build' });
+    await makeTask('sofia', 'beatriz', project.id, { title: 'Design system', phase: 'build' });
+    await makeTask('sofia', 'clara', project.id, { title: 'Documentação', phase: 'docs' });
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[]; state: { events: { type: string }[] } }>();
+    for (const id of ['rafael', 'beatriz', 'clara']) expect(state.agentStatuses.find((item) => item.agentId === id)?.workplace, id).toBe('office');
+    for (const id of ['marina', 'camila', 'isabela']) expect(state.agentStatuses.find((item) => item.agentId === id)?.workplace, id).toBe('office');
+    expect((await mcp('set_workplace', { agent: 'rafael', workplace: 'home' })).status).toBe(400);
+    expect((await mcp('set_workplace', { agent: 'beatriz', workplace: 'home' })).status).toBe(400);
+    expect(state.agentStatuses.filter((item) => item.workplace === 'office').length).toBeGreaterThanOrEqual(6);
+  });
+
   it('substitutes an unavailable member of the permanent minimum team', async () => {
     await service.tick();
     sessions.delete('camila');

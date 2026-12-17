@@ -13,7 +13,7 @@ import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
 import {
   SH_AGENTS, SH_DEFAULT_SETTINGS, SH_MCP_TOKEN_HEADER, SH_MINIMUM_ANALYST_IDS, SH_MINIMUM_COORDINATOR_IDS, SH_PHASES, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_QUEUE_TOOLS,
   SH_STATUS_LABEL, SH_TASK_STATUSES,
-  shAgent, shCanCreateFor, shCanValidate, shDepartment,
+  shAgent, shCanCreateFor, shCanValidate, shDepartment, shIsManagement,
   type SHAgentState, type SHAgentStatus, type SHApproval, type SHDecision, type SHEvidence, type SHMcpTool, type SHPhase,
   type SHProject, type SHState, type SHTask, type SHTaskStatus, type SHTestResult, type SoftwareHouseView, type SHMetrics, type SHProjectDelivery, type SHWaitingTask, type SHBlockingTask,
   type SHSeedAgent,
@@ -95,6 +95,7 @@ export class SoftwareHouse {
   private lastUsageAt = 0;
   private readonly blockedChildEscalations = new Map<string, number>();
   private readonly staleBusySince = new Map<string, number>();
+  private lastProjectTeam = '';
 
   constructor(private readonly options: SoftwareHouseOptions) {
     this.now = options.now || (() => Date.now());
@@ -609,24 +610,72 @@ export class SoftwareHouse {
   }
 
   /**
-   * Workplace policy: the permanent minimum team stays on site; everyone else defaults to
-   * home office and may choose the office (up to the 10 desks) through set_workplace.
-   * Location is independent from the operational state.
+   * Project-aware on-site team, on top of the permanent minimum floor: every active project
+   * brings a coordinator/manager, at least two analysts and its agents with open tasks into
+   * the office, wherever the 10 desks allow. The number and names vary with the workload.
+   */
+  private projectOfficeIds(): string[] {
+    const required = new Set(this.minimumTeamIds());
+    const activeProjects = this.state.projects
+      .filter((project) => project.status === 'active')
+      .sort((a, b) => (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9) || b.updatedAt - a.updatedAt);
+    for (const project of activeProjects) {
+      if (required.size >= DESK_COUNT) break;
+      const tasks = this.state.tasks.filter((task) => task.projectId === project.id);
+      const open = tasks.filter((task) => !['done', 'cancelled', 'backlog'].includes(task.status));
+      if (!open.length) continue;
+      const active = [...new Set(open.map((task) => task.assigneeId))].filter((id) => Boolean(shAgent(id)) && !this.agentTemporarilyUnavailable(id));
+      if (!active.length) continue;
+      const history = [...new Set(tasks.map((task) => task.assigneeId))].filter((id) => Boolean(shAgent(id)) && !this.agentTemporarilyUnavailable(id));
+      const preferredCoordinator = this.minimumTeamIds()[0];
+      const activeManagers = active.filter((id) => shIsManagement(id));
+      const parentManagers = [...new Set(open.filter((task) => !task.parentId && shIsManagement(task.assigneeId)).map((task) => task.assigneeId))];
+      const openByManager = activeManagers
+        .map((id) => ({ id, count: open.filter((task) => task.assigneeId === id).length }))
+        .sort((a, b) => b.count - a.count);
+      const coordinator = activeManagers.includes(preferredCoordinator)
+        ? preferredCoordinator
+        : (parentManagers.find((id) => shIsManagement(id)) || openByManager[0]?.id || activeManagers[0] || preferredCoordinator);
+      const activeAnalysts = active.filter((id) => !shIsManagement(id));
+      const historyAnalysts = history.filter((id) => !shIsManagement(id));
+      const analystPool = [...new Set([...activeAnalysts, ...historyAnalysts, ...SH_MINIMUM_ANALYST_IDS, ...SH_AGENTS.filter((agent) => !shIsManagement(agent.id)).map((agent) => agent.id)])];
+      const analysts = analystPool.filter((id) => id !== coordinator && !this.agentTemporarilyUnavailable(id)).slice(0, 2);
+      // The coordinator and two analysts come first; then every open-task assignee (the
+      // working project team), all within the 10-desk office cap.
+      for (const id of [coordinator, ...analysts, ...active]) {
+        if (required.size >= DESK_COUNT) break;
+        required.add(id);
+      }
+    }
+    const ids = [...required].slice(0, DESK_COUNT);
+    const signature = ids.join(',');
+    if (this.lastProjectTeam && signature !== this.lastProjectTeam) {
+      this.event('project_team.updated', `Time de projetos no escritório: ${ids.map((id) => shAgent(id)?.name || id).join(', ')}.`, {});
+      this.save();
+    }
+    this.lastProjectTeam = signature;
+    return ids;
+  }
+
+  /**
+   * Workplace policy: the permanent minimum floor and the active project teams stay on site;
+   * everyone else defaults to home office and may choose the office (up to the 10 desks)
+   * through set_workplace. Location is independent from the operational state.
    */
   private workplaceOf(agentId: string): 'office' | 'home' {
     const agent = shAgent(agentId);
     if (!agent) return 'home';
-    if (this.minimumTeamIds().includes(agentId)) return 'office';
+    if (this.minimumTeamIds().includes(agentId) || this.projectOfficeIds().includes(agentId)) return 'office';
     const chosen = this.state.workplaces?.[agentId];
     return chosen === 'office' || chosen === 'home' ? chosen : 'home';
   }
 
   private officeAgents(): SHSeedAgent[] {
-    return SH_AGENTS.filter((agent) => this.workplaceOf(agent.id) === 'office');
+    return SH_AGENTS.filter((agent) => this.workplaceOf(agent.id) === 'office').slice(0, DESK_COUNT);
   }
 
   private deskFor(agentId: string): number {
-    const team = this.minimumTeamIds();
+    const team = [...new Set([...this.minimumTeamIds(), ...this.projectOfficeIds()])];
     const office = this.officeAgents();
     const ordered = [...team, ...office.map((agent) => agent.id).filter((id) => !team.includes(id))];
     const index = ordered.indexOf(agentId);
@@ -1438,8 +1487,8 @@ export class SoftwareHouse {
         const actor = this.actor(args);
         const workplace = str(args.workplace, 10);
         if (workplace !== 'office' && workplace !== 'home') throw new SHError(400, "Informe workplace 'office' ou 'home'.");
-        if (this.minimumTeamIds().includes(actor.id)) {
-          if (workplace === 'home') throw new SHError(400, 'A equipe mínima permanente (1 coordenador + 2 analistas) permanece no escritório.');
+        if (this.minimumTeamIds().includes(actor.id) || this.projectOfficeIds().includes(actor.id)) {
+          if (workplace === 'home') throw new SHError(400, 'A equipe mínima e o time do projeto ativo permanecem no escritório.');
           return { agent: actor.id, workplace: 'office', office: this.officeAgents().length, capacity: DESK_COUNT };
         }
         if (workplace === 'office' && this.workplaceOf(actor.id) !== 'office' && this.officeAgents().length >= DESK_COUNT) {

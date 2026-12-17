@@ -105,6 +105,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
   const blocked = tasks.filter((task) => task.status === 'blocked');
   const working = (info?.agentStatuses || []).filter((status) => ['working', 'planning', 'reviewing', 'testing', 'meeting'].includes(status.state)).length;
   const available = (info?.agentStatuses || []).filter((status) => status.state === 'available').length;
+  const officeAgents = (info?.agentStatuses || []).filter((status) => status.workplace === 'office');
   const selected = selectedTask ? tasks.find((task) => task.id === selectedTask) : undefined;
   const metrics = info?.metrics;
 
@@ -397,8 +398,8 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
                 ) : <p className="mt-2 text-[11px] text-ink-500">Nenhuma autorização persistente. Use as opções do cartão de permissão para criar.</p>}
               </section>
               <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3">
-                <h3 className="mb-2 text-sm font-semibold text-ink-100">Equipe mínima permanente</h3>
-                <p className="mb-2 text-[11px] text-ink-500">1 coordenador + 2 analistas ficam sempre no escritório (10 mesas). Os demais começam em home office e executam normalmente; membros indisponíveis são substituídos automaticamente.</p>
+                <h3 className="mb-2 text-sm font-semibold text-ink-100">Equipe mínima permanente (piso) e time de projetos</h3>
+                <p className="mb-2 text-[11px] text-ink-500">O piso é 1 coordenador + 2 analistas no escritório. Além dele, cada projeto ativo traz seu coordenador/gestor, pelo menos 2 analistas e os agentes com tarefas abertas; o total varia de 3 a 10 pessoas conforme o trabalho. Os demais ficam em home office e executam normalmente; membros indisponíveis são substituídos automaticamente.</p>
                 <div className="space-y-2">
                   {[
                     { label: 'Coordenador', value: (state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam).coordinatorId, options: SH_MINIMUM_COORDINATOR_IDS, set: (value: string) => ({ ...(state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam), coordinatorId: value }) },
@@ -412,7 +413,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
                     </label>
                   ))}
                 </div>
-                <p className="mt-2 text-[11px] text-ink-500">Equipe em exercício: {(info?.agentStatuses || []).filter((agent) => agent.workplace === 'office').slice(0, 3).map((agent) => shAgent(agent.agentId)?.name || agent.agentId).join(', ') || '—'}. Os demais 20 permanecem em home office salvo escolha própria.</p>
+                <p className="mt-2 text-[11px] text-ink-500">No escritório agora ({officeAgents.length}): {officeAgents.map((agent) => shAgent(agent.agentId)?.name || agent.agentId).join(', ') || '—'}. Em home office: {23 - officeAgents.length}.</p>
               </section>
               <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3"><h3 className="mb-2 text-sm font-semibold text-ink-100">Controle do despacho</h3>
                 <div className="flex flex-wrap items-center gap-2"><button type="button" disabled={!!busy} onClick={() => { void run('pause', async () => { await updateSoftwareHouseSettings({ pauseDispatch: !state.settings.pauseDispatch }); }); }} className="rounded-lg border border-ink-600 px-3 py-2 text-xs text-ink-200 disabled:opacity-40">{state.settings.pauseDispatch ? 'Retomar despacho' : 'Pausar despacho'}</button>
