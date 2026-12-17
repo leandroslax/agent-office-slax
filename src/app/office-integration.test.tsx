@@ -291,6 +291,21 @@ describe('OpenCode integration in the UI', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('lists any pending permission request in the top-bar Avisos and allows it once', async () => {
+    fullAccess = false;
+    pendingPermission = true;
+    await render(<OfficeWarnings mode="live" />);
+    await act(async () => {
+      await vi.waitFor(() => expect(container.querySelector('button[aria-controls="office-warnings"]')).toBeTruthy());
+    });
+    await act(async () => { (container.querySelector('button[aria-controls="office-warnings"]') as HTMLButtonElement).click(); });
+    await waitForText('Pending permission requests');
+    expect(container.textContent).toContain('Ada');
+    expect(container.textContent).toContain('npm test');
+    await act(async () => { button('Allow').click(); });
+    await waitForRequest((entry) => entry.path === '/api/workbench/sessions/ses_1/permissions/perm_1' && (entry.body as { reply?: string })?.reply === 'once');
+  });
+
   it('keeps full access in the top-bar warnings area and revokes it there', async () => {
     fullAccess = true;
     pendingPermission = false;

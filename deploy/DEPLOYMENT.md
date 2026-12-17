@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Avisos com permissões pendentes — 17/12/2026 (`.30`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.30`.
+- O botão Avisos do topo soma `fullAccess + pending permissions`; o menu lista qualquer permissão pendente (agente, ferramenta, comandos, sensibilidade) com Permitir uma vez/Negar; as opções de escopo e o cartão ficam na tela.
+- **Validação:** 491 testes aprovados, 2 ignorados; imagem `.30` saudável.
+
 ## Permissões locais e visibilidade — 17/12/2026 (`.29`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.29`.
