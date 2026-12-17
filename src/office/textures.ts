@@ -136,7 +136,7 @@ export function woodFloorTexture(): THREE.CanvasTexture {
         ctx.fillRect(0, r * rh, w, 2);
       }
     },
-    { repeat: [26 / 1.92, 18 / 1.92], anisotropy: 8 },
+    { repeat: [26 / 1.92, 24.2 / 1.92], anisotropy: 8 },
   );
 }
 

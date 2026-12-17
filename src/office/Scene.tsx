@@ -4,6 +4,7 @@ import { Characters } from './characters/Characters.tsx';
 import { PostFX } from './effects/PostFX.tsx';
 import { Door, PingPongBall, ServerLeds, Steam } from './furniture/Animated.tsx';
 import { Floor } from './furniture/Floor.tsx';
+import { DepartmentSigns } from './furniture/DepartmentSigns.tsx';
 import { Screens } from './furniture/Screens.tsx';
 import { StaticFurniture } from './furniture/StaticFurniture.tsx';
 import { RoadmapBoard } from './furniture/RoadmapBoard.tsx';
@@ -26,6 +27,7 @@ export function Scene() {
       <CameraRig />
       <StaticFurniture detail={config.detail} glow={config.glow} />
       <Floor onEmptyClick={deselect} />
+      <DepartmentSigns />
       <Windows glow={config.glow} />
       <WallDecor glow={config.glow} />
       <RoadmapBoard />

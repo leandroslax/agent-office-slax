@@ -49,6 +49,29 @@ export const SH_DEPARTMENTS: readonly SHDepartment[] = [
 
 export const shDepartment = (id: SHD | string): SHDepartment | undefined => SH_DEPARTMENTS.find((department) => department.id === id);
 
+/**
+ * Fixed engine desk indices per department. The 3D layout orders the 23 desks as:
+ * A (6, Engenharia) + B (4, Qualidade) from the original office; C (6, Produto),
+ * D (Diretoria/Projetos + 2 Engenharia), E (3, Infraestrutura) in the front wing.
+ * The 23 employees own these desks; a legacy/project session is moved to the lounge.
+ */
+export const SH_DEPARTMENT_DESKS: Readonly<Record<SHD, readonly number[]>> = {
+  executive: [16],
+  'project-management': [17],
+  engineering: [0, 2, 4, 5, 7, 9, 18, 19],
+  'product-design': [10, 11, 12, 13, 14, 15],
+  'quality-security': [1, 3, 6, 8],
+  'infrastructure-ops': [20, 21, 22],
+};
+
+export const SH_DESK_BY_AGENT: Readonly<Record<string, number>> = Object.fromEntries(
+  SH_AGENTS.flatMap((agent) => {
+    const desks = SH_DEPARTMENT_DESKS[agent.department];
+    const index = SH_AGENTS.filter((item) => item.department === agent.department).findIndex((item) => item.id === agent.id);
+    return [[agent.id, desks[index]] as const];
+  }),
+);
+
 export const SH_AGENT_BY_ID: Readonly<Record<string, SHSeedAgent>> = Object.fromEntries(SH_AGENTS.map((agent) => [agent.id, agent]));
 
 export const shAgent = (id: string | undefined): SHSeedAgent | undefined => id ? SH_AGENT_BY_ID[id] : undefined;

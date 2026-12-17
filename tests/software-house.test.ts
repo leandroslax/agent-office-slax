@@ -5,7 +5,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SoftwareHouse } from '../server/software-house.ts';
 import { OfficeEngine } from '../shared/engine.ts';
-import { SH_AGENTS, SH_DEPARTMENTS, shReports } from '../shared/software-house.ts';
+import { DESK_COUNT } from '../shared/protocol.ts';
+import { SH_AGENTS, SH_DEPARTMENTS, SH_DEPARTMENT_DESKS, SH_DESK_BY_AGENT, shReports } from '../shared/software-house.ts';
 import type { Workbench } from '../server/workbench.ts';
 import type { WorkSession } from '../shared/workbench.ts';
 import { rawRequest } from './helpers/http.ts';
@@ -83,6 +84,19 @@ afterEach(async () => {
   service.close();
   await new Promise<void>((resolve) => server.close(() => resolve()));
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe('AI Software House department desks', () => {
+  it('assigns all 23 employees a unique desk within the 23-desk office and groups them by department', () => {
+    const desks = Object.values(SH_DESK_BY_AGENT);
+    expect(desks).toHaveLength(SH_AGENTS.length);
+    expect(new Set(desks).size).toBe(SH_AGENTS.length);
+    expect(desks.every((desk) => desk >= 0 && desk < DESK_COUNT)).toBe(true);
+    for (const department of SH_DEPARTMENTS) {
+      const agents = SH_AGENTS.filter((agent) => agent.department === department.id);
+      expect(agents.map((agent) => SH_DESK_BY_AGENT[agent.id]).sort((a, b) => a - b)).toEqual([...SH_DEPARTMENT_DESKS[department.id]].sort((a, b) => a - b));
+    }
+  });
 });
 
 describe('AI Software House catalog', () => {

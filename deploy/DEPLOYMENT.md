@@ -37,14 +37,14 @@
   `scripts/apply-team-when-idle.py`, que agora aguarda sessões, decisões, pesquisa
   diária e tarefas em execução da Software House, faz backup, aplica e valida os
   23 agentes + equipe + MCP. Ele exige o token local gerado pelo serviço Office.
-- **Imagem:** `agent-office-3d:software-house-20261217.2`. Imagem anterior:
+- **Imagem:** `agent-office-3d:software-house-20261217.3`. Imagem anterior:
   `agent-office-3d:team-20261216`. Publicar somente `office`.
 - **Limitação desta fase:** a representação 3D persistente dos 23 em salas por
   departamento e mesas dedicadas ainda é a fase 2. O 3D continua mostrando agentes
   reais quando suas sessões existem/estão ativas; a dashboard mostra a empresa
   completa. A hierarquia é operacionalmente garantida pela orquestração, não por
   delegação nativa aninhada.
-- **Status em 17/12/2026 01:4x UTC:** Office `.2` publicado; runner ativo com os 23 agentes + MCP (config `1c12c5a`). A versão `c213979` do instalador (prompts de handoff, MCP `softwarehouse_*` negado para agentes legados, base prompt sem monitoramento) está preparada, mas não foi aplicada porque há uma sessão ativa do Linus no projeto `servide-desk`. O projeto de validação `software-house-demo` está pausado (`pauseDispatch=true`) com as tarefas-filhas prontas. A validação final e a fase 2 do 3D permanecem pendentes. Não considerar a entrega concluída.
+- **Status em 17/12/2026 01:5x UTC:** Office `.3` preparada com o mapa de 23 mesas, os 23 funcionários persistentes no 3D e a ala departamental. O runner segue com a configuração `1c12c5a`; a versão `c213979` (prompts de handoff, MCP `softwarehouse_*` negado para legados) ainda aguarda janela ociosa porque o Linus está ativo em `servide-desk`. O projeto `software-house-demo` está pausado (`pauseDispatch=true`). A validação de ponta a ponta continua pendente. Não considerar a entrega concluída.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`

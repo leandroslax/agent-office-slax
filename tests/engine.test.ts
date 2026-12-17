@@ -579,6 +579,19 @@ describe('OfficeEngine — managed AI Software House employees', () => {
     expect(managed().currentTask).toBeUndefined();
     expect(changes.some((c) => c.type === 'agent.upsert')).toBe(true);
   });
+
+  it('moves a legacy occupant to the lounge when a managed employee claims its department desk', () => {
+    const { engine } = setup();
+    engine.ingest(ev('session.start', T0, { provider: 'opencode', sessionId: 'legacy' }));
+    const legacy = engine.snapshot().agents.find((a) => a.sessionId === 'legacy')!;
+    const claimed = legacy.deskIndex;
+    engine.ingest(ev('session.start', T0, { provider: 'opencode', sessionId: 'employee' }));
+    const employee = engine.snapshot().agents.find((a) => a.sessionId === 'employee')!;
+    expect(engine.patchManaged('employee', { managed: true, deskIndex: claimed })).toBe(true);
+    expect(engine.snapshot().agents.find((a) => a.sessionId === 'employee')?.deskIndex).toBe(claimed);
+    expect(engine.snapshot().agents.find((a) => a.sessionId === 'legacy')?.deskIndex).toBe(-1);
+    expect(employee).toBeDefined();
+  });
 });
 
 describe('OfficeEngine — desks, names and colors', () => {

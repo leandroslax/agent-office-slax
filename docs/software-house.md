@@ -10,7 +10,7 @@ Estado observado em 2026-12-17 (horário da EC2):
 - O runner ativo expõe apenas `build` e `plan`, além dos subagentes nativos `general` e `explore`.
 - A fila NVIDIA é compartilhada e serializa a inferência; hoje o Workbench limita duas tarefas em andamento.
 - Workbench: projetos em `/workspace/<nome>`, registros em `~/.agent-office-3d/workbench.json`; o monitor 3D acompanha sessões e subagentes, com animação de saída de agentes ociosos.
-- O escritório 3D tem **10 mesas** (`DESK_COUNT = 10`), uma sala de reuniões e áreas sociais. Não há salas por departamento.
+- O escritório 3D tem **23 mesas** (`DESK_COUNT = 23`): as 10 originais + uma ala frontal de 13 mesas, agrupadas por departamento, além da sala de reuniões, lounge e cozinha.
 - A equipe de 6 papéis (`projetos`, `build`, `frontend`, `backend`, `qa`, `devops`), a Central de projetos e o instalador condicional estão commitados em `4ee3256`. Eles são preservados em paralelo à nova AI Software House.
 - A linha de base anterior à implementação tinha 433 testes; o estado atual já foi validado com lint, TypeScript e a suíte completa.
 
@@ -114,10 +114,12 @@ reinícios do runner. A orquestração reidrata tarefas e sessões ao subir.
 - **Chat com Alex**: conversa persistente com o agente Alex, via Workbench,
   exclusiva do proprietário. As sessões dos 22 funcionários não aparecem no histórico
   comum.
-- **Agent Office 3D**: continua mostrando atividade real. A fase 2 amplia o mapa para
-  mesas/áreas por departamento e representação persistente dos 23 agentes, sem
-  simulação. Enquanto a fase 2 não estiver concluída, os agentes aparecem no 3D
-  quando suas sessões reais estão ativas e a dashboard mostra a empresa completa.
+- **Agent Office 3D**: mostra os 23 agentes como funcionários persistentes, com nome,
+  cargo, tarefa atual, estado operacional, cor e departamento; as 23 mesas são
+  agrupadas em cinco áreas (Engenharia, Qualidade, Produto, Liderança e
+  Infraestrutura), com placas de departamento no piso e a sala de reuniões física.
+  Os agentes da Software House não saem por ociosidade; os 23 funcionários não são
+  removidos por timers.
 
 ## 3. Catálogo dos 23 agentes
 
@@ -186,13 +188,15 @@ Fases canônicas:
 - Dashboard operacional completa.
 - Testes unitários/integração e validação com projeto web simples.
 
-### Fase 2 — Escritório 3D por departamentos
+### Fase 2 — Escritório 3D por departamentos (implementada)
 
-- Mesas/áreas por departamento e sala de reuniões.
-- Nomes reais, cargo, tarefa atual e states de planning/reviewing/testing/waiting.
-- Representação persistente ou presença controlada dos 23, coerente com a política
-  de saída de agentes ociosos.
-- Testes de navegação, layout e snapshot visual.
+- 23 mesas, incluindo a ala frontal de 13, e áreas de Engenharia, Qualidade,
+  Produto, Liderança (Diretoria/Projetos/Engenharia) e Infraestrutura; sala de
+  reuniões, lounge e cozinha preservados.
+- Nomes reais, cargo, tarefa atual, departamento, cor e estados de
+  planning/reviewing/testing/meeting/blocked derivados do quadro real.
+- Representação persistente dos 23; os funcionários não são removidos por ociosidade.
+- Testes de navegação, layout, engine, crowd e testes 3D; inspeção visual do mapa.
 
 ### Fase 3 — Operação contínua
 
@@ -208,6 +212,6 @@ Fases canônicas:
   arquivos precisa evitar edições concorrentes; worktrees são uma evolução futura.
 - O custo em USD da NVIDIA pode não vir preenchido; tokens serão registrados quando
   a API fornecê-los.
-- O estado 3D persistente dos 23 e as salas físicas por departamento são fase 2.
+- As sessões legadas de projetos não são funcionárias; podem ficar no lounge quando as 23 mesas são dos funcionários. A ala departamental é aberta, sem salas fechadas por área.
 - Nenhum projeto será declarado concluído sem evidências, testes e validação do
   gestor (e do proprietário quando a fase exigir aprovação).

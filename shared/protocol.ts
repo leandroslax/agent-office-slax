@@ -202,7 +202,7 @@ export type ClientMessage = { type: 'ping' };
 /* --------------------------------- Office ---------------------------------- */
 
 /** Number of desks in the office layout. The 3D scene must provide exactly this many desks. */
-export const DESK_COUNT = 10;
+export const DESK_COUNT = 23;
 
 /** Default local service port and host. The service listens on loopback only by default. */
 export const DEFAULT_PORT = 4317;
