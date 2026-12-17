@@ -178,6 +178,7 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
   const selected = useOfficeStore((s) => s.selectedKey === key);
   const hovered = useOfficeStore((s) => s.hoveredKey === key);
   const chatting = useOfficeStore((s) => s.chatKey === key);
+  const ownerAlert = useOfficeStore((s) => s.ownerAlerts[key]);
   const { crowd } = useScene();
   const look = useMemo(() => lookFor(key, agent.avatarGender), [key, agent.avatarGender]);
   const g = charGeo();
@@ -721,7 +722,7 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
       </group>
       <Confetti sim={sim} height={1.5 * baseScale} />
       {showLabels && <AgentLabel agent={agent} sim={sim} selected={selected} hovered={hovered} y={2.0 * baseScale + 0.04} />}
-      {chatting && <ChatBubble agentKey={key} y={2.0 * baseScale + 0.04} headY={1.05 * baseScale} />}
+      {(chatting || ownerAlert) && <ChatBubble agentKey={key} y={2.0 * baseScale + 0.04} headY={1.05 * baseScale} />}
     </group>
   );
 });

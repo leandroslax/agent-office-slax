@@ -74,6 +74,8 @@ export interface CameraCommand {
  *  - firstPerson: walking around as "VOCÊ" (WASD + mouse)
  *  - agentView:   looking through an agent's eyes at its monitor (`viewAgentKey`)
  */
+export type OwnerAlert = { kind: 'permission' | 'question' | 'decision'; text: string };
+
 export type ViewMode = 'overview' | 'firstPerson' | 'agentView';
 
 /** One line of an agent side chat (see src/data/chat.ts). */
@@ -115,6 +117,8 @@ export interface OfficeStore {
   chatBubbles: Record<string, ChatMessage[]>;
   /** Agent whose chat panel is open. */
   chatKey: string | null;
+  /** Pending owner input surfaced as a speech balloon on the agent. */
+  ownerAlerts: Record<string, OwnerAlert>;
 
   // data source actions
   setConnection: (patch: Partial<ConnectionInfo>) => void;
@@ -143,6 +147,7 @@ export interface OfficeStore {
   patchChat: (key: string, id: string, patch: Partial<ChatMessage>) => void;
   /** Replace the real-session bubble list without touching the observation chat history. */
   setChatBubble: (key: string, messages: ChatMessage[]) => void;
+  setOwnerAlerts: (alerts: Record<string, OwnerAlert>) => void;
 }
 
 const MAX_ACTIVITY = 300;
@@ -233,6 +238,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   chats: {},
   chatBubbles: {},
   chatKey: null,
+  ownerAlerts: {},
 
   setConnection: (patch) => set((s) => ({ connection: { ...s.connection, ...patch } })),
 
@@ -296,6 +302,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
       chatKey: null,
       chats: {},
       chatBubbles: {},
+      ownerAlerts: {},
       viewMode: s.viewMode === 'agentView' ? 'firstPerson' : s.viewMode,
       filters: { project: null, session: null, status: null, location: null },
     })),
@@ -351,6 +358,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
     }),
   setChatBubble: (key, messages) =>
     set((s) => ({ chatBubbles: { ...s.chatBubbles, [key]: messages.slice(-60) } })),
+  setOwnerAlerts: (ownerAlerts) => set({ ownerAlerts }),
 }));
 
 /** Agent state filter (also used by the Home Office panel and the 3D visibility check). */

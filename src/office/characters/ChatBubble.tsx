@@ -20,12 +20,16 @@ export function ChatBubble({ agentKey, y, headY }: { agentKey: string; y: number
   });
   const viewingThisAgent = useOfficeStore((s) => s.viewMode === 'agentView' && s.viewAgentKey === agentKey);
   const close = useOfficeStore((s) => s.viewMode !== 'overview');
-  if (!last || viewingThisAgent) return null;
+  const ownerAlert = useOfficeStore((s) => s.ownerAlerts[agentKey]);
+  const chatting = useOfficeStore((s) => s.chatKey === agentKey);
+  if (viewingThisAgent || (!last && !ownerAlert)) return null;
 
-  const agentMsg = last.role === 'agent';
-  const text = agentMsg ? (last.error ? t(last.error) : last.text) : '';
+  const alertOnly = !chatting && !!ownerAlert;
+  const agentMsg = last?.role === 'agent';
+  const text = alertOnly ? ownerAlert!.text : agentMsg ? (last?.error ? t(last.error) : last?.text ?? '') : '';
   const shown = text.length > MAX_CHARS ? `…${text.slice(-MAX_CHARS)}` : text;
-  const waiting = !agentMsg || (last.pending && !last.text);
+  const waiting = !alertOnly && (!agentMsg || (last?.pending && !last.text));
+  const isAlert = alertOnly || !!last?.error;
 
   return (
     <group position={[0, close ? headY : y, 0]}>
@@ -38,7 +42,7 @@ export function ChatBubble({ agentKey, y, headY }: { agentKey: string; y: number
             role="status"
             aria-live="polite"
             className={`w-max max-w-[260px] min-w-12 rounded-2xl border px-3 py-2 font-sans text-[12px] leading-snug whitespace-pre-wrap shadow-xl shadow-black/50 ${
-              last.error ? 'border-state-error/60 bg-ink-900/95 text-state-error' : 'border-white/15 bg-white/95 text-ink-950'
+              isAlert ? 'border-state-waiting/70 bg-ink-900/95 text-state-waiting' : 'border-white/15 bg-white/95 text-ink-950'
             }`}
           >
             {waiting ? (
@@ -50,12 +54,12 @@ export function ChatBubble({ agentKey, y, headY }: { agentKey: string; y: number
             ) : (
               <>
                 {shown}
-                {last.pending && <span className="ml-0.5 inline-block h-3 w-1.5 animate-pulse bg-ink-700 align-middle" />}
+                {!alertOnly && last?.pending && <span className="ml-0.5 inline-block h-3 w-1.5 animate-pulse bg-ink-700 align-middle" />}
               </>
             )}
           </div>
           <span
-            className={`${close ? 'ml-3' : ''} -mt-px size-0 border-x-8 border-t-8 border-x-transparent ${last.error ? 'border-t-ink-900/95' : 'border-t-white/95'}`}
+            className={`${close ? 'ml-3' : ''} -mt-px size-0 border-x-8 border-t-8 border-x-transparent ${isAlert ? 'border-t-ink-900/95' : 'border-t-white/95'}`}
             aria-hidden="true"
           />
         </div>

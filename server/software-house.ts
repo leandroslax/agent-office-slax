@@ -845,6 +845,7 @@ export class SoftwareHouse {
         this.promoteApprovedWaiting();
         await this.recoverStaleBusySessions();
         await this.dispatchReady();
+        await this.ensureWebPipeline();
       }
       await this.refreshUsage();
       this.syncOfficeRoster();
@@ -1161,6 +1162,54 @@ export class SoftwareHouse {
     }
   }
 
+  /**
+   * Web delivery safety net: a web project that has closed all tasks but never got a
+   * deploy/publish task gets one; when the deploy is done, the build is verified and the
+   * final delivery is registered automatically. No owner click is needed for a normal path.
+   */
+  private async ensureWebPipeline(): Promise<void> {
+    for (const project of this.state.projects.filter((item) => item.status === 'active' && (item.url || item.repo))) {
+      const tasks = this.state.tasks.filter((task) => task.projectId === project.id);
+      if (!tasks.length) continue;
+      const open = tasks.filter((task) => !['done', 'cancelled'].includes(task.status));
+      if (open.length) continue;
+      const deploy = tasks.find((task) => task.phase === 'deploy');
+      if (!deploy) { this.createAutoDeployTask(project); continue; }
+      if (deploy.status !== 'done') continue;
+      const delivery = await this.buildDelivery(project);
+      if (delivery.deployStatus === 'published') {
+        project.status = 'completed'; project.delivery = delivery; project.updatedAt = this.now();
+        this.event('project.delivery', `Projeto ${project.title} concluído com deploy verificado e entrega final registrada.`, { projectId: project.id });
+        this.save();
+      } else if (!project.delivery || project.delivery.deployStatus !== 'published') {
+        const before = project.delivery?.deployStatus;
+        project.delivery = delivery; project.updatedAt = this.now();
+        if (before !== delivery.deployStatus) this.event('project.publish_pending', `Projeto ${project.title}: deploy concluído, mas o build publicado ainda não confere.`, { projectId: project.id });
+        this.save();
+      }
+    }
+  }
+
+  private createAutoDeployTask(project: SHProject): void {
+    if (this.state.tasks.some((task) => task.projectId === project.id && task.phase === 'deploy')) return;
+    const now = this.now();
+    const taskId = this.newId('tsk');
+    const target = project.repo || project.path;
+    const action = `Publicar ${project.title} em ${project.url || target}`;
+    const approval = this.createApproval('marina', project.id, taskId, action, `Build pronto; publicar e verificar ${project.url || target}.`);
+    if (this.state.settings.autoDeploy) this.decideApproval(approval.id, 'approved', 'Aprovação automática: autorização permanente de publicação.');
+    this.state.tasks.push({
+      id: taskId, projectId: project.id, title: `Publicar: ${project.title}`,
+      description: `Copie o build de ${project.path}/dist para ${target}/dist (com backup), verifique que ${project.url || target} serve os assets novos (assets/index-<hash>.js e imagens) e registre o deploy com evidências. HTTP 200 de um build antigo não é publicação.`,
+      phase: 'deploy', assigneeId: 'felipe', createdBy: 'marina', status: 'waiting', priority: 'high',
+      acceptance: ['Build copiado com backup', `URL ${project.url || target} serve os assets do build novo`, 'Evidência do índice/imagens publicados'],
+      dependencies: [], requiresApproval: true, approvalId: approval.id, attempt: 0, maxAttempts: this.state.settings.maxAttempts,
+      focus: 'Publicar e verificar o build novo', createdAt: now, updatedAt: now,
+    });
+    this.event('task.created', `Tarefa de deploy criada automaticamente para ${project.title} (build fechado sem deploy).`, { agentId: 'marina', projectId: project.id, taskId });
+    this.save(); this.requestTick();
+  }
+
   private async buildDelivery(project: SHProject): Promise<SHProjectDelivery> {
     const tasks = this.state.tasks.filter((task) => task.projectId === project.id);
     const done = tasks.filter((task) => task.status === 'done');
@@ -1241,6 +1290,7 @@ export class SoftwareHouse {
       `- Se estiver bloqueado, use softwarehouse_update_task com status='blocked' e blockedReason.`,
       `- Informe seu progresso real (0-100) com softwarehouse_update_task (progress) a cada marco; complete_task implica 100. Sem informe confiável, use o checkpoint.`,
       `- QA proporcional: valide build, assets/arquivos, URL publicada e critérios de aceite. Não exija Playwright, screenshots, acessibilidade ou meta tags além do que o projeto pediu. Se o QA for grande, divida desde o início e cancele a tarefa original.`,
+      `- Fluxo web: projetos com URL/repo devem ter a cadeia requisitos/escopo → design → build/front-end/back-end → QA proporcional → deploy/publicação verificado → validação pós-publicação → entrega final. Inclua a tarefa de deploy desde o planejamento; o orquestrador cria uma automaticamente se todas as tarefas fecharem sem deploy. Não encerre a mãe antes de a URL servir o build novo.`,
       `- Publicação real: copie o build novo para o alvo de produção e verifique que a URL serve os mesmos assets (ex.: assets/index-<hash>.js). Um HTTP 200 do site antigo não é publicação. Registre o deploy e as evidências.`,
       `- Tarefas de publicação, ação destrutiva ou externa exigem softwarehouse_request_approval antes. Se o deploy automático estiver ativo (autorização permanente do proprietário), a aprovação de publicação é registrada automaticamente e você deve prosseguir até o deploy após os testes; não peça nova confirmação.`,
       `- Responda em português do Brasil, de forma breve e verificável.`,

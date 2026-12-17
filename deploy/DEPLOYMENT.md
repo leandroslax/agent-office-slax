@@ -1,5 +1,13 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Arquitetura web, guarda de entrega e alertas — 17/12/2026 (`.45`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.45`.
+- Playbook web no `software-house-base.md` e regeneração do `opencode.json` (23 agentes).
+- `ensureWebPipeline`: cria deploy automaticamente se um projeto web fechar tarefas sem deploy; conclui/registra entrega quando o deploy está feito e o build publicado confere.
+- Avisos agora incluem perguntas OpenCode; balões 3D para permission/question/decisão do proprietário; `ownerAlerts` na store.
+- **Validação:** 513 testes; imagem `.45` saudável.
+
 ## Verificação de publicação — 17/12/2026 (`.44`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.44`.

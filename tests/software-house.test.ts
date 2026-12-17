@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SoftwareHouse } from '../server/software-house.ts';
 import { OfficeEngine } from '../shared/engine.ts';
 import { SH_AGENTS, SH_DEPARTMENTS, SH_HOME_AGENT_IDS, SH_MANAGEMENT_IDS, SH_OFFICE_AGENT_IDS, SH_OFFICE_DESK_BY_AGENT, shReports } from '../shared/software-house.ts';
@@ -76,6 +76,8 @@ type TaskLike = {
   attempt?: number;
   maxAttempts?: number;
   progress?: number;
+  phase?: string;
+  requiresApproval?: boolean;
   assigneeId?: string;
   reviewerId?: string; id: string; status: string; parentId?: string; approvalId?: string; title: string };
 const makeProject = async () => (await mcp('create_project', { agent: 'alex', name: 'demo-web', title: 'Demo Web', brief: 'Projeto de validação.' })).result as { id: string; name: string };
@@ -457,6 +459,37 @@ describe('Software House operations', () => {
     const response = await owner(`projects/${project.id}/deliver`, {});
     const body = response.json<{ delivery?: { deployStatus: string } }>();
     expect(body.delivery?.deployStatus).not.toBe('published');
+  });
+
+  it('auto-creates the deploy task and finalizes a web project when the published build matches', async () => {
+    const project = await makeProject();
+    const internal = (service as unknown as { state: { projects: (Record<string, unknown> & { id: string; path: string; url?: string })[]; tasks: (TaskLike & { phase?: string; requiresApproval?: boolean })[] } }).state;
+    const projectState = internal.projects.find((item) => item.id === project.id)!;
+    projectState.url = 'https://coffee.test/';
+    fs.mkdirSync(path.join(projectState.path, 'dist'), { recursive: true });
+    const index = '<!doctype html><script src="/assets/new-build.js"></script>';
+    fs.writeFileSync(path.join(projectState.path, 'dist', 'index.html'), index, 'utf8');
+    await owner('settings', { autoDeploy: true });
+    const task = await makeTask('alex', 'marina', project.id, { phase: 'build', title: 'Site web do projeto' });
+    await mcp('update_task', { agent: 'marina', taskId: task.id, status: 'in_progress' });
+    await mcp('complete_task', { agent: 'marina', taskId: task.id, summary: 'Site concluído.', evidence: { files: ['dist/index.html'] } });
+    await mcp('approve_task', { agent: 'alex', taskId: task.id, decision: 'approve', note: 'Site aprovado.' });
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => String(input).startsWith('https://coffee.test') ? new Response(index, { status: 200, headers: { 'content-type': 'text/html' } }) : realFetch(String(input), init)));
+    try {
+      await service.tick();
+      const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: (TaskLike & { id: string; title: string; phase?: string; status: string; assigneeId?: string })[] } }>().state;
+      const deploy = state.tasks.find((item) => item.phase === 'deploy' && item.title.startsWith('Publicar:'));
+      expect(deploy?.assigneeId).toBe('felipe');
+      await mcp('update_task', { agent: 'felipe', taskId: deploy!.id, status: 'in_progress' });
+      await mcp('complete_task', { agent: 'felipe', taskId: deploy!.id, summary: 'Build novo publicado.', evidence: { urls: ['https://coffee.test/'] } });
+      await mcp('approve_task', { agent: 'bruno', taskId: deploy!.id, decision: 'approve', note: 'Build verificado.' });
+      await service.tick();
+      const afterState = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { projects: { id: string; status: string; delivery?: { deployStatus: string } }[] } }>().state;
+      const after = afterState.projects.find((item) => item.id === project.id)!;
+      expect(after.status).toBe('completed');
+      expect(after.delivery?.deployStatus).toBe('published');
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('lets the owner retry a blocked task with one extra attempt and clears the block', async () => {

@@ -27,6 +27,14 @@ Recebimento da solicitação → requisitos → escopo → backlog → arquitetu
 
 O fluxo é adaptável ao escopo. Nem todos os agentes participam de todos os projetos; o gerente seleciona apenas os especialistas necessários. Tarefas independentes podem rodar em paralelo respeitando o limite configurado e a fila de inferência NVIDIA.
 
+### Fluxo de projeto web (obrigatório quando houver URL ou repositório de produção)
+
+- O planejamento deve criar a cadeia: requisitos/escopo → backlog → design → build/front-end/back-end → QA proporcional → **deploy/publicação** → validação pós-publicação → **entrega final**, com dependências explícitas.
+- **Deploy é tarefa própria**, com alvo e URL: copiar o build para o alvo, verificar que a URL serve os assets novos (`assets/index-<hash>.js`, imagens) e registrar evidência. HTTP 200 de um site antigo não é publicação. O orquestrador cria automaticamente uma tarefa de deploy se todas as tarefas fecharem sem ela e registra a entrega final quando o deploy estiver verificado; ainda assim, planeje o deploy desde o início.
+- **QA proporcional**: para sites estáticos, verifique build, assets/arquivos, URL e critérios de aceite. Não exija Playwright, screenshots, acessibilidade ou meta tags além do que o projeto pediu. Se o QA for grande, divida em tarefas menores **desde o início** e cancele a tarefa original substituída; não deixe QA duplicado em execução.
+- Projeto web não termina em `active` com tarefas fechadas: precisa de deploy verificado e entrega registrada. Se houver bloqueio, escale ao gestor; não fique aguardando em silêncio.
+- Permissões e decisões do proprietário: quando precisar de aprovação, registre a solicitação/approval com o motivo e o impacto. O sistema exibe o pedido em **Avisos** e o agente se manifesta no **balão**; não presuma aprovação nem contorne permissões. O proprietário decide pelo Avisos/Aprovações.
+
 ### Ferramentas de operação (MCP)
 
 As ferramentas disponíveis são: `softwarehouse_get_state`, `softwarehouse_get_project`, `softwarehouse_create_project`, `softwarehouse_update_project`, `softwarehouse_create_task`, `softwarehouse_update_task`, `softwarehouse_complete_task`, `softwarehouse_approve_task`, `softwarehouse_request_approval`, `softwarehouse_record_decision`, `softwarehouse_record_test`, `softwarehouse_record_artifact`, `softwarehouse_get_usage`, `softwarehouse_set_workplace` e `softwarehouse_decide_approval`.
