@@ -1,5 +1,19 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Otimização operacional e autonomia — 17/12/2026 (`.23`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.23`, commit `ee10832` (branch `codex/web-opencode-chat` / `main`). A `.22` foi um passo intermediário; a `.21` e a `.22` continuam disponíveis para rollback.
+- **Equipe mínima:** 3 no escritório (Marina, Camila, Isabela — configurável 1 coordenador + 2 analistas), 20 em home office, limite de 10 mesas, substituição automática. Indicadores clicáveis no painel esquerdo e filtros de localização/estado independentes. A 3D desenha somente alocados ao escritório, inclusive ociosos.
+- **Permissões:** grants persistentes por operação/projeto/Software House em `/home/ubuntu/.agent-office-3d/permissions.json`, Modo Autônomo (configurável, atualmente desligado), revogação no dashboard, auditoria. O acesso total legado dos 23 permanece explícito, mas **operações sensíveis/destrutivas exigem aprovação**; exceção: tarefa de deploy em andamento coberta pelo `autoDeploy`.
+- **Recuperação:** backoff exponencial, checkpoint (`update_task.checkpoint`), retomada na mesma sessão, recuperação após restart, prevenção de duplicadas, prioridade/caminho crítico, concorrência adaptativa, redistribuição e tratamento de falha NVIDIA/OpenCode.
+- **Monitoramento e entrega:** fila, execução/aguardo, tempo médio, retries, falhas, sessões interrompidas, motivos de bloqueio, última atividade, tokens por agente/projeto; entrega automática ao concluir projeto (resumo, agentes, caminho, repo, URL, portas, containers, testes, deploy verificado e pendências).
+- **Validação:** `npm run check` → **483 testes aprovados, 2 ignorados**; build e typecheck aprovados. Office health 200, container `agent-office-3d-office-1` saudável na imagem `.23`; runner `active`; URL pública responde 401 (Basic Auth), como esperado.
+- **Estado operacional no deploy:** beatriz com tarefa de SVGs da Aurora Coffee bloqueada por timeout; Sofia em retry in_progress; Marina aguardando. Nenhuma tarefa/dado foi apagado; o estado e o histórico foram preservados.
+- **Instalador seguro de prompts/MCP:** iniciado em background em 17/12/2026 com `apply-team-when-idle.py`; aguardando zero sessões ativas/decisões/pesquisa/tarefas da empresa. No momento do deploy: `(1, 0, False, 1)`. Quando o trabalho atual terminar, ele aplica o `opencode.json` `.23` (prompt da equipe mínima/checkpoint e MCP com `update_task.checkpoint`) com backup e rollback automático. **Não interrompe tarefas em andamento.**
+- **Backups:** `/home/ubuntu/backups/agent-office-pre-slaX-20261217T132407Z.tgz` (estado/credenciais) e os backups automáticos do instalador em `/opt/agent-office-3d/backups/software-house-*`.
+- **Rollback:** trocar a imagem no `compose.ec2.yaml` para `.22` ou `.21`, `sudo docker compose -f compose.ec2.yaml up -d --no-build office`; o estado/credenciais não mudam. Para o runner, restaurar o backup do instalador e reiniciar `agent-office-runner`.
+- **Limitações:** a fila medida é a fila de orquestração/inferência do Agent Office (o proxy NVIDIA 4097 não expõe endpoint de fila); tokens por projeto são atribuídos pela tarefa mais recente do agente; o Modo Autônomo está desligado até o proprietário ativar; a URL pública exige Basic Auth.
+
 ## AI Software House — 23 agentes, operação e dashboard — 17/12/2026
 
 - **Catálogo canônico:** `shared/software-house.json` com 23 agentes nomeados,
