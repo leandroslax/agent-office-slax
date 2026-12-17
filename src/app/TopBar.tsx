@@ -6,6 +6,7 @@ import { isActive, secondsUntil } from './format.ts';
 import { useNow, useOutsideClick, useRestoreFocus } from './hooks.ts';
 import { IconArrowUpRight, IconClose, IconCollapse, IconExpand, IconSettings, IconSidebar, LogoMark } from './icons.tsx';
 import { SettingsPopover } from './SettingsPopover.tsx';
+import { OfficeWarnings } from './OfficeWarnings.tsx';
 import { cx, IconButton, Segmented } from './ui.tsx';
 
 export type OpenMenu = 'settings' | 'liveInfo' | null;
@@ -132,6 +133,8 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
           {fullscreen.active ? <IconCollapse /> : <IconExpand />}
         </IconButton>
       )}
+
+      <OfficeWarnings mode={mode} />
 
       <div ref={settingsBtn}>
         <IconButton

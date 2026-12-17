@@ -43,7 +43,7 @@
   funcionários presenciais. Os outros 13 são home office, marcados na sidebar,
   topbar, detalhe e dashboard; não são desenhados no piso 3D. A hierarquia é
   operacionalmente garantida pela orquestração, não por delegação nativa aninhada.
-- **Status em 17/12/2026 02:25 UTC:** Office `.17` publicado. Novo **filtro de status** na sidebar (Disponível, Ocioso, Planejando, Trabalhando, Em reunião, Aguardando, Revisando, Testando, Bloqueado, Finalizado, Erro, Desconectado, Desconhecido), aplicado à sidebar, ao 3D, ao contador do topo e ao painel Home Office; “Ocioso” = disponível sem tarefa. Service Desk novo confirmado público em `sd.slax.com.br` após cutover do vhost (05:17 UTC), sem login. Contexto de ambiente do Alex (roda na EC2, workspace real, .pem do Mac desnecessário) incluído no runner.
+- **Status em 17/12/2026 02:35 UTC:** Office `.18` publicado. Os avisos **“Acesso total ativo”** saíram do 3D e foram para o topo, atrás do botão **Avisos** com contador e popover de revogação/abertura de conversa. Na tela ficam apenas o 3D e os pedidos de permissão que exigem ação. Filtro de status do `.17` mantido; Service Desk público em `sd.slax.com.br` sem login.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`

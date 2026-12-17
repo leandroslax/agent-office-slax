@@ -189,3 +189,9 @@ Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 t
 - **Service Desk:** o vhost público `sd.slax.com.br` ainda apontava para o app legado com login; o cutover para o novo proxy em 8443 foi feito às 05:17 UTC, com backup, `nginx -t` e reload. Verificado HTTP 200, título “Service Desk SLAX”, sem login, `/health` 200 e 18 chamados em `/api/tickets`.
 - **Alex:** contexto de ambiente adicionado (runner/agentes na EC2, workspace real, `.pem` do Mac desnecessário, verificar `hostname`/`docker ps`/DNS/HTTP antes de afirmar que algo não está publicado).
 - **Testes:** cobertura do filtro por estado e do derivado “Ocioso”.
+
+## 18. Avisos de acesso total movidos para o topo (17/12/2026 02:35 UTC)
+
+- Os banners “Acesso total ativo” não ficam mais empilhados sobre o 3D. O topo agora tem o botão **Avisos** com contador; o popover lista as sessões com acesso total, permite revogar e, para sessões comuns, abrir a conversa.
+- Os cartões de **pedido de permissão** continuam na tela porque exigem decisão imediata.
+- Testes atualizados: o aviso de acesso total é verificado na área de Avisos, e o “Permitir tudo” continua validado pelo request de `access`.

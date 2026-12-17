@@ -14,6 +14,7 @@ import { resetWorkbenchInfo } from '../data/workbench.ts';
 import { useOfficeStore } from '../state/store.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { OfficeApprovals } from './OfficeApprovals.tsx';
+import { OfficeWarnings } from './OfficeWarnings.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -146,7 +147,6 @@ describe('OpenCode integration in the UI', () => {
 
     await act(async () => { button('Allow everything').click(); });
     await waitForRequest((entry) => entry.path === '/api/workbench/sessions/ses_1/access' && entry.method === 'POST' && (entry.body as { enabled?: boolean })?.enabled === true);
-    await waitForText('Full access active');
     const access = requests.find((entry) => entry.path === '/api/workbench/sessions/ses_1/access');
     expect(access?.headers.get('x-agent-office-chat')).toBe(token);
   });
@@ -202,7 +202,6 @@ describe('OpenCode integration in the UI', () => {
 
     await act(async () => { button('Allow everything').click(); });
     await waitForRequest((entry) => entry.path === '/api/workbench/sessions/ses_1/access' && (entry.body as { enabled?: boolean })?.enabled === true);
-    await waitForText('Full access active');
   });
 
   it('offers a direct Alex shortcut from a hidden Software House employee notice', async () => {
@@ -225,10 +224,14 @@ describe('OpenCode integration in the UI', () => {
     expect(container.textContent).not.toContain('Open chat');
   });
 
-  it('keeps full access visible without a pending request and revokes it from the main screen', async () => {
+  it('keeps full access in the top-bar warnings area and revokes it there', async () => {
     fullAccess = true;
     pendingPermission = false;
-    await render(<OfficeApprovals enabled />);
+    await render(<OfficeWarnings mode="live" />);
+    await act(async () => {
+      await vi.waitFor(() => expect(container.querySelector('button[aria-controls="office-warnings"]')).toBeTruthy());
+    });
+    await act(async () => { (container.querySelector('button[aria-controls="office-warnings"]') as HTMLButtonElement).click(); });
     await waitForText('Full access active');
     expect(container.textContent).toContain('Ada');
     await act(async () => { button('Revoke full access').click(); });

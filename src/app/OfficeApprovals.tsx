@@ -18,8 +18,6 @@ interface Props {
 export function OfficeApprovals({ enabled, onOpenChat }: Props) {
   const t = useT();
   const agents = useOfficeStore((s) => s.agents);
-  const project = useOfficeStore(s => s.filters.project);
-  const archived = useOfficeStore(s => s.archivedProjects);
   const [sessions, setSessions] = useState<WorkApprovalSession[]>([]);
   const [token, setToken] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null);
@@ -70,13 +68,12 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
   // Individual permission actions would race the automatic approval of a full-access root.
   const pending = sessions.flatMap((entry) => entry.session.fullAccess ? [] : entry.permissions.map((permission) => ({ entry, permission })));
   const questions = sessions.flatMap((entry) => entry.questions.map((question) => ({ entry, question })));
-  const fullAccess = sessions.filter((entry) => entry.session.fullAccess && !archived.includes(entry.session.project) && (!project || entry.session.project === project));
   const first = pending[0];
   const firstQuestion = questions[0];
   const rootOf = (sessionID: string): AgentSnapshot | undefined =>
     Object.values(agents).find((agent) => agent.provider === 'opencode' && agent.kind === 'main' && agent.sessionId === sessionID);
 
-  if (!first && !firstQuestion && fullAccess.length === 0 && !error) return null;
+  if (!first && !firstQuestion && !error) return null;
 
   const openChat = (agentKey: string) => {
     if (onOpenChat) onOpenChat(agentKey);
@@ -169,24 +166,6 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
           </section>
         );
       })()}
-
-      {fullAccess.map((entry) => {
-        const root = rootOf(entry.session.id);
-        return (
-          <div key={entry.session.id} role="status" className="pointer-events-auto flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-state-waiting/60 bg-ink-900/95 px-3 py-2 text-xs shadow-xl shadow-black/50 backdrop-blur">
-            <strong className="text-state-waiting">{t('work.fullAccess')}</strong>
-            <span className="min-w-0 flex-1 truncate text-ink-300">{root?.name ?? entry.session.title}</span>
-            {root && !entry.session.employee && (
-              <button type="button" className="text-ink-200 underline" onClick={() => openChat(root.key)}>
-                {t('work.approval.openChat')}
-              </button>
-            )}
-            <button type="button" disabled={!!busy || !token} className="text-state-waiting underline disabled:opacity-40" onClick={() => access(entry, false)}>
-              {t('work.fullAccess.revoke')}
-            </button>
-          </div>
-        );
-      })}
 
       {error && (
         <p role="alert" className="pointer-events-auto rounded-lg border border-state-error/50 bg-ink-900/95 px-3 py-2 text-xs text-state-error">
