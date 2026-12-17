@@ -1,0 +1,9 @@
+AI Software House — política dinâmica (17/12/2026 00:20 UTC)
+
+Gestão no escritório (5): alex, marina, rafael, sofia, bruno
+Home office por padrão (18): victor, lucas, gabriel, eduardo, pedro, daniel, helena, camila, isabela, julia, beatriz, clara, thiago, felipe, andre, gustavo, marcelo, renata
+
+Regra: gestão sempre no escritório; os demais escolhem via softwarehouse_set_workplace; limite de 10 mesas (5 gestores + 5 vagas extras).
+Os 23 são exibidos em qualquer filtro de projeto; home office tem painel próprio no 3D.
+
+Verificado por: GET /api/software-house (agentStatuses) e configuração do runner com 23 prompts contendo set_workplace.

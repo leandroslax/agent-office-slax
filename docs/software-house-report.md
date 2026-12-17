@@ -1,6 +1,6 @@
 # AI Software House — relatório técnico de entrega e validação
 
-**Data:** 17/12/2026 (UTC)
+**Data:** 17/12/2026 (UTC) — atualizado após a política dinâmica de escritório/home office
 **Status geral:** AI Software House **entregue, publicada e validada**. A configuração `c213979` do runner foi aplicada. A única pendência externa é a publicação do projeto Service Desk SLAX, que depende de aprovação do proprietário.
 
 ## 1. Resumo
@@ -140,3 +140,12 @@ A AI Software House está entregue e validada. O projeto Service Desk SLAX, adic
 ## 10. Configuração do runner aplicada
 
 Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 tarefas), o instalador seguro aplicou `c213979`: 30 agentes (23 da empresa + 6 legados + Alex), `softwarehouse_*: deny` global, permissões individuais dos 23 com `allow`, 13 prompts de home office, MCP `softwarehouse` conectado e 35 agentes reportados pelo runner. O backup/rollback permanece em `/opt/agent-office-3d/backups/software-house-pre-20261217`.
+
+## 11. Política dinâmica de escritório/home office (17/12/2026 00:20 UTC)
+
+- **Gestão no escritório:** Alex, Marina, Rafael, Sofia e Bruno permanecem sempre no escritório 3D.
+- **Demais 18:** começam em home office e decidem via `softwarehouse_set_workplace` (`office`/`home`). Há até 5 vagas extras (total de 10 mesas).
+- **Visibilidade:** os 23 funcionários da empresa são sempre exibidos, inclusive sob o filtro legado `servide-desk`; o caso que mostrava apenas Ada/Linus foi corrigido.
+- **Home Office:** painel próprio no 3D com nome, estado e tarefa; sidebar/topbar/dashboard também mostram o status.
+- **Runner:** configuração aplicada com a ferramenta `set_workplace` nos 23, prompts atualizados e 30 agentes configurados (35 reportados).
+- **Testes:** 460 aprovados, 2 ignorados; imagem `software-house-20261217.11` saudável.
