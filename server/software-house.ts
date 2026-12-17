@@ -872,6 +872,7 @@ export class SoftwareHouse {
         await this.escalateBlockedChildren();
         this.reconcileOwnerReviewDecisions();
         await this.nudgeReviews();
+        await this.ensureDeployRouting();
         this.promoteApprovedWaiting();
         await this.recoverStaleBusySessions();
         await this.dispatchReady();
@@ -1197,6 +1198,75 @@ export class SoftwareHouse {
    * deploy/publish task gets one; when the deploy is done, the build is verified and the
    * final delivery is registered automatically. No owner click is needed for a normal path.
    */
+  /**
+   * Deploy belongs to the DevOps specialist. When a lead (e.g. Bruno) receives the deploy
+   * task and creates no DevOps child, or when retries duplicate the deploy, route it to
+   * Felipe and cancel the duplicate. The parent stays as the review/coordination task.
+   */
+  private async ensureDeployRouting(): Promise<void> {
+    const devops = new Set(SH_AGENTS.filter((agent) => agent.department === 'infrastructure-ops').map((agent) => agent.id));
+    for (const project of this.state.projects.filter((item) => item.status === 'active' && (item.url || item.repo))) {
+      const open = () => this.state.tasks.filter((task) => task.projectId === project.id && task.phase === 'deploy' && !['done', 'cancelled'].includes(task.status));
+      const groups = new Map<string, SHTask[]>();
+      for (const task of open()) {
+        const key = task.parentId || '';
+        groups.set(key, [...(groups.get(key) || []), task]);
+      }
+      for (const group of groups.values()) {
+        if (group.length < 2) continue;
+        const keep = [...group].sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))[0];
+        for (const old of group.filter((task) => task.id !== keep.id)) {
+          if (this.childrenOf(old.id).some((child) => !['done', 'cancelled'].includes(child.status))) continue;
+          const session = this.options.workbench.findEmployeeSession(old.assigneeId);
+          if (session) { try { await this.options.workbench.abortEmployee(session.id); } catch { /* already idle */ } }
+          old.status = 'cancelled'; old.blockedReason = `Substituída por ${keep.id} (${keep.title}).`; old.updatedAt = this.now();
+          this.event('task.superseded', `Deploy duplicado ${old.title} cancelado; mantida a tentativa ${keep.id}.`, { projectId: project.id, taskId: old.id });
+        }
+      }
+      for (const task of open()) {
+        if (devops.has(task.assigneeId)) continue;
+        const devopsChild = this.childrenOf(task.id).find((child) => child.phase === 'deploy' && devops.has(child.assigneeId) && !['done', 'cancelled'].includes(child.status));
+        if (devopsChild) {
+          if (task.status === 'ready' || task.status === 'in_progress') {
+            if (task.status === 'in_progress') {
+              const session = this.options.workbench.findEmployeeSession(task.assigneeId);
+              if (session) { try { await this.options.workbench.abortEmployee(session.id); } catch { /* already idle */ } }
+            }
+            task.status = 'waiting'; delete task.blockedReason; task.updatedAt = this.now();
+          }
+          continue;
+        }
+        if (task.status === 'in_progress') {
+          const session = this.options.workbench.findEmployeeSession(task.assigneeId);
+          if (session) { try { await this.options.workbench.abortEmployee(session.id); } catch { /* already idle */ } }
+        }
+        this.routeDeployToDevOps(task);
+      }
+      this.save();
+    }
+  }
+
+  private routeDeployToDevOps(parent: SHTask): void {
+    if (this.childrenOf(parent.id).some((child) => child.phase === 'deploy' && !['done', 'cancelled'].includes(child.status))) return;
+    const target = 'felipe';
+    const now = this.now();
+    const childId = this.newId('tsk');
+    const child: SHTask = {
+      id: childId, projectId: parent.projectId, parentId: parent.id,
+      title: parent.title.replace(/\s*\(nova tentativa\)\s*$/i, ''),
+      description: `Execução técnica de deploy pelo DevOps (${shAgent(target)?.name || target}); tarefa-mãe ${parent.id} (${parent.title}).\n${parent.description}`,
+      phase: 'deploy', assigneeId: target, createdBy: parent.assigneeId, status: 'waiting', priority: parent.priority,
+      acceptance: parent.acceptance, dependencies: parent.dependencies, requiresApproval: parent.requiresApproval ?? true,
+      approvalId: parent.approvalId, attempt: 0, maxAttempts: this.state.settings.maxAttempts,
+      focus: parent.focus || 'Publicar e verificar o build novo', createdAt: now, updatedAt: now, reviewerId: parent.assigneeId,
+    };
+    this.state.tasks.push(child);
+    parent.status = 'waiting'; delete parent.blockedReason; parent.updatedAt = now;
+    this.event('task.created', `${shAgent(parent.assigneeId)?.name || parent.assigneeId} encaminhou ${childId} para ${shAgent(target)?.name || target}: ${child.title}.`, { agentId: parent.assigneeId, projectId: parent.projectId, taskId: childId });
+    this.event('task.deploy_routed', `Deploy ${parent.id} encaminhado ao DevOps ${shAgent(target)?.name || target} (tarefa-filha ${childId}).`, { projectId: parent.projectId, taskId: parent.id });
+    this.save(); this.requestTick();
+  }
+
   private async ensureWebPipeline(): Promise<void> {
     for (const project of this.state.projects.filter((item) => item.status === 'active' && (item.url || item.repo))) {
       const tasks = this.state.tasks.filter((task) => task.projectId === project.id);

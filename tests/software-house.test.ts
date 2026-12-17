@@ -314,6 +314,23 @@ describe('Software House operations', () => {
     expect(['ready', 'in_progress']).toContain(after.tasks.find((item) => item.id === child.id)?.status);
   });
 
+  it('routes a lead deploy task to the DevOps child and cancels a duplicate attempt', async () => {
+    const project = await makeProject();
+    const internal = (service as unknown as { state: { projects: (Record<string, unknown> & { id: string })[] } }).state;
+    internal.projects.find((item) => item.id === project.id)!.url = 'https://test.slax.test';
+    const root = await makeTask('alex', 'marina', project.id, { phase: 'backlog', title: 'Coordenação do jogo' });
+    const first = await makeTask('marina', 'bruno', project.id, { phase: 'deploy', title: 'Deploy: Publicar jogo', parentId: root.id });
+    const second = await makeTask('marina', 'bruno', project.id, { phase: 'deploy', title: 'Deploy: Publicar jogo (nova tentativa)', parentId: root.id });
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: (TaskLike & { parentId?: string; phase?: string; assigneeId?: string; approvalId?: string })[] } }>().state;
+    expect(state.tasks.find((item) => item.id === first.id)?.status).toBe('cancelled');
+    const parent = state.tasks.find((item) => item.id === second.id)!;
+    expect(parent.status).toBe('waiting');
+    const child = state.tasks.find((item) => item.parentId === parent.id && item.assigneeId === 'felipe');
+    expect(child?.phase).toBe('deploy');
+    expect(child?.approvalId).toBe(parent.approvalId);
+  });
+
   it('lets only Alex record the owner decision and audits it as owner', async () => {
     const project = await makeProject();
     const task = await makeTask('marina', 'bruno', project.id, { title: 'Publicar serviço' });

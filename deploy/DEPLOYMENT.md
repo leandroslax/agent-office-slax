@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Deploy roteado ao DevOps — 17/12/2026 (`.51`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.51`.
+- `ensureDeployRouting`: tarefa de deploy de projeto web atribuída a líder sem filha de DevOps recebe filha automática para Felipe; pai vira `waiting`; tentativas duplicadas do mesmo pai são canceladas; filha herda aprovação/autoDeploy.
+- **Validação:** 516 testes aprovados, 2 ignorados; imagem `.51` saudável.
+
 ## Tarefas de projetos arquivados — 17/12/2026 (`.50`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.50`.
