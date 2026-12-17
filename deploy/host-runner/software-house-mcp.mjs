@@ -47,6 +47,7 @@ const tools = [
     taskId: { type: 'string' }, status: { type: 'string', enum: ['backlog', 'ready', 'in_progress', 'waiting', 'blocked', 'cancelled'] },
     blockedReason: { type: 'string' }, focus: { type: 'string' },
     checkpoint: { type: 'string', description: 'Estado consistente para retomada: o que já está pronto/verificado e o próximo passo. Use antes de pausar ou ao receber retry.' },
+    progress: { type: 'number', minimum: 0, maximum: 100, description: 'Percentual real de conclusão da tarefa (0 a 100). Informe nos marcos; complete_task implica 100.' },
   }, ['taskId']),
   tool('complete_task', 'Envia sua tarefa para revisão com resumo e evidências verificáveis. Seu gestor valida; você não pode marcar done. Informe arquivos, comandos, testes, URLs ou artefatos.', {
     taskId: { type: 'string' }, summary: { type: 'string' }, evidence: {

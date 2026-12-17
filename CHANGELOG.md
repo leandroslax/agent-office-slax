@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`.31`** Lounge TV + PS5, sofa console activity and controller pose.
 - **`.32`** Manager review loop bounded (3 cycles) and escalated; blocked parents with finished children recovered.
 - **`.33`** Stale busy sessions recovered; top-reviewer review is capped and escalates to the owner with an approval in Avisos; owner decisions are visible from the top bar.
+- **`.41`** Agent-reported task progress (0–100); status-based estimate for unreported leaves (in progress 50%, review 90%, done 100%).
 - **`.40`** Completion percentage and progress bar on every task card (done children for parents, done state for leaves).
 - **`.39`** Attempts selector 1–10; owner resume honors the configured attempt limit when higher than the task's current limit.
 - **`.38`** Owner “Resume task” for blocked tasks: clears the block, grants one extra attempt, reschedules and unblocks the parent.

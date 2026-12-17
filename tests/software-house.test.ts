@@ -75,6 +75,7 @@ type TaskLike = {
   retryAt?: number;
   attempt?: number;
   maxAttempts?: number;
+  progress?: number;
   assigneeId?: string;
   reviewerId?: string; id: string; status: string; parentId?: string; approvalId?: string; title: string };
 const makeProject = async () => (await mcp('create_project', { agent: 'alex', name: 'demo-web', title: 'Demo Web', brief: 'Projeto de validação.' })).result as { id: string; name: string };
@@ -419,6 +420,19 @@ describe('Software House operations', () => {
     expect(statuses.get('alex')).toBe('busy');
     const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { events: { type: string }[] } }>().state;
     expect(state.events.some((event) => event.type === 'task.review_handoff')).toBe(false);
+  });
+
+  it('records the progress reported by the agent and completes the task at 100', async () => {
+    const project = await makeProject();
+    const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA com progresso informado' });
+    expect((await mcp('update_task', { agent: 'bruno', taskId: task.id, progress: 60, checkpoint: 'Build validado; testes em andamento.' })).status).toBe(200);
+    let state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[] } }>().state;
+    expect(state.tasks.find((item) => item.id === task.id)?.progress).toBe(60);
+    await service.tick();
+    await mcp('update_task', { agent: 'bruno', taskId: task.id, status: 'in_progress' });
+    await mcp('complete_task', { agent: 'bruno', taskId: task.id, summary: 'QA concluído.', evidence: { tests: [{ result: 'passed', summary: 'Suíte passou' }] } });
+    state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[] } }>().state;
+    expect(state.tasks.find((item) => item.id === task.id)?.progress).toBe(100);
   });
 
   it('lets the owner retry a blocked task with one extra attempt and clears the block', async () => {

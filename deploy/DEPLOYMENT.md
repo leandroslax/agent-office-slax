@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Progresso real — 17/12/2026 (`.41`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.41`.
+- `SHTask.progress` + `update_task(progress 0–100)` no MCP; `complete_task`/aprovação = 100; retry/refação limpa o informado.
+- Fallback de folha sem informe: in_progress 50%, review 90%, done 100%, demais 0%.
+- **Validação:** 508 testes aprovados, 2 ignorados; imagem `.41` saudável.
+
 ## Percentual nos cards — 17/12/2026 (`.40`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.40`.

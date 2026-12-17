@@ -573,7 +573,7 @@ export class SoftwareHouse {
     const now = this.now();
     const note = approval.note ? ` — ${approval.note}` : '';
     if (approval.status === 'approved') {
-      task.status = 'done'; task.completedAt = now; task.reviewedAt = now;
+      task.status = 'done'; task.completedAt = now; task.reviewedAt = now; task.progress = 100;
       task.reviewNote = `${approval.action}: aprovado pelo proprietário${note}`;
       delete task.ownerReviewApprovalId; delete task.lastError; delete task.reviewNudgeAt; task.reviewNudges = 0; task.updatedAt = now;
       this.event('task.approved', `${task.id} concluída pela aprovação do proprietário.`, { agentId: task.reviewerId, projectId: task.projectId, taskId: task.id });
@@ -601,7 +601,7 @@ export class SoftwareHouse {
     if (task.status !== 'blocked') throw new SHError(409, 'A tarefa não está bloqueada.');
     // The owner's configured default can raise the retry limit (never lower an existing one).
     task.maxAttempts = Math.max(task.maxAttempts, task.attempt + 1, this.state.settings.maxAttempts);
-    task.status = 'ready';
+    task.status = 'ready'; delete task.progress;
     delete task.blockedReason; delete task.lastError; delete task.retryAt; delete task.startedAt;
     delete task.reviewNudges; delete task.reviewNudgeAt; delete task.ownerReviewApprovalId;
     task.updatedAt = this.now();
@@ -1197,6 +1197,7 @@ export class SoftwareHouse {
       `- Local de trabalho: a equipe mínima permanente (1 coordenador + 2 analistas) fica no escritório 3D; os demais começam em home office e podem usar softwarehouse_set_workplace com office ou home (até 10 mesas). Localização e estado operacional são independentes: home office executa normalmente.`,
       `- Ao terminar, chame softwarehouse_complete_task com taskId='${task.id}', um resumo e evidências reais (arquivos, comandos, testes, links). O seu gestor valida; você não pode marcar a tarefa como done.`,
       `- Se estiver bloqueado, use softwarehouse_update_task com status='blocked' e blockedReason.`,
+      `- Informe seu progresso real (0-100) com softwarehouse_update_task (progress) a cada marco; complete_task implica 100. Sem informe confiável, use o checkpoint.`,
       `- Tarefas de publicação, ação destrutiva ou externa exigem softwarehouse_request_approval antes. Se o deploy automático estiver ativo (autorização permanente do proprietário), a aprovação de publicação é registrada automaticamente e você deve prosseguir até o deploy após os testes; não peça nova confirmação.`,
       `- Responda em português do Brasil, de forma breve e verificável.`,
     ];
@@ -1399,6 +1400,11 @@ export class SoftwareHouse {
         if (args.blockedReason !== undefined) { if (task.status !== 'blocked') throw new SHError(400, 'Informe status blocked para registrar o motivo.'); task.blockedReason = str(args.blockedReason, 2000); }
         if (args.focus !== undefined) task.focus = str(args.focus, 2000);
         if (args.checkpoint !== undefined) task.checkpoint = str(args.checkpoint, 8000) || undefined;
+        if (args.progress !== undefined) {
+          const value = Number(args.progress);
+          if (!Number.isFinite(value) || value < 0 || value > 100) throw new SHError(400, 'progress deve ficar entre 0 e 100.');
+          task.progress = Math.round(value);
+        }
         task.updatedAt = this.now();
         this.event('task.updated', `${actor.name} atualizou ${task.id} para ${task.status}.`, { agentId: actor.id, projectId: task.projectId, taskId: task.id });
         this.save(); this.requestTick();
@@ -1416,7 +1422,7 @@ export class SoftwareHouse {
         if (!summary) throw new SHError(400, 'Informe um resumo da conclusão.');
         const evidence = EMPTY_EVIDENCE(args.evidence);
         if (!evidencePresent(evidence) && !children.length) throw new SHError(400, 'Informe evidências verificáveis (arquivos, comandos, testes ou URLs).');
-        task.status = 'review'; task.result = summary; task.evidence = evidence; task.updatedAt = this.now(); task.reviewedAt = undefined;
+        task.status = 'review'; task.result = summary; task.evidence = evidence; task.progress = 100; task.updatedAt = this.now(); task.reviewedAt = undefined;
         task.reviewNudgeAt = undefined; task.reviewNudges = 0; delete task.blockedReason; delete task.lastError; delete task.retryAt;
         this.event('task.completed', `${actor.name} enviou ${task.id} para revisão.`, { agentId: actor.id, projectId: task.projectId, taskId: task.id });
         this.save(); this.requestTick();
@@ -1431,10 +1437,10 @@ export class SoftwareHouse {
         if (!['approve', 'reject'].includes(decision)) throw new SHError(400, 'Informe approve ou reject.');
         const note = str(args.note, 2000);
         if (decision === 'approve') {
-          task.status = 'done'; task.completedAt = this.now(); task.reviewedAt = this.now(); task.reviewerId = actor.id; task.reviewNote = note;
+          task.status = 'done'; task.completedAt = this.now(); task.reviewedAt = this.now(); task.reviewerId = actor.id; task.reviewNote = note; task.progress = 100;
           this.event('task.approved', `${actor.name} validou ${task.id}.`, { agentId: actor.id, projectId: task.projectId, taskId: task.id });
         } else {
-          task.status = 'ready'; task.reviewNote = note || 'Revisão rejeitada.'; task.updatedAt = this.now(); task.reviewNudgeAt = undefined; task.reviewNudges = 0;
+          task.status = 'ready'; task.reviewNote = note || 'Revisão rejeitada.'; delete task.progress; task.updatedAt = this.now(); task.reviewNudgeAt = undefined; task.reviewNudges = 0;
           this.event('task.rejected', `${actor.name} rejeitou ${task.id}: ${note || 'sem observações'}.`, { agentId: actor.id, projectId: task.projectId, taskId: task.id });
         }
         this.save(); this.requestTick();

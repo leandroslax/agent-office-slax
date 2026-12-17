@@ -4,8 +4,15 @@ import type { SHTask } from '../../shared/software-house.ts';
 export function taskProgress(task: SHTask, tasks: SHTask[]): { done: number; total: number; percent: number } {
   const children = tasks.filter((item) => item.parentId === task.id);
   if (children.length === 0) {
-    const done = task.status === 'done' ? 1 : 0;
-    return { done, total: 1, percent: done * 100 };
+    if (task.status === 'done') return { done: 1, total: 1, percent: 100 };
+    if (typeof task.progress === 'number') {
+      const percent = Math.max(0, Math.min(100, Math.round(task.progress)));
+      return { done: percent === 100 ? 1 : 0, total: 1, percent };
+    }
+    // Before the agent reports a measured percentage, estimate from the state.
+    if (task.status === 'review') return { done: 0, total: 1, percent: 90 };
+    if (task.status === 'in_progress') return { done: 0, total: 1, percent: 50 };
+    return { done: 0, total: 1, percent: 0 };
   }
   const done = children.filter((item) => item.status === 'done').length;
   return { done, total: children.length, percent: Math.round((done / children.length) * 100) };
