@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Liderança no escritório — 17/12/2026 (`.49`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.49`.
+- `projectOfficeIds`: Alex + `SH_MANAGEMENT_IDS` (Marina, Rafael, Sofia, Bruno) obrigatórios no escritório quando há projeto ativo/pausado ou um gestor trabalhando (ex.: Alex lendo o pedido); depois Camila/Isabela e time do projeto, até 10 mesas.
+- **Validação:** 515 testes aprovados, 2 ignorados; imagem `.49` saudável.
+
 ## Estado ao vivo consistente — 17/12/2026 (`.48`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.48`.

@@ -11,7 +11,7 @@ import { readBody } from './core/body.ts';
 import { headerValue, tokensEqual } from './core/security.ts';
 import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
 import {
-  SH_AGENTS, SH_DEFAULT_SETTINGS, SH_MCP_TOKEN_HEADER, SH_MINIMUM_ANALYST_IDS, SH_MINIMUM_COORDINATOR_IDS, SH_PHASES, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_QUEUE_TOOLS,
+  SH_AGENTS, SH_DEFAULT_SETTINGS, SH_MANAGEMENT_IDS, SH_MCP_TOKEN_HEADER, SH_MINIMUM_ANALYST_IDS, SH_MINIMUM_COORDINATOR_IDS, SH_PHASES, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_QUEUE_TOOLS,
   SH_STATUS_LABEL, SH_TASK_STATUSES,
   shAgent, shCanCreateFor, shCanValidate, shDepartment, shIsManagement,
   type SHAgentState, type SHAgentStatus, type SHApproval, type SHDecision, type SHEvidence, type SHMcpTool, type SHPhase,
@@ -712,6 +712,17 @@ export class SoftwareHouse {
    */
   private projectOfficeIds(): string[] {
     const required = new Set(this.minimumTeamIds());
+    const snapshot = this.options.engine.snapshot();
+    const managementWorking = SH_MANAGEMENT_IDS.some((id) => {
+      const session = this.options.workbench.findEmployeeSession(id);
+      if (!session) return false;
+      const live = snapshot.agents.find((agent) => agent.sessionId === session.id);
+      return Boolean(live && ['working', 'planning', 'reviewing', 'testing'].includes(live.state));
+    });
+    const projectInProgress = this.state.projects.some((project) => ['active', 'paused'].includes(project.status));
+    // Alex and every department lead stay on site while a project is in progress or one of
+    // them is working on a request (e.g. Alex reading the owner's prompt before creating it).
+    if (projectInProgress || managementWorking) for (const id of SH_MANAGEMENT_IDS) if (required.size < DESK_COUNT) required.add(id);
     const activeProjects = this.state.projects
       .filter((project) => project.status === 'active')
       .sort((a, b) => (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9) || b.updatedAt - a.updatedAt);

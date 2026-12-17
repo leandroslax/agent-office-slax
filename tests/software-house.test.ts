@@ -273,8 +273,9 @@ describe('Software House operations', () => {
     const alex = sessions.get('alex')!;
     engine.ingest({ provider: 'opencode', kind: 'session.start', sessionId: alex.id, ts: 1 });
     engine.patchManaged(alex.id, { managed: true, state: 'working', stateReason: 'tool.start' });
-    const before = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; state: string }[] }>().agentStatuses;
+    const before = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; state: string; workplace?: string }[] }>().agentStatuses;
     expect(before.find((item) => item.agentId === 'alex')?.state).toBe('working');
+    for (const id of ['alex', 'marina', 'rafael', 'sofia', 'bruno']) expect(before.find((item) => item.agentId === id)?.workplace, id).toBe('office');
     await service.tick();
     expect(engine.getAgent(`opencode:${alex.id}`)?.state).toBe('working');
   });
@@ -575,7 +576,7 @@ describe('Software House operations', () => {
     await makeTask('sofia', 'clara', project.id, { title: 'Documentação', phase: 'docs' });
     await service.tick();
     const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[]; state: { events: { type: string }[] } }>();
-    for (const id of ['rafael', 'beatriz', 'clara', 'alex']) expect(state.agentStatuses.find((item) => item.agentId === id)?.workplace, id).toBe('office');
+    for (const id of ['rafael', 'beatriz', 'clara', 'alex', 'marina', 'sofia', 'bruno']) expect(state.agentStatuses.find((item) => item.agentId === id)?.workplace, id).toBe('office');
     for (const id of ['marina', 'camila', 'isabela']) expect(state.agentStatuses.find((item) => item.agentId === id)?.workplace, id).toBe('office');
     expect((await mcp('set_workplace', { agent: 'rafael', workplace: 'home' })).status).toBe(400);
     expect((await mcp('set_workplace', { agent: 'beatriz', workplace: 'home' })).status).toBe(400);
