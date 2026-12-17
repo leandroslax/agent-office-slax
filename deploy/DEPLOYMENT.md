@@ -44,7 +44,7 @@
   reais quando suas sessões existem/estão ativas; a dashboard mostra a empresa
   completa. A hierarquia é operacionalmente garantida pela orquestração, não por
   delegação nativa aninhada.
-- **Status em 17/12/2026 01:5x UTC:** Office `.3` preparada com o mapa de 23 mesas, os 23 funcionários persistentes no 3D e a ala departamental. O runner segue com a configuração `1c12c5a`; a versão `c213979` (prompts de handoff, MCP `softwarehouse_*` negado para legados) ainda aguarda janela ociosa porque o Linus está ativo em `servide-desk`. O projeto `software-house-demo` está pausado (`pauseDispatch=true`). A validação de ponta a ponta continua pendente. Não considerar a entrega concluída.
+- **Status em 17/12/2026 01:57 UTC:** Office `.3` publicado com o mapa de 23 mesas, os 23 funcionários persistentes no 3D e a ala departamental. Captura real: `docs/evidence/software-house-3d-live-23.png`. O runner segue com a configuração `1c12c5a`; a versão `c213979` (prompts de handoff, MCP `softwarehouse_*` negado para legados) ainda aguarda janela ociosa porque o Linus está ativo em `servide-desk`. O projeto `software-house-demo` está pausado (`pauseDispatch=true`). A validação de ponta a ponta continua pendente. Não considerar a entrega concluída.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`
