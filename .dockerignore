@@ -14,3 +14,7 @@ coverage
 .DS_Store
 __pycache__
 *.pyc
+
+# macOS AppleDouble metadata is not source code.
+._*
+**/._*

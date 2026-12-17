@@ -48,6 +48,7 @@ import { createStaticHandler } from './core/static.ts';
 import { createWsHub, rejectUpgrade } from './core/ws-hub.ts';
 import { SERVER_NAME, SERVER_VERSION } from './version.ts';
 import { configuredWorkbench } from './workbench.ts';
+import { DailyIdeas } from './daily-ideas.ts';
 import { Personalization } from './personalization.ts';
 import { dataDir } from '../scripts/lib/paths.mjs';
 
@@ -203,6 +204,11 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   const personalization = new Personalization(engine, path.join(dataDir(), 'agent-profiles.json'), chatToken);
   // Like agent chat, the workbench gateway exposes the per-run mutation token and is local-only.
   const workbench = allowRemote ? null : configuredWorkbench(engine, chatToken);
+  const dailyIdeas = !allowRemote && process.env.OFFICE_DAILY_IDEAS !== undefined ? new DailyIdeas({
+    file: path.join(dataDir(), 'daily-ideas.json'), token: chatToken, model: process.env.NVIDIA_MODEL || '',
+    enabled: process.env.OFFICE_DAILY_IDEAS === '1', inferenceURL: 'http://127.0.0.1:4097/v1/chat/completions',
+    busy: () => workbench?.isBusy() || false,
+  }) : null;
   const chatAdapter = createChatRegistry(opts.chatAdapters);
   const chatLimiter = new FixedWindowLimiter(opts.chatRateLimit ?? 30, 60_000);
   const activeChats = new Map<string, AbortController>();
@@ -357,6 +363,10 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
       if (!workbench) { sendJson(res, pathname === '/api/workbench' ? 200 : 503, { enabled: false }); return; }
       await workbench.handle(req, res, pathname); return;
     }
+    if (pathname === '/api/ideas' || pathname.startsWith('/api/ideas/')) {
+      if (!dailyIdeas) { sendJson(res, 503, { error: 'Sugestões diárias indisponíveis.' }); return; }
+      await dailyIdeas.handle(req, res, pathname); return;
+    }
     if (pathname === '/api/personalization' || pathname.startsWith('/api/personalization/')) {
       await personalization.handle(req, res, pathname, () => hub.refresh()); return;
     }
@@ -489,6 +499,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     closing = new Promise<void>((resolve) => {
       clearInterval(ticker);
       workbench?.close();
+      dailyIdeas?.close();
       for (const ac of activeChats.values()) ac.abort();
       hub.close();
       server.close(() => resolve());

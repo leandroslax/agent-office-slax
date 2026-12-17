@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { goToLanding, goToOffice, IS_PAGES_BUILD } from '../Router.tsx';
 import { useT } from '../i18n/index.ts';
-import { useOfficeStore, type DataMode, type Locale } from '../state/store.ts';
+import { matchesFilters, useOfficeStore, type DataMode, type Locale } from '../state/store.ts';
 import { isActive, secondsUntil } from './format.ts';
 import { useNow, useOutsideClick, useRestoreFocus } from './hooks.ts';
 import { IconArrowUpRight, IconClose, IconCollapse, IconExpand, IconSettings, IconSidebar, LogoMark } from './icons.tsx';
@@ -18,9 +18,10 @@ interface TopBarProps {
   setOpenMenu: (m: OpenMenu) => void;
   fullscreen: { supported: boolean; active: boolean; toggle: () => void };
   onOpenWorkbench?: () => void;
+  onOpenIdeas?: () => void;
 }
 
-export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMenu, fullscreen, onOpenWorkbench }: TopBarProps) {
+export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMenu, fullscreen, onOpenWorkbench, onOpenIdeas }: TopBarProps) {
   const t = useT();
   const locale = useOfficeStore((s) => s.settings.locale);
   const updateSettings = useOfficeStore((s) => s.updateSettings);
@@ -73,6 +74,7 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
       <div className="min-w-0 flex-1" />
 
       <AgentCounter />
+      {onOpenIdeas && mode === 'live' && <button onClick={onOpenIdeas} className="rounded-lg border border-ink-600 px-3 py-2 text-xs text-brand-300">{locale === 'pt-BR' ? 'Ideia do dia' : 'Daily idea'}</button>}
       {onOpenWorkbench && mode === 'live' && <button onClick={onOpenWorkbench} className="rounded-lg border border-brand-400/40 bg-brand-400/10 px-3 py-2 text-xs font-semibold text-brand-300">{locale === 'pt-BR' ? 'Chat de trabalho' : 'Work chat'}</button>}
 
       <div ref={modeWrap}>
@@ -254,10 +256,12 @@ function ConnectionIndicator({ mode }: { mode: DataMode }) {
 function AgentCounter() {
   const t = useT();
   const agents = useOfficeStore((s) => s.agents);
+  const filters = useOfficeStore(s => s.filters);
+  const archived = useOfficeStore(s => s.archivedProjects);
   const { active, total } = useMemo(() => {
-    const list = Object.values(agents);
+    const list = Object.values(agents).filter(a => !archived.includes(a.projectName || '') && matchesFilters(a, filters));
     return { active: list.filter((a) => isActive(a.state)).length, total: list.length };
-  }, [agents]);
+  }, [agents, filters, archived]);
   const full = t('app.counter', { active, total });
   return (
     <span className="shrink-0 font-mono text-[11px] text-ink-300" title={full} aria-label={full}>

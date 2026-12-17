@@ -70,6 +70,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
   const [selected, setSelected] = useState('');
   const [conversation, setConversation] = useState<WorkConversation | null>(null);
   const [loadingConversation, setLoadingConversation] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const [projectDraft, setProjectDraft] = useState('');
   const [draft, setDraft] = useState('');
   const [agent, setAgent] = useState<'build' | 'plan'>('build');
@@ -104,11 +105,11 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
       setInfo(value);
       let saved = '';
       try { saved = localStorage.getItem('office-workbench-session') || ''; } catch { /* private mode */ }
-      const sorted = [...(value.sessions || [])].sort((a, b) => b.createdAt - a.createdAt);
+      const sorted = [...(value.sessions || [])].filter(s => !value.projects?.find(p => p.name === s.project)?.archivedAt || s.id === initialSessionId).sort((a, b) => b.createdAt - a.createdAt);
       const target = (initialSessionId && sorted.find((s) => s.id === initialSessionId))
         || (saved ? sorted.find((s) => s.id === saved) : undefined)
         || sorted[0];
-      setProject(target?.project || value.projects?.[0]?.name || '');
+      setProject(target?.project || value.projects?.find(p => !p.archivedAt)?.name || '');
       setSelected(target?.id || '');
     }).catch((caught) => { if (active) setError((caught as Error).message); });
     return () => { active = false; };
@@ -216,6 +217,19 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
   }, [draft]);
 
+  const archived = !!info.projects?.find(p => p.name === project)?.archivedAt;
+  useEffect(() => {
+    useOfficeStore.getState().setArchivedProjects((info.projects || []).filter(p => p.archivedAt).map(p => p.name));
+    if (project) useOfficeStore.getState().setFilters({ project, session: null });
+  }, [info.projects, project]);
+  async function archiveProject() {
+    if (!project || !info.token) return;
+    await perform(async () => {
+      await api(`/projects/${project}/archive`, info.token, { archived: !archived });
+      await loadInfo();
+      if (!archived) { setProject(''); setSelected(''); setConversation(null); useOfficeStore.getState().setFilters({ project: null, session: null }); }
+    });
+  }
   const projectSessions = useMemo(
     () => [...(info.sessions || [])].filter((s) => s.project === project).sort((a, b) => b.createdAt - a.createdAt),
     [info.sessions, project],
@@ -276,7 +290,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
   }
 
   function newConversation() {
-    if (!project) return;
+    if (!project || archived) return;
     clearAwaiting(); setSelected(''); setConversation(null); setDraft(''); setError(''); setAtBottom(true); setSidebarOpen(false); inputRef.current?.focus();
   }
 
@@ -289,7 +303,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
   function send(event?: FormEvent) {
     event?.preventDefault();
     const message = draft.trim();
-    if (!message || !project || !info.token || sending || working || (!!selected && !conversation)) return;
+    if (archived || !message || !project || !info.token || sending || working || (!!selected && !conversation)) return;
     void perform(async () => {
       const sessionID = selected || (await createSession()).id;
       await api(`/sessions/${sessionID}/messages`, info.token, { message, agent });
@@ -369,7 +383,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
     messageNodes.push(<WorkMessageView key={message.id} message={message} agentName="OpenCode" />);
   }
 
-  const canSend = !!project && !!info.token && !!draft.trim() && !sending && !working && (!selected || !!conversation);
+  const canSend = !archived && !!project && !!info.token && !!draft.trim() && !sending && !working && (!selected || !!conversation);
   const runStatus = (value: string) => value === 'retry' ? label('Aguardando NVIDIA', 'Waiting for NVIDIA') : value === 'busy' ? label('Trabalhando', 'Working') : label('Ocioso', 'Idle');
 
   return (
@@ -418,10 +432,13 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
             <label htmlFor="work-project" className="text-[11px] text-ink-400">{label('Projeto', 'Project')}</label>
             <select id="work-project" value={project} className={field} disabled={sending} onChange={(event) => selectProject(event.target.value)}>
               <option value="">{label('Selecione um projeto', 'Select a project')}</option>
-              {info.projects?.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+              {info.projects?.filter(p => showArchived || !p.archivedAt || p.name === project).map((p) => <option key={p.name} value={p.name}>{p.name}{p.archivedAt ? ' (arquivado)' : ''}</option>)}
             </select>
 
-            <button type="button" className={button + ' mt-2 flex w-full items-center justify-center gap-1.5'} disabled={!project || sending} onClick={newConversation}>
+            <label className="mt-2 flex gap-2 text-xs text-ink-300"><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} />{label('Mostrar arquivados', 'Show archived')}</label>
+            {project && <button type="button" className={button + ' mt-2 w-full'} disabled={sending} onClick={() => { void archiveProject(); }}>{archived ? label('Restaurar projeto', 'Restore project') : label('Arquivar projeto concluído', 'Archive completed project')}</button>}
+            {archived && <p className="mt-2 text-xs text-ink-300">{label('Histórico preservado. Restaure para enviar novos pedidos.', 'History preserved. Restore to send new requests.')}</p>}
+            <button type="button" className={button + ' mt-2 flex w-full items-center justify-center gap-1.5'} disabled={!project || archived || sending} onClick={newConversation}>
               <IconPlus size={14} />{label('Nova conversa', 'New conversation')}
             </button>
 
@@ -609,7 +626,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
                     onChange={(event) => setDraft(event.target.value.slice(0, 16000))}
                     onKeyDown={onDraftKeyDown}
                     maxLength={16000}
-                    disabled={!project || sending}
+                    disabled={!project || archived || sending}
                     placeholder={project ? label('Mensagem para o OpenCode…', 'Message OpenCode…') : label('Crie ou selecione um projeto primeiro.', 'Create or select a project first.')}
                     aria-label={label('Mensagem para o OpenCode', 'Message for OpenCode')}
                     className="max-h-56 min-h-[44px] w-full resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm leading-relaxed text-ink-100 outline-none placeholder:text-ink-500 disabled:opacity-50"

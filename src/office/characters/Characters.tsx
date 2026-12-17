@@ -13,6 +13,7 @@ import { LabelLayout, LabelLayoutContext } from './labelLayout.ts';
 export function Characters() {
   const { crowd, variant, config } = useScene();
   const agents = useOfficeStore((s) => s.agents);
+  const archived = useOfficeStore(s => s.archivedProjects);
   const filters = useOfficeStore((s) => s.filters);
   const showLabels = useOfficeStore((s) => s.settings.showLabels);
   const [, setVersion] = useState(0);
@@ -27,7 +28,7 @@ export function Characters() {
     };
   }, [crowd]);
 
-  const visible = useMemo(() => Object.values(agents).filter((a) => variant === 'preview' || matchesFilters(a, filters)), [agents, filters, variant]);
+  const visible = useMemo(() => Object.values(agents).filter((a) => variant === 'preview' || (!archived.includes(a.projectName || '') && matchesFilters(a, filters))), [agents, filters, variant, archived]);
 
   useEffect(() => {
     const keys = new Set(visible.map((a) => a.key));

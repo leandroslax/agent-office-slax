@@ -31,6 +31,19 @@ function freshCrowd(): Crowd {
 }
 
 describe('Crowd simulation', () => {
+  it('lets idle characters leave after leisure, keeps them gone on sync, and brings them back for new work', () => {
+    const crowd = freshCrowd();
+    const a = { ...agent('leisure', 'available', 1), lastEventAt: Date.now() };
+    crowd.sync([a]);
+    run(crowd, 340);
+    expect(crowd.get(a.key)).toBeUndefined();
+    crowd.sync([a]); run(crowd, 2);
+    expect(crowd.get(a.key)).toBeUndefined();
+    crowd.sync([{ ...a, state: 'working', lastEventAt: a.lastEventAt + 1 }]);
+    run(crowd, 340);
+    expect(crowd.get(a.key)?.state).toBe('working');
+  });
+
   it('snaps agents present at start directly to their spots', () => {
     const crowd = new Crowd(grid);
     crowd.sync([agent('a', 'working', 3)]);
@@ -77,7 +90,7 @@ describe('Crowd simulation', () => {
     expect(new Set(poiSpots).size).toBe(poiSpots.length);
   });
 
-  it('celebrates when done, then relaxes in the chair', () => {
+  it('celebrates when done, then chooses a leisure spot rather than working at the desk', () => {
     const crowd = freshCrowd();
     crowd.sync([agent('a', 'working', 0)]);
     run(crowd, 40);
@@ -86,8 +99,8 @@ describe('Crowd simulation', () => {
     const s = crowd.get('a')!;
     expect(s.celebrateCount).toBe(1);
     run(crowd, 15);
-    expect(s.activity).toBe('relax');
-    expect(s.sit).toBeCloseTo(1, 3);
+    expect(s.spot?.id.startsWith('poi:')).toBe(true);
+    expect(['celebrate', 'type', 'laptop']).not.toContain(s.activity);
   });
 
   it('sends disconnected agents to the exit area as grey ghosts, and removed agents out of the door', () => {

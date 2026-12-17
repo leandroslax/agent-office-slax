@@ -21,6 +21,7 @@ import { Sidebar } from './Sidebar.tsx';
 import { TopBar, type OpenMenu } from './TopBar.tsx';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts.ts';
 import { cx } from './ui.tsx';
+import { DailyIdeasPanel } from './DailyIdeasPanel.tsx';
 import { WorkbenchPanel } from './WorkbenchPanel.tsx';
 
 export default function OfficeApp({ mode }: { mode: DataMode }) {
@@ -43,13 +44,28 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   const [offlineDismissed, setOfflineDismissed] = useState(false);
   const fullscreen = useFullscreen();
   const [workbenchEnabled, setWorkbenchEnabled] = useState(false);
+  const [ideasOpen, setIdeasOpen] = useState(false);
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
   const [workbenchSession, setWorkbenchSession] = useState<string | null>(null);
   useEffect(() => {
     if (mode !== 'live') return;
     const controller = new AbortController();
-    void fetch('/api/workbench', { signal: controller.signal }).then(r => r.json()).then(v => setWorkbenchEnabled(v.enabled === true)).catch(() => {});
-    return () => controller.abort();
+    let initialized = false;
+    const load = () => { void fetch('/api/workbench', { signal: controller.signal }).then(r => r.json()).then(v => {
+      setWorkbenchEnabled(v.enabled === true);
+      if (!v.enabled) return;
+      const store = useOfficeStore.getState();
+      const projects = v.projects as { name: string; archivedAt?: number }[];
+      store.setArchivedProjects((projects || []).filter(p => p.archivedAt).map(p => p.name));
+      if (!initialized) {
+        initialized = true;
+        const active = (projects || []).filter(p => !p.archivedAt);
+        const latest = [...(v.sessions || [])].reverse().find(s => active.some(p => p.name === s.project));
+        if (!store.filters.project) store.setFilters({ project: latest?.project || active[0]?.name || null, session: null });
+      }
+    }).catch(() => {}); };
+    load(); const timer = setInterval(load, 10000);
+    return () => { controller.abort(); clearInterval(timer); };
   }, [mode]);
 
   const sidebarOpen = isDesktop ? sidebarSetting : drawerOpen;
@@ -77,6 +93,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   }, []);
 
   const onEscape = useCallback(() => {
+    if (ideasOpen) { setIdeasOpen(false); return; }
     if (workbenchOpen) return closeWorkbench();
     const st = useOfficeStore.getState();
     if (st.chatKey) return st.closeChat();
@@ -84,7 +101,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
     if (openMenu) return setOpenMenu(null);
     if (!isDesktop && drawerOpen) return setDrawerOpen(false);
     closeDetail();
-  }, [openMenu, isDesktop, drawerOpen, closeDetail, workbenchOpen, closeWorkbench]);
+  }, [openMenu, isDesktop, drawerOpen, closeDetail, workbenchOpen, closeWorkbench, ideasOpen]);
 
   useKeyboardShortcuts({ toggleSidebar, toggleFullscreen: fullscreen.toggle, onEscape });
 
@@ -117,6 +134,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
         openMenu={openMenu}
         setOpenMenu={setOpenMenu}
         fullscreen={fullscreen}
+        onOpenIdeas={workbenchEnabled ? () => setIdeasOpen(true) : undefined}
         onOpenWorkbench={workbenchEnabled ? () => openWorkbench() : undefined}
       />
 
@@ -166,6 +184,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
         </main>
 
         {chatOpen ? <ChatPanel onClose={closeChat} /> : selectedKey && <DetailPanel onClose={closeDetail} />}
+        {ideasOpen && <DailyIdeasPanel onClose={() => setIdeasOpen(false)} />}
         {workbenchOpen && <WorkbenchPanel initialSessionId={workbenchSession} onClose={closeWorkbench} />}
       </div>
     </div>

@@ -72,6 +72,7 @@ export function Sidebar({ mode, open, docked, onClose }: SidebarProps) {
       </div>
       {stale && <StaleHint className="border-b border-state-error/30 px-3 py-2" />}
       <Filters />
+      {mode === 'live' && <p className="border-b border-ink-800 px-3 py-2 text-[10px] text-ink-400">Agentes ociosos podem descansar ou sair. As conversas ficam salvas.</p>}
       <div
         role="tabpanel"
         id={`office-tab-${tab}`}
@@ -126,9 +127,10 @@ function TabButton({ id, current, onSelect, icon, label }: { id: Tab; current: T
 function Filters() {
   const t = useT();
   const agentsMap = useOfficeStore((s) => s.agents);
+  const archived = useOfficeStore(s => s.archivedProjects);
   const filters = useOfficeStore((s) => s.filters);
   const setFilters = useOfficeStore((s) => s.setFilters);
-  const { projects, sessions } = useMemo(() => filterOptions(Object.values(agentsMap), filters), [agentsMap, filters]);
+  const { projects, sessions } = useMemo(() => filterOptions(Object.values(agentsMap).filter(a => !archived.includes(a.projectName || '')), filters), [agentsMap, filters, archived]);
   const active = !!(filters.project || filters.session);
   const select =
     'w-full min-w-0 truncate rounded-md border border-ink-700 bg-ink-850 px-2 py-1.5 font-mono text-xs text-ink-100 hover:border-ink-500';
@@ -179,10 +181,11 @@ function Filters() {
 function AgentsTab({ mode, onPicked }: { mode: DataMode; onPicked?: () => void }) {
   const t = useT();
   const agentsMap = useOfficeStore((s) => s.agents);
+  const archived = useOfficeStore(s => s.archivedProjects);
   const filters = useOfficeStore((s) => s.filters);
   const setFilters = useOfficeStore((s) => s.setFilters);
   const now = useNow(1000);
-  const agents = useMemo(() => Object.values(agentsMap), [agentsMap]);
+  const agents = useMemo(() => Object.values(agentsMap).filter(a => !archived.includes(a.projectName || '')), [agentsMap, archived]);
   const groups = useMemo(() => groupAgents(agents, filters), [agents, filters]);
 
   if (agents.length === 0) return mode === 'demo' ? <DemoLoading /> : <LiveEmpty />;

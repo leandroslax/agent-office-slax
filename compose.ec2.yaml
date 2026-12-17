@@ -3,7 +3,7 @@ services:
     build:
       context: .
       target: runtime
-    image: agent-office-3d:agent-sidechat-20261216
+    image: agent-office-3d:lifecycle-ideas-20261216
     restart: unless-stopped
     init: true
     # Loopback-only bind is required for chat. Nginx is the sole public entry point.
@@ -12,6 +12,7 @@ services:
       NVIDIA_MODEL: nvidia/nemotron-3-ultra-550b-a55b
       NVIDIA_API_KEY_FILE: /run/secrets/nvidia.key
       TZ: America/Sao_Paulo
+      OFFICE_DAILY_IDEAS: "1"
       OFFICE_WORKBENCH_URL: http://127.0.0.1:14522
       OFFICE_WORKBENCH_PASSWORD_FILE: /run/secrets/opencode-password
       OFFICE_WORKBENCH_ROOT: /workspace

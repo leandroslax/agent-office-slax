@@ -18,6 +18,8 @@ interface Props {
 export function OfficeApprovals({ enabled, onOpenChat }: Props) {
   const t = useT();
   const agents = useOfficeStore((s) => s.agents);
+  const project = useOfficeStore(s => s.filters.project);
+  const archived = useOfficeStore(s => s.archivedProjects);
   const [sessions, setSessions] = useState<WorkApprovalSession[]>([]);
   const [token, setToken] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null);
@@ -68,7 +70,7 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
   // Individual permission actions would race the automatic approval of a full-access root.
   const pending = sessions.flatMap((entry) => entry.session.fullAccess ? [] : entry.permissions.map((permission) => ({ entry, permission })));
   const questions = sessions.flatMap((entry) => entry.questions.map((question) => ({ entry, question })));
-  const fullAccess = sessions.filter((entry) => entry.session.fullAccess);
+  const fullAccess = sessions.filter((entry) => entry.session.fullAccess && !archived.includes(entry.session.project) && (!project || entry.session.project === project));
   const first = pending[0];
   const firstQuestion = questions[0];
   const rootOf = (sessionID: string): AgentSnapshot | undefined =>

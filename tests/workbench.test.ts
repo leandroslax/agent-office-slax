@@ -72,6 +72,28 @@ describe('real OpenCode workbench gateway', () => {
     expect(sent.filter(s => s.path.endsWith('/message'))).toHaveLength(before);
   });
 
+  it('archives only idle projects, preserves their history, revokes full access and permits restoration', async () => {
+    const session = await create();
+    await request(`/sessions/${session}/access`, { enabled: true });
+    status = { [session]: { type: 'busy' } };
+    expect((await request('/projects/demo/archive', { archived: true })).status).toBe(409);
+    status = {};
+    permissions = [{ id: 'perm_pending', sessionID: session, permission: 'bash', patterns: [] }];
+    expect((await request('/projects/demo/archive', { archived: true })).status).toBe(409);
+    permissions = [];
+    status = { ses_foreign_busy: { type: 'busy' } };
+    ancestors['/session/ses_foreign_busy'] = { parentID: 'another_root', directory: '/other-project' };
+    expect((await request('/projects/demo/archive', { archived: true })).status).toBe(200);
+    const registry = JSON.parse(fs.readFileSync(path.join(root, 'registry.json'), 'utf8'));
+    expect(registry.projects[0].archivedAt).toBeGreaterThan(0); expect(registry.sessions[0].fullAccess).toBeUndefined();
+    expect((await request(`/sessions/${session}`)).status).toBe(200);
+    expect((await request('/projects/demo/sessions', {})).status).toBe(409);
+    expect((await request(`/sessions/${session}/messages`, { message: 'test', agent: 'build' })).status).toBe(409);
+    expect((await request(`/sessions/${session}/access`, { enabled: true })).status).toBe(409);
+    expect((await request('/projects/demo/archive', { archived: false })).status).toBe(200);
+    expect((await request('/projects/demo/sessions', {})).status).toBe(201);
+  });
+
   it('requires a per-run token for mutations and validates project paths before touching the runner', async () => {
     expect((await request('/projects', { name: 'demo' }, { 'x-agent-office-chat': 'wrong' })).status).toBe(403);
     for (const name of ['../escape', '/etc', 'A', 'a/b', '.', 'a'.repeat(49)]) expect((await request('/projects', { name })).status).toBe(400);

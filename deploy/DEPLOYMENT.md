@@ -1,5 +1,36 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Projetos, lazer e ideia diária — 16/12/2026
+
+- Arquivar/restaurar projeto pelo Chat de trabalho. Histórico e arquivos ficam
+  preservados; arquivamento recusa tarefas/permissões/perguntas pendentes, revoga
+  acesso total daquele projeto e impede novos pedidos até a restauração.
+- Sala, lista e contador respeitam o projeto selecionado e ocultam arquivados.
+  A abertura inicial escolhe o projeto ativo com a conversa mais recente.
+- Personagens disponíveis/concluídos escolhem lazer ou saída; voltam após nova
+  atividade. A escolha visual é local e não gera chamadas de IA.
+- Botão Ideia do dia: pesquisa automática às 09h de America/Sao_Paulo, até uma
+  proposta por dia e 30 dias de histórico em `~ubuntu/.agent-office-3d/daily-ideas.json`.
+  Fontes públicas: API oficial do Hacker News e busca pública de repositórios
+  recém-criados do GitHub, ordenada por estrelas. A NVIDIA sintetiza uma proposta
+  com validação de demanda; não executa ferramentas nem cria projetos.
+- Pesquisa passa pela fila privada existente em `127.0.0.1:4097`. Aguarda o trabalho
+  do OpenCode; falhas têm até 3 tentativas/dia, separadas por uma hora, sem inventar
+  sugestões. Pode ser pausada pela web. Ativação inicial: `OFFICE_DAILY_IDEAS=1`.
+- Imagem: `agent-office-3d:lifecycle-ideas-20261216`. Publicar somente `office`,
+  sem reiniciar `agent-office-runner.service`.
+- Validação: lint, TypeScript, builds e **430 testes aprovados, 2 ignorados**,
+  tanto no Mac quanto no estágio Docker verify no EC2. No Chrome autenticado,
+  um projeto vazio temporário foi arquivado, restaurado e arquivado novamente;
+  painel de sugestões abriu sem erros JavaScript. Nenhuma conversa ou tarefa
+  de usuário foi criada ou interrompida por esse teste.
+- Primeira geração real salva após ajustar a saída para briefing em texto:
+  “Plataforma Unificada de Agentes de IA Locais com Controle de Privacidade”,
+  com 11 fontes recentes. As duas respostas anteriores não passaram na validação
+  e não foram publicadas. O limite diário foi preservado.
+- Uso detalhado em [projetos, lazer e sugestões](../docs/office-lifecycle.md).
+
+
 ## Chat lateral por agente — 16/12/2026
 
 Clicar no personagem abre a conversa na lateral. O botão **Chat de trabalho**

@@ -57,6 +57,7 @@ export interface CrowdAgent {
   key: string;
   state: AgentState;
   deskIndex: number;
+  lastEventAt?: number;
 }
 
 export const WALK_SPEED = 1.35;
@@ -103,6 +104,9 @@ export class AgentSim<T extends CrowdAgent = CrowdAgent> {
   leaving = false;
   /** Seconds spent leaving; a safety net so a blocked exit never leaves a ghost behind. */
   leaveTime = 0;
+  leisureTime = 0;
+  /** Seeded choice: leave soon, or enjoy the office for two to five minutes. */
+  leisureLimit = 0;
   /** Celebration seconds left (state 'done'). */
   celebrateLeft = 0;
   /** Increments every time a celebration starts (renderer triggers confetti on change). */
@@ -157,6 +161,7 @@ export interface CrowdUpdateOptions {
 }
 
 export class Crowd<T extends CrowdAgent = CrowdAgent> {
+  private departed = new Map<string, number>();
   private sims = new Map<string, AgentSim<T>>();
   /** Cached array view of sims (avoids per-frame allocations). */
   private arr: AgentSim<T>[] = [];
@@ -215,15 +220,25 @@ export class Crowd<T extends CrowdAgent = CrowdAgent> {
     const seen = new Set<string>();
     for (const a of agents) {
       seen.add(a.key);
+      const resting = a.state === 'available' || a.state === 'done';
+      if (this.departed.has(a.key)) {
+        if (resting && this.departed.get(a.key) === (a.lastEventAt || 0)) continue;
+        this.departed.delete(a.key);
+      }
       let s = this.sims.get(a.key);
       if (!s) {
         s = new AgentSim(a);
+        s.leisureLimit = hashString(a.key) % 4 === 0 ? 30 + s.seed * 30 : 120 + s.seed * 180;
+        s.leisureTime = resting && a.lastEventAt ? Math.max(0, (Date.now() - a.lastEventAt) / 1000) : 0;
         this.sims.set(a.key, s);
         changed = true;
         this.spawn(s);
         continue;
       }
+      const renewed = a.lastEventAt !== s.data.lastEventAt;
       s.data = a;
+      if (!resting || renewed) s.leisureTime = 0;
+      if (s.leaving && this.departed.has(a.key) && resting && !renewed) continue;
       if (s.leaving) {
         // came back before finishing the exit walk
         s.leaving = false;
@@ -260,6 +275,7 @@ export class Crowd<T extends CrowdAgent = CrowdAgent> {
 
   clear(): void {
     this.sims.clear();
+    this.departed.clear();
     this.reservations.clear();
     this.bump();
   }
@@ -270,6 +286,13 @@ export class Crowd<T extends CrowdAgent = CrowdAgent> {
     this.animate = opts.animate;
     let gone = false;
     for (const s of this.arr) {
+      if (!s.leaving && (s.state === 'available' || s.state === 'done')) {
+        s.leisureTime += dt;
+        if (s.leisureTime >= s.leisureLimit) {
+          this.departed.set(s.key, s.data.lastEventAt || 0);
+          this.beginLeave(s);
+        }
+      }
       if (opts.animate) this.step(s, dt);
       else this.snapStep(s, dt);
       if (s.phase === 'gone') gone = true;
@@ -393,7 +416,7 @@ export class Crowd<T extends CrowdAgent = CrowdAgent> {
 
   private desiredSpot(s: AgentSim<T>): Spot {
     if (s.state === 'disconnected') return this.exitSpot(s);
-    if (s.state === 'available') return this.wanderSpot(s);
+    if (s.state === 'available' || (s.state === 'done' && s.celebrateLeft <= 0)) return this.wanderSpot(s);
     const h = this.home(s);
     switch (s.state) {
       case 'working':
@@ -693,10 +716,10 @@ export class Crowd<T extends CrowdAgent = CrowdAgent> {
             s.z += dz * k;
           }
         }
-        if (s.state === 'available' && spot?.res?.startsWith('poi:')) {
+        if ((s.state === 'available' || (s.state === 'done' && s.celebrateLeft <= 0)) && spot?.res?.startsWith('poi:')) {
           s.dwellLeft -= dt;
           if (s.dwellLeft <= 0) this.setGoal(s, this.wanderSpot(s));
-        } else if (s.state === 'available' && !spot?.res) {
+        } else if ((s.state === 'available' || s.state === 'done') && !spot?.res) {
           // waiting for a POI to free up
           s.dwellLeft -= dt;
           if (s.dwellLeft <= 0) {

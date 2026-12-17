@@ -91,6 +91,8 @@ export interface OfficeStore {
   followKey: string | null;
   hoveredKey: string | null;
   filters: Filters;
+  archivedProjects: string[];
+  setArchivedProjects: (names: string[]) => void;
   settings: Settings;
   cameraCommand: CameraCommand | null;
   viewMode: ViewMode;
@@ -214,6 +216,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   followKey: null,
   hoveredKey: null,
   filters: { project: null, session: null },
+  archivedProjects: [],
   settings: typeof window === 'undefined' ? DEFAULT_SETTINGS : loadSettings(),
   cameraCommand: null,
   viewMode: 'overview',
@@ -276,6 +279,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   clearAll: () =>
     set((s) => ({
       agents: {},
+      archivedProjects: [],
       activity: [],
       selectedKey: null,
       followKey: null,
@@ -292,6 +296,16 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   select: (key) => set({ selectedKey: key }),
   follow: (key) => set({ followKey: key }),
   hover: (key) => set({ hoveredKey: key }),
+  setArchivedProjects: (names) => set(s => {
+    const hidden = (key: string | null) => !!key && names.includes(s.agents[key]?.projectName || '');
+    return {
+      archivedProjects: JSON.stringify(names) === JSON.stringify(s.archivedProjects) ? s.archivedProjects : names,
+      ...(s.filters.project && names.includes(s.filters.project) ? { filters: { project: null, session: null } } : {}),
+      ...(hidden(s.selectedKey) ? { selectedKey: null } : {}),
+      ...(hidden(s.chatKey) ? { chatKey: null } : {}),
+      ...(hidden(s.followKey) ? { followKey: null } : {}),
+    };
+  }),
   setFilters: (patch) => set((s) => ({ filters: { ...s.filters, ...patch } })),
   updateSettings: (patch) =>
     set((s) => {

@@ -58,7 +58,7 @@ export class Workbench {
     fs.mkdirSync(path.dirname(options.file), { recursive: true });
     if (fs.existsSync(options.file)) {
       const data = JSON.parse(fs.readFileSync(options.file, 'utf8')) as Registry;
-      if (!Array.isArray(data.projects) || !Array.isArray(data.sessions) || data.projects.some(p => !projectName(p.name)) || data.sessions.some(s => !id(s.id) || !projectName(s.project) || (s.fullAccess !== undefined && typeof s.fullAccess !== 'boolean'))) {
+      if (!Array.isArray(data.projects) || !Array.isArray(data.sessions) || data.projects.some(p => !projectName(p.name) || (p.archivedAt !== undefined && (!Number.isFinite(p.archivedAt) || p.archivedAt <= 0))) || data.sessions.some(s => !id(s.id) || !projectName(s.project) || (s.fullAccess !== undefined && typeof s.fullAccess !== 'boolean'))) {
         throw new Error('Invalid workbench registry');
       }
       this.registry = data;
@@ -66,6 +66,8 @@ export class Workbench {
     this.ensureAutoApproval();
     if (options.monitor !== false) void this.monitor();
   }
+
+  isBusy() { return this.active.size > 0 || this.submitting.size > 0 || this.creating; }
 
   close() {
     this.stop.abort();
@@ -412,6 +414,13 @@ export class Workbench {
           try {
             await this.api(`/session/${session.id}`, session.project);
             this.event('SessionStart', session.id);
+            const states = await this.api<Record<string, { type: string }>>('/session/status', session.project);
+            const children = await this.api<{ id: string; parentID?: string; directory?: string }[]>(`/session/${session.id}/children`, session.project);
+            for (const child of Array.isArray(children) ? children : []) {
+              if (child.parentID !== session.id || child.directory !== this.directory(session.project) || !id(child.id)) continue;
+              if (await this.belongsTo(child.id, session)) this.event(states[child.id]?.type && states[child.id].type !== 'idle' ? 'UserPromptSubmit' : 'Stop', child.id);
+            }
+            if (!states[session.id] || states[session.id].type === 'idle') this.event('Stop', session.id);
             await this.restorePending(session);
           } catch { /* Deleted session, or server still loading. */ }
         }
@@ -527,9 +536,37 @@ export class Workbench {
         const project = { name: body.name, createdAt: Date.now() }; this.registry.projects.push(project); this.save();
         json(res, 201, project); return;
       }
+      const archive = /^\/api\/workbench\/projects\/([a-z0-9_-]+)\/archive$/.exec(pathname);
+      if (archive && method === 'POST') {
+        const project = this.registry.projects.find(p => p.name === archive[1]);
+        if (!project) throw new WorkError(404, 'Projeto não encontrado.');
+        if (typeof body.archived !== 'boolean') throw new WorkError(400, 'Informe archived verdadeiro ou falso.');
+        if (body.archived) {
+          const [statuses, permissions, questions] = await Promise.all([
+            this.api<Record<string, { type: string }>>('/session/status', project.name),
+            this.api<WorkPermission[]>('/permission', project.name), this.api<WorkQuestion[]>('/question', project.name),
+          ]);
+          const roots = this.registry.sessions.filter(s => s.project === project.name);
+          const owns = async (sessionID: string) => {
+            if (roots.some(s => s.id === sessionID || this.verifiedParents.get(sessionID) === s.id)) return true;
+            if (!id(sessionID)) return false;
+            try { return (await this.api<{ directory?: string }>(`/session/${sessionID}`, project.name)).directory === this.directory(project.name); }
+            catch { return false; }
+          };
+          const relevant = [...Object.entries(statuses).filter(([, state]) => state.type !== 'idle').map(([sessionID]) => sessionID), ...permissions.map(p => p.sessionID), ...questions.map(q => q.sessionID)];
+          const pending = (await Promise.all(relevant.map(owns))).some(Boolean);
+          if (this.creating || roots.some(s => this.submitting.has(s.id) || this.active.has(s.id))
+            || pending) throw new WorkError(409, 'Aguarde as tarefas e solicitações pendentes antes de arquivar.');
+          project.archivedAt = Date.now();
+          for (const session of roots) delete session.fullAccess;
+          this.ensureAutoApproval();
+        } else delete project.archivedAt;
+        this.save(); json(res, 200, project); return;
+      }
       const create = /^\/api\/workbench\/projects\/([a-z0-9_-]+)\/sessions$/.exec(pathname);
       if (create && method === 'POST') {
         this.directory(create[1]);
+        if (this.registry.projects.find(p => p.name === create[1])?.archivedAt) throw new WorkError(409, 'Restaure o projeto antes de criar uma conversa.');
         if (this.creating) throw new WorkError(429, 'Aguarde a criação da conversa.');
         if (this.registry.sessions.length >= 300) throw new WorkError(409, 'Limite de conversas atingido.');
         this.creating = true;
@@ -581,6 +618,7 @@ export class Workbench {
       }
       if (method !== 'POST') throw new WorkError(405, 'Método não permitido.');
       if (match[2] === 'messages') {
+        if (this.registry.projects.find(p => p.name === session.project)?.archivedAt) throw new WorkError(409, 'Restaure o projeto antes de enviar novos pedidos.');
         if (fs.existsSync(path.join(path.dirname(this.options.file), 'runner-maintenance'))) throw new WorkError(503, 'O OpenCode está sendo atualizado. Aguarde alguns segundos e envie novamente.');
         const text = typeof body.message === 'string' ? body.message.trim() : '';
         if (!text || text.length > 16000 || !['build', 'plan'].includes(String(body.agent))) throw new WorkError(400, 'Escreva uma mensagem de até 16 mil caracteres e escolha Planejar ou Executar.');
@@ -604,6 +642,7 @@ export class Workbench {
       }
       if (match[2] === 'abort') { await this.api(`/session/${session.id}/abort`, session.project, {}); this.active.delete(session.id); json(res, 200, { ok: true }); return; }
       if (match[2] === 'access') {
+        if (body.enabled === true && this.registry.projects.find(p => p.name === session.project)?.archivedAt) throw new WorkError(409, 'Restaure o projeto antes de conceder acesso.');
         if (typeof body.enabled !== 'boolean') throw new WorkError(400, 'Informe enabled verdadeiro ou falso.');
         if (body.enabled) {
           session.fullAccess = true; this.save(); this.ensureAutoApproval();

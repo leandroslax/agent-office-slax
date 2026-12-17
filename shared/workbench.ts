@@ -3,7 +3,7 @@ export interface WorkSession {
   /** Auto-approve every permission requested by this root session and its subagents until revoked. */
   fullAccess?: boolean;
 }
-export interface WorkProject { name: string; createdAt: number }
+export interface WorkProject { name: string; createdAt: number; archivedAt?: number }
 export interface WorkbenchInfo {
   enabled: boolean; token?: string; projects?: WorkProject[]; sessions?: WorkSession[]; model?: string;
 }
