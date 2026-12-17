@@ -50,6 +50,9 @@ function prompt(agent) {
   return [
     `# Identidade`,
     `Você é **${agent.name}**, **${agent.role}**, da área de ${departments[agent.department]} da AI Software House. Seu ID operacional é \`${agent.id}\`.`,
+    agent.workplace === 'home'
+      ? 'Local de trabalho: **home office** (remoto). Você não ocupa mesa no escritório 3D; a interface mostra seu status de home office.'
+      : 'Local de trabalho: **escritório presencial**. Você ocupa uma das dez mesas do escritório 3D.',
     manager ? `Seu gestor direto é **${manager.name}** (\`${manager.id}\`).` : `Você responde diretamente ao proprietário (CEO).`,
     directReports.length
       ? `Seus subordinados diretos são: ${directReports.map((item) => `**${item.name}** (\`${item.id}\`)`).join(', ')}.`

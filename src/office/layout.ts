@@ -3,8 +3,7 @@
  *
  * Conventions
  *  - Y is up, units are meters, the floor top is at y = 0.
- *  - The walkable floor is the rectangle x ∈ [-13, 13], z ∈ [-9, 15.2] (26 × 24.2 m).
- *    The original 26×18 office is preserved; a 13-desk front wing (z > 9) hosts departments.
+ *  - The walkable floor is the rectangle x ∈ [-13, 13], z ∈ [-9, 9] (26 × 18 m).
  *  - The two "back" walls (the ones the default isometric camera looks at) are the
  *    wall along z = -9 (BACK wall, spans x) and the wall along x = -13 (LEFT wall, spans z).
  *    The front sides (x = +13 and z = +9) are open so the camera sees inside (diorama cut-away).
@@ -42,9 +41,9 @@ export interface Rect {
   tag: string;
 }
 
-export const FLOOR = { minX: -13, maxX: 13, minZ: -9, maxZ: 15.2 } as const;
+export const FLOOR = { minX: -13, maxX: 13, minZ: -9, maxZ: 9 } as const;
 /** The floating slab extends slightly past the walkable floor (walls sit on it). */
-export const SLAB = { minX: -13.2, maxX: 13.25, minZ: -9.2, maxZ: 15.45, thickness: 0.5 } as const;
+export const SLAB = { minX: -13.2, maxX: 13.25, minZ: -9.2, maxZ: 9.25, thickness: 0.5 } as const;
 export const WALL = { height: 3, thickness: 0.2 } as const;
 /** Character collision radius used to inflate obstacles in the nav grid. */
 export const AGENT_RADIUS = 0.25;
@@ -94,7 +93,7 @@ export const BACK_WALL_OPENINGS: Opening[] = [
 ];
 
 /** Left wall: along z at x = -13 (inner face). Wall body occupies x ∈ [-13.2, -13.0]. */
-export const LEFT_WALL = { x: -13, from: -9.2, to: 15.45 } as const;
+export const LEFT_WALL = { x: -13, from: -9.2, to: 9.25 } as const;
 export const DOOR = {
   /** Door opening center on the left wall. */
   x: -13,
@@ -152,18 +151,16 @@ export interface DeskLayout {
   side: Vec2;
   sideYaw: number;
   monitors: 1 | 2;
-  cluster: 'A' | 'B' | 'C' | 'D' | 'E';
+  cluster: 'A' | 'B';
 }
 
 export interface DeskCluster {
-  id: 'A' | 'B' | 'C' | 'D' | 'E';
+  id: 'A' | 'B';
   /** Center of the cluster (the partition line between the two facing rows). */
   cx: number;
   cz: number;
   /** Desk centers along x. */
   xs: number[];
-  /** Which bench rows exist (default both). A one-row cluster is used for the 3-seat Infra group. */
-  rows?: ('F' | 'B')[];
 }
 
 /**
@@ -176,10 +173,6 @@ export interface DeskCluster {
 export const DESK_CLUSTERS: DeskCluster[] = [
   { id: 'A', cx: 2.0, cz: -2.4, xs: [0.4, 2.0, 3.6] },
   { id: 'B', cx: 8.4, cz: 2.6, xs: [7.6, 9.2] },
-  // Front wing: department benches added by the AI Software House.
-  { id: 'C', cx: -7.4, cz: 11.6, xs: [-9.0, -7.4, -5.8] }, // Produto e design (6)
-  { id: 'D', cx: 1.6, cz: 11.6, xs: [0.8, 2.4] }, // Diretoria, Projetos + 2 Engenharia
-  { id: 'E', cx: 9.2, cz: 11.6, xs: [7.6, 9.2, 10.8], rows: ['F'] }, // Infraestrutura (3)
 ];
 
 /**
@@ -196,7 +189,7 @@ export const DESK_CLUSTERS: DeskCluster[] = [
  * Slots: A/F 0,1,2 (x 0.4, 2.0, 3.6) · A/B 3,4,5 · B/F 6,7 (x 7.6, 9.2) · B/B 8,9.
  * Must be a permutation of 0..DESK_COUNT-1 (checked at load time and in nav.test.ts).
  */
-export const DESK_ORDER: readonly number[] = [5, 6, 0, 9, 3, 7, 2, 8, 4, 1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
+export const DESK_ORDER: readonly number[] = [5, 6, 0, 9, 3, 7, 2, 8, 4, 1];
 
 function buildDesks(): DeskLayout[] {
   const slots = buildDeskSlots();
@@ -210,7 +203,7 @@ function buildDeskSlots(): DeskLayout[] {
   const desks: DeskLayout[] = [];
   const halfGap = 0.01; // half partition thickness
   for (const c of DESK_CLUSTERS) {
-    for (const row of c.rows ?? (['F', 'B'] as const)) {
+    for (const row of ['F', 'B'] as const) {
       const sign = row === 'F' ? 1 : -1;
       for (const x of c.xs) {
         const deskZ = c.cz + sign * (halfGap + DESK.depth / 2);

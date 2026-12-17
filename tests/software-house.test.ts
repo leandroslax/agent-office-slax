@@ -5,8 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SoftwareHouse } from '../server/software-house.ts';
 import { OfficeEngine } from '../shared/engine.ts';
-import { DESK_COUNT } from '../shared/protocol.ts';
-import { SH_AGENTS, SH_DEPARTMENTS, SH_DEPARTMENT_DESKS, SH_DESK_BY_AGENT, shReports } from '../shared/software-house.ts';
+import { SH_AGENTS, SH_DEPARTMENTS, SH_HOME_AGENT_IDS, SH_OFFICE_AGENT_IDS, SH_OFFICE_DESK_BY_AGENT, shReports } from '../shared/software-house.ts';
 import type { Workbench } from '../server/workbench.ts';
 import type { WorkSession } from '../shared/workbench.ts';
 import { rawRequest } from './helpers/http.ts';
@@ -86,19 +85,6 @@ afterEach(async () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe('AI Software House department desks', () => {
-  it('assigns all 23 employees a unique desk within the 23-desk office and groups them by department', () => {
-    const desks = Object.values(SH_DESK_BY_AGENT);
-    expect(desks).toHaveLength(SH_AGENTS.length);
-    expect(new Set(desks).size).toBe(SH_AGENTS.length);
-    expect(desks.every((desk) => desk >= 0 && desk < DESK_COUNT)).toBe(true);
-    for (const department of SH_DEPARTMENTS) {
-      const agents = SH_AGENTS.filter((agent) => agent.department === department.id);
-      expect(agents.map((agent) => SH_DESK_BY_AGENT[agent.id]).sort((a, b) => a - b)).toEqual([...SH_DEPARTMENT_DESKS[department.id]].sort((a, b) => a - b));
-    }
-  });
-});
-
 describe('AI Software House catalog', () => {
   it('has 23 unique named agents, five departments plus executive, and a complete direct hierarchy', () => {
     expect(SH_AGENTS).toHaveLength(23);
@@ -118,6 +104,15 @@ describe('AI Software House catalog', () => {
     }
   });
 
+  it('keeps 10 on-site employees on the 10 original desks and 13 home-office agents off the 3D floor', () => {
+    expect(SH_OFFICE_AGENT_IDS).toHaveLength(10);
+    expect(SH_HOME_AGENT_IDS).toHaveLength(13);
+    expect(SH_HOME_AGENT_IDS).toEqual(expect.arrayContaining(['victor', 'gabriel', 'marcelo', 'renata']));
+    const officeDesks = SH_OFFICE_AGENT_IDS.map((id) => SH_OFFICE_DESK_BY_AGENT[id]);
+    expect([...officeDesks].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(SH_AGENTS.filter((agent) => agent.workplace === 'home')).toHaveLength(13);
+  });
+
   it('generated OpenCode config has all 23 agents, blocks native task delegation, allows MCP, and keeps existing builders', () => {
     const config = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'deploy/host-runner/opencode.json'), 'utf8')) as {
       agent: Record<string, { mode: string; hidden?: boolean; permission?: Record<string, unknown>; prompt: string }>;
@@ -125,6 +120,8 @@ describe('AI Software House catalog', () => {
       mcp?: Record<string, { command?: string[] }>;
     };
     expect(SH_AGENTS.every((agent) => Boolean(config.agent[agent.id]))).toBe(true);
+    expect(config.agent.alex.prompt).toContain('escritório presencial');
+    expect(config.agent.victor.prompt).toContain('home office');
     expect(config.agent.alex.mode).toBe('primary');
     expect(config.agent.marina.hidden).toBe(true);
     expect(config.agent.marina.permission?.task).toBe('deny');

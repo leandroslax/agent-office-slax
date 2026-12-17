@@ -262,11 +262,11 @@ function AgentCounter() {
   const agents = useOfficeStore((s) => s.agents);
   const filters = useOfficeStore(s => s.filters);
   const archived = useOfficeStore(s => s.archivedProjects);
-  const { active, total } = useMemo(() => {
+  const { active, total, home } = useMemo(() => {
     const list = Object.values(agents).filter(a => !archived.includes(a.projectName || '') && matchesFilters(a, filters));
-    return { active: list.filter((a) => isActive(a.state)).length, total: list.length };
+    return { active: list.filter((a) => isActive(a.state)).length, total: list.length, home: list.filter((a) => a.workplace === 'home').length };
   }, [agents, filters, archived]);
-  const full = t('app.counter', { active, total });
+  const full = `${t('app.counter', { active, total })}${home ? ` · ${t('app.homeOfficeCount', { count: home })}` : ''}`;
   return (
     <span className="shrink-0 font-mono text-[11px] text-ink-300" title={full} aria-label={full}>
       <span className="hidden md:inline">{full}</span>

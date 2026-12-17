@@ -17,27 +17,27 @@ import { useReducedMotion, useScene } from '../runtime.ts';
 import { clamp, damp } from '../util/random.ts';
 
 /** Orbit target of the default framing (app: nudged back-left so the cropped tips are balanced). */
-const DEFAULT_TARGET = new THREE.Vector3(-0.6, 0.5, 2.4);
-const PREVIEW_TARGET = new THREE.Vector3(0.4, 0.5, 2.7);
+const DEFAULT_TARGET = new THREE.Vector3(-0.6, 0.5, -0.7);
+const PREVIEW_TARGET = new THREE.Vector3(0.4, 0.5, -0.4);
 /** A slightly lower elevation than true isometric: the wide office fits 16:9 better and characters read taller. */
 const DEFAULT_POLAR = THREE.MathUtils.degToRad(90 - 31);
 const DEFAULT_AZIMUTH = Math.PI / 4;
 const RADIUS = 48;
-const PAN_BOUNDS = { minX: -11.5, maxX: 11.5, minZ: -8, maxZ: 14.2 };
+const PAN_BOUNDS = { minX: -11.5, maxX: 11.5, minZ: -8, maxZ: 8 };
 const MIN_POLAR = THREE.MathUtils.degToRad(18);
 const MAX_POLAR = THREE.MathUtils.degToRad(72);
 
 /**
  * Default zoom (pixels per meter) for the viewport.
- * The projected diorama is ≈35.5 m wide and ≈21.2 m tall (incl. the 23-desk wing, walls and slab).
+ * The projected diorama is ≈31.5 m wide and ≈19.5 m tall (incl. walls and slab) at the default angle.
  *  - app, landscape: framed ~1.2–1.25x closer than a full fit — only the empty tips of the diamond
  *    (back wall top, front floor corner, slab corners left/right) may be cropped;
  *  - app, portrait (phones): the whole width always fits;
  *  - preview (landing): full fit with a margin.
  */
 function fitZoom(w: number, h: number, preview: boolean): number {
-  const kw = preview ? 35.5 : w < h ? 36.5 : 34.5;
-  const kh = preview ? 21.2 : 20.2;
+  const kw = preview ? 31 : w < h ? 32.5 : 30;
+  const kh = preview ? 19.5 : 18.4;
   return Math.max(4, Math.min(w / kw, h / kh));
 }
 

@@ -1,5 +1,5 @@
 /**
- * Workspace: 23 desks (desk, ergonomic chair, monitors, keyboard, mouse, mug, small items).
+ * Workspace: 10 desks (desk, ergonomic chair, monitors, keyboard, mouse, mug, small items).
  * Desk-local frame: origin at the desk center on the floor, rotated by desk.yaw so local +z
  * points from the user towards the monitors. The user sits at local z = -(depth/2 + seatGap).
  */

@@ -594,6 +594,18 @@ describe('OfficeEngine — managed AI Software House employees', () => {
   });
 });
 
+describe('OfficeEngine — home office', () => {
+  it('never gives a free desk to a home-office employee', () => {
+    const { engine } = setup();
+    engine.ingest(ev('session.start', T0, { provider: 'opencode', sessionId: 'remote' }));
+    expect(engine.patchManaged('remote', { managed: true, workplace: 'home', deskIndex: -1 })).toBe(true);
+    engine.tick(T0 + 1000);
+    const agent = engine.snapshot().agents.find((a) => a.sessionId === 'remote')!;
+    expect(agent.workplace).toBe('home');
+    expect(agent.deskIndex).toBe(-1);
+  });
+});
+
 describe('OfficeEngine — desks, names and colors', () => {
   it('assigns unique desks, sends overflow to the lounge (-1) and reuses freed desks', () => {
     const { engine } = setup({ sessionRemoveMs: 0 });

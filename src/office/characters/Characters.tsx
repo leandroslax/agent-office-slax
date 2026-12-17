@@ -28,7 +28,7 @@ export function Characters() {
     };
   }, [crowd]);
 
-  const visible = useMemo(() => Object.values(agents).filter((a) => variant === 'preview' || (!archived.includes(a.projectName || '') && matchesFilters(a, filters))), [agents, filters, variant, archived]);
+  const visible = useMemo(() => Object.values(agents).filter((a) => variant === 'preview' || (!archived.includes(a.projectName || '') && matchesFilters(a, filters) && a.workplace !== 'home')), [agents, filters, variant, archived]);
 
   useEffect(() => {
     const keys = new Set(visible.map((a) => a.key));

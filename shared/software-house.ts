@@ -20,6 +20,7 @@ export interface SHSeedAgent {
   name: string;
   role: string;
   department: SHD;
+  workplace: 'office' | 'home';
   managerId: string | null;
   level: number;
   gender: 'male' | 'female';
@@ -37,6 +38,14 @@ export const SH_AGENTS: readonly SHSeedAgent[] = parsed.agents;
 export const SH_AGENT_COUNT = SH_AGENTS.length;
 /** Stable order for dashboards and 3D. */
 export const SH_AGENT_IDS = SH_AGENTS.map((agent) => agent.id) as readonly string[];
+export const SH_OFFICE_AGENT_IDS = SH_AGENTS.filter((agent) => agent.workplace === 'office').map((agent) => agent.id);
+export const SH_HOME_AGENT_IDS = SH_AGENTS.filter((agent) => agent.workplace === 'home').map((agent) => agent.id);
+export const shIsHomeOffice = (id: string | undefined): boolean => Boolean(shAgent(id)?.workplace === 'home');
+
+/** The ten on-site employees own the ten desks of the original office; home-office agents work remotely. */
+export const SH_OFFICE_DESK_BY_AGENT: Readonly<Record<string, number>> = Object.fromEntries(
+  SH_AGENTS.filter((agent) => agent.workplace === 'office').map((agent, index) => [agent.id, index]),
+);
 
 export const SH_DEPARTMENTS: readonly SHDepartment[] = [
   { id: 'executive', title: 'Diretoria executiva', short: 'Diretoria', description: 'Interlocução com o proprietário, prioridades e apresentação de resultados.', color: '#f6c177' },
@@ -48,29 +57,6 @@ export const SH_DEPARTMENTS: readonly SHDepartment[] = [
 ] as const;
 
 export const shDepartment = (id: SHD | string): SHDepartment | undefined => SH_DEPARTMENTS.find((department) => department.id === id);
-
-/**
- * Fixed engine desk indices per department. The 3D layout orders the 23 desks as:
- * A (6, Engenharia) + B (4, Qualidade) from the original office; C (6, Produto),
- * D (Diretoria/Projetos + 2 Engenharia), E (3, Infraestrutura) in the front wing.
- * The 23 employees own these desks; a legacy/project session is moved to the lounge.
- */
-export const SH_DEPARTMENT_DESKS: Readonly<Record<SHD, readonly number[]>> = {
-  executive: [16],
-  'project-management': [17],
-  engineering: [0, 2, 4, 5, 7, 9, 18, 19],
-  'product-design': [10, 11, 12, 13, 14, 15],
-  'quality-security': [1, 3, 6, 8],
-  'infrastructure-ops': [20, 21, 22],
-};
-
-export const SH_DESK_BY_AGENT: Readonly<Record<string, number>> = Object.fromEntries(
-  SH_AGENTS.flatMap((agent) => {
-    const desks = SH_DEPARTMENT_DESKS[agent.department];
-    const index = SH_AGENTS.filter((item) => item.department === agent.department).findIndex((item) => item.id === agent.id);
-    return [[agent.id, desks[index]] as const];
-  }),
-);
 
 export const SH_AGENT_BY_ID: Readonly<Record<string, SHSeedAgent>> = Object.fromEntries(SH_AGENTS.map((agent) => [agent.id, agent]));
 

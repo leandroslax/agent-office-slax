@@ -12,7 +12,7 @@ import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
 import {
   SH_AGENTS, SH_DEFAULT_SETTINGS, SH_MCP_TOKEN_HEADER, SH_PHASES, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_QUEUE_TOOLS,
   SH_STATUS_LABEL, SH_TASK_STATUSES,
-  SH_DESK_BY_AGENT, shAgent, shCanCreateFor, shCanValidate, shDepartment,
+  SH_OFFICE_DESK_BY_AGENT, shAgent, shCanCreateFor, shCanValidate, shDepartment,
   type SHAgentState, type SHAgentStatus, type SHApproval, type SHDecision, type SHEvidence, type SHMcpTool, type SHPhase,
   type SHProject, type SHState, type SHTask, type SHTaskStatus, type SHTestResult, type SoftwareHouseView,
   type SHSeedAgent,
@@ -344,7 +344,8 @@ export class SoftwareHouse {
         currentTask: status.currentTask ?? null,
         role: agent.role,
         department: department?.short ?? agent.department,
-        deskIndex: SH_DESK_BY_AGENT[agent.id],
+        workplace: agent.workplace,
+        deskIndex: agent.workplace === 'office' ? SH_OFFICE_DESK_BY_AGENT[agent.id] : -1,
         ...(department?.color ? { color: department.color } : {}),
       });
     }

@@ -37,14 +37,13 @@
   `scripts/apply-team-when-idle.py`, que agora aguarda sessões, decisões, pesquisa
   diária e tarefas em execução da Software House, faz backup, aplica e valida os
   23 agentes + equipe + MCP. Ele exige o token local gerado pelo serviço Office.
-- **Imagem:** `agent-office-3d:software-house-20261217.3`. Imagem anterior:
+- **Imagem:** `agent-office-3d:software-house-20261217.4`. Imagem anterior:
   `agent-office-3d:team-20261216`. Publicar somente `office`.
-- **Limitação desta fase:** a representação 3D persistente dos 23 em salas por
-  departamento e mesas dedicadas ainda é a fase 2. O 3D continua mostrando agentes
-  reais quando suas sessões existem/estão ativas; a dashboard mostra a empresa
-  completa. A hierarquia é operacionalmente garantida pela orquestração, não por
-  delegação nativa aninhada.
-- **Status em 17/12/2026 01:57 UTC:** Office `.3` publicado com o mapa de 23 mesas, os 23 funcionários persistentes no 3D e a ala departamental. Captura real: `docs/evidence/software-house-3d-live-23.png`. O runner segue com a configuração `1c12c5a`; a versão `c213979` (prompts de handoff, MCP `softwarehouse_*` negado para legados) ainda aguarda janela ociosa porque o Linus está ativo em `servide-desk`. O projeto `software-house-demo` está pausado (`pauseDispatch=true`). A validação de ponta a ponta continua pendente. Não considerar a entrega concluída.
+- **Presença e home office:** o escritório 3D usa as 10 mesas originais para 10
+  funcionários presenciais. Os outros 13 são home office, marcados na sidebar,
+  topbar, detalhe e dashboard; não são desenhados no piso 3D. A hierarquia é
+  operacionalmente garantida pela orquestração, não por delegação nativa aninhada.
+- **Status em 17/12/2026 02:0x UTC:** Office `.4` preparado com 10 presenciais nas 10 mesas originais e 13 home office sem cenário 3D. O runner segue com a configuração `1c12c5a`; a versão `c213979` (prompts de handoff, MCP `softwarehouse_*` negado para agentes legados, base prompt sem monitoramento) aguarda janela ociosa porque o Linus está ativo em `servide-desk`. O projeto `software-house-demo` está pausado (`pauseDispatch=true`). A validação de ponta a ponta continua pendente. Não considerar a entrega concluída.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`

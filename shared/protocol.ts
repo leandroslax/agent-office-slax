@@ -146,6 +146,8 @@ export interface AgentSnapshot {
   role?: string;
   /** Department of a Software House employee (e.g. "Engenharia"). */
   department?: string;
+  /** Office employees own the on-site desks; home agents work remotely and are not in the 3D office. */
+  workplace?: 'office' | 'home';
   /** True for the 23 persistent AI Software House employees. */
   managed?: boolean;
   /** Hex color "#rrggbb", deterministic per key. */
@@ -202,7 +204,7 @@ export type ClientMessage = { type: 'ping' };
 /* --------------------------------- Office ---------------------------------- */
 
 /** Number of desks in the office layout. The 3D scene must provide exactly this many desks. */
-export const DESK_COUNT = 23;
+export const DESK_COUNT = 10;
 
 /** Default local service port and host. The service listens on loopback only by default. */
 export const DEFAULT_PORT = 4317;

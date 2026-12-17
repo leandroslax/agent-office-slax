@@ -127,7 +127,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
       <div className="flex min-w-0 items-center gap-2 rounded-md border border-ink-700 bg-ink-900/70 px-2.5 py-2" style={{ borderLeftColor: department?.color, borderLeftWidth: 3 }}>
         <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: department?.color }} aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-2"><strong className="text-sm text-ink-100">{agent.name}</strong><span className="truncate text-xs text-ink-300">{agent.role}</span></div>
+          <div className="flex flex-wrap items-baseline gap-x-2"><strong className="text-sm text-ink-100">{agent.name}</strong><span className="truncate text-xs text-ink-300">{agent.role}</span>{agent.workplace === 'home' && <span className="rounded border border-ink-600 px-1 py-0.5 font-mono text-[9px] uppercase tracking-wide text-ink-400">Home office</span>}</div>
           <div className="mt-0.5 truncate text-[11px] text-ink-400">{department?.short}{status?.currentTask ? ` · ${status.currentTask}` : ' · sem tarefa ativa'}</div>
         </div>
         <AgentPill status={status} />
@@ -310,16 +310,19 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
             </div>}
           </div>}
 
-          {tab === 'people' && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {tab === 'people' && <div className="space-y-3">
+            <p className="rounded-lg border border-ink-700 bg-ink-950/40 px-3 py-2 text-xs text-ink-300"><strong className="text-ink-100">{SH_AGENTS.filter((agent) => agent.workplace === 'home').length} em home office</strong> · {SH_AGENTS.filter((agent) => agent.workplace === 'office').length} no escritório. O escritório 3D mostra apenas quem está presencialmente lá.</p>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {SH_AGENTS.map((agent) => {
               const status = statusMap.get(agent.id); const department = shDepartment(agent.department);
               return <article key={agent.id} className="rounded-xl border border-ink-700 bg-ink-950/40 p-3" style={{ borderTopColor: department?.color, borderTopWidth: 2 }}>
-                <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-2"><strong className="text-sm text-ink-100">{agent.name}</strong><span className="text-xs text-ink-300">{agent.role}</span></div><div className="mt-0.5 text-[11px] text-ink-500">{department?.title} · gestor {shAgent(agent.managerId || undefined)?.name || 'CEO'}</div></div><AgentPill status={status} /></div>
+                <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-2"><strong className="text-sm text-ink-100">{agent.name}</strong><span className="text-xs text-ink-300">{agent.role}</span>{agent.workplace === 'home' && <span className="rounded border border-ink-600 px-1 py-0.5 font-mono text-[9px] uppercase tracking-wide text-ink-400">Home office</span>}</div><div className="mt-0.5 text-[11px] text-ink-500">{department?.title} · gestor {shAgent(agent.managerId || undefined)?.name || 'CEO'}</div></div><AgentPill status={status} /></div>
                 <div className="mt-2 text-xs text-ink-300">{status?.currentTask ? `Tarefa atual: ${status.currentTask}` : 'Sem tarefa ativa.'}</div>
                 <div className="mt-2 flex flex-wrap gap-1">{agent.skills.slice(0, 3).map((skill) => <span key={skill} className="rounded border border-ink-700 px-1.5 py-0.5 text-[10px] text-ink-400">{skill}</span>)}</div>
                 <p className="mt-2 line-clamp-2 text-[11px] text-ink-500">{agent.limits[0]}</p>
               </article>;
             })}
+            </div>
           </div>}
 
           {tab === 'activity' && <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">

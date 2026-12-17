@@ -304,6 +304,7 @@ function AgentRow({ agent, now, nested = false, onPicked }: { agent: AgentSnapsh
         <span className="flex items-center gap-1.5">
           <span className={cx('truncate text-sm font-medium', gone ? 'text-ink-400' : 'text-ink-100')}>{agent.name}</span>
           {following && <Tag tone="brand">{t('app.agents.following')}</Tag>}
+          {agent.workplace === 'home' && <Tag>{t('app.homeOffice')}</Tag>}
           <span className="ml-auto shrink-0">
             <StateBadge state={agent.state} />
           </span>

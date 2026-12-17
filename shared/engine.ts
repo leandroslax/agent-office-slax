@@ -191,7 +191,7 @@ export class OfficeEngine {
    */
   patchManaged(sessionId: string, patch: {
     state?: AgentState; stateReason?: string; currentTask?: string | null; role?: string;
-    department?: string; color?: string; managed?: boolean; deskIndex?: number;
+    department?: string; workplace?: 'office' | 'home'; color?: string; managed?: boolean; deskIndex?: number;
   }): boolean {
     const agent = [...this.agents.values()].find((a) => a.provider === 'opencode' && a.kind === 'main' && a.sessionId === sessionId);
     if (!agent) return false;
@@ -202,6 +202,7 @@ export class OfficeEngine {
     if (patch.department !== undefined && agent.department !== patch.department) { agent.department = patch.department; changed = true; }
     if (patch.color !== undefined && agent.color !== patch.color) { agent.color = patch.color; changed = true; }
     if (patch.managed !== undefined && agent.managed !== patch.managed) { agent.managed = patch.managed; changed = true; }
+    if (patch.workplace !== undefined && agent.workplace !== patch.workplace) { agent.workplace = patch.workplace; changed = true; }
     if (patch.deskIndex !== undefined && agent.deskIndex !== patch.deskIndex) {
       const occupant = [...this.agents.values()].find((other) => other !== agent && other.deskIndex === patch.deskIndex);
       if (occupant) { occupant.deskIndex = -1; this.emit({ type: 'agent.upsert', agent: this.clone(occupant) }); }
@@ -578,7 +579,7 @@ export class OfficeEngine {
    */
   private assignFreeDesks(): boolean {
     const waiting = [...this.agents.values()]
-      .filter((a) => a.deskIndex < 0 && a.state !== 'disconnected')
+      .filter((a) => a.deskIndex < 0 && a.state !== 'disconnected' && a.workplace !== 'home')
       .sort((a, b) => (a.kind === b.kind ? a.createdAt - b.createdAt : a.kind === 'main' ? -1 : 1));
     let any = false;
     for (const a of waiting) {

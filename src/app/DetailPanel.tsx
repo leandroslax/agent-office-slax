@@ -79,6 +79,7 @@ export function DetailPanel({ onClose }: { onClose: () => void }) {
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <StateBadge state={agent.state} />
             <Tag>{agent.kind === 'subagent' ? t('app.detail.subagent') : t('app.detail.mainAgent')}</Tag>
+            {agent.workplace === 'home' && <Tag>{t('app.homeOffice')}</Tag>}
             {agent.simulated && <Tag tone="demo">{t('app.activity.simulated')}</Tag>}
           </div>
         </div>
@@ -192,7 +193,7 @@ export function DetailPanel({ onClose }: { onClose: () => void }) {
 
           <Field label={t('app.detail.desk')}>
             <span className="font-mono text-xs text-ink-100">
-              {agent.deskIndex >= 0 ? `#${String(agent.deskIndex + 1).padStart(2, '0')}` : t('app.detail.lounge')}
+              {agent.workplace === 'home' ? t('app.detail.homeOffice') : agent.deskIndex >= 0 ? `#${String(agent.deskIndex + 1).padStart(2, '0')}` : t('app.detail.lounge')}
             </span>
           </Field>
 
