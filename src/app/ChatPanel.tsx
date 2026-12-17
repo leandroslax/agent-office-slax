@@ -14,6 +14,9 @@ import { useOfficeStore, type ChatMessage } from '../state/store.ts';
 import { ChatMarkdown } from './ChatMarkdown.tsx';
 import { IconClose } from './icons.tsx';
 import { OpenCodeChat } from './OpenCodeChat.tsx';
+import { AgentDecisionCard } from './AgentDecisionCard.tsx';
+import { fetchSoftwareHouse, type SoftwareHouseInfo } from '../data/software-house.ts';
+import { softwareHouseAgentId } from './workContext.ts';
 import { Avatar, cx, StateBadge, Tag } from './ui.tsx';
 
 const EMPTY: ChatMessage[] = [];
@@ -56,6 +59,18 @@ export function ChatPanel({ onClose, onOpenSoftwareHouse, onOpenAlex }: { onClos
 
 function SoftwareHouseNotice({ agent, onClose, onOpenSoftwareHouse, onOpenAlex }: { agent: AgentSnapshot; onClose: () => void; onOpenSoftwareHouse?: () => void; onOpenAlex?: () => void }) {
   const t = useT();
+  const shAgentId = softwareHouseAgentId(agent);
+  const [house, setHouse] = useState<SoftwareHouseInfo | undefined>(undefined);
+  useEffect(() => {
+    if (!shAgentId) { setHouse(undefined); return; }
+    let active = true;
+    const load = async () => {
+      try { const next = await fetchSoftwareHouse(); if (active) setHouse(next); } catch { /* keep the last context */ }
+    };
+    void load();
+    const timer = setInterval(() => { void load(); }, 2000);
+    return () => { active = false; clearInterval(timer); };
+  }, [shAgentId]);
   return (
     <aside
       aria-labelledby="agent-chat-title"
@@ -75,6 +90,7 @@ function SoftwareHouseNotice({ agent, onClose, onOpenSoftwareHouse, onOpenAlex }
         <button type="button" onClick={onClose} aria-label={t('chat.close')} title={`${t('chat.close')} (Esc)`} className="-mt-1 -mr-1 rounded p-1.5 text-ink-300 hover:text-ink-100"><IconClose size={16} /></button>
       </header>
       <div className="space-y-3 p-4 text-sm text-ink-300">
+        <AgentDecisionCard agent={agent} shAgentId={shAgentId} house={house} />
         <p>Este agente faz parte da AI Software House e recebe trabalho pelo quadro de tarefas, reportando ao seu gestor direto.</p>
         <p>O canal oficial do proprietário com a empresa é o chat com Alex. O histórico de execução, as tarefas e as decisões ficam no painel Software House.</p>
         {agent.stateReason && (agent.state === 'waiting' || agent.state === 'blocked') && (

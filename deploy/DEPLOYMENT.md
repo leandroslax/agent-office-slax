@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Decisão também no chat do agente — 17/12/2026 (`.56`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.56`.
+- `SoftwareHouseNotice` (chat de agente da Software House) renderiza `AgentDecisionCard`: a pergunta/permissão/decissão podem ser resolvidas ali, com as mesmas APIs.
+- **Validação:** 523 testes aprovados, 2 ignorados; imagem `.56` saudável.
+
 ## Decisão no painel do agente — 17/12/2026 (`.55`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.55`.
