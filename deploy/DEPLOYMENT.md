@@ -43,7 +43,7 @@
   funcionários presenciais. Os outros 13 são home office, marcados na sidebar,
   topbar, detalhe e dashboard; não são desenhados no piso 3D. A hierarquia é
   operacionalmente garantida pela orquestração, não por delegação nativa aninhada.
-- **Status em 17/12/2026 02:0x UTC:** Office `.5` preparado com 10 presenciais nas 10 mesas originais e 13 home office sem cenário 3D. O runner segue com a configuração `1c12c5a`; a versão `c213979` (prompts de handoff, MCP `softwarehouse_*` negado para agentes legados, base prompt sem monitoramento) aguarda janela ociosa porque o Linus está ativo em `servide-desk`. O projeto `software-house-demo` está pausado (`pauseDispatch=true`). A validação de ponta a ponta continua pendente. Não considerar a entrega concluída.
+- **Status em 17/12/2026 02:0x UTC:** Office `.5` publicado com 10 presenciais nas 10 mesas originais e 13 home office sem cenário 3D. Evidências: `docs/evidence/software-house-home-office-3d.png` e `docs/evidence/software-house-home-office-dashboard.png`. O runner segue com a configuração `1c12c5a`; a versão `c213979` (prompts de handoff, MCP `softwarehouse_*` negado para agentes legados, base prompt sem monitoramento) aguarda janela ociosa porque o Linus está ativo em `servide-desk`. O projeto `software-house-demo` está pausado (`pauseDispatch=true`). A validação de ponta a ponta continua pendente. Não considerar a entrega concluída.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`
