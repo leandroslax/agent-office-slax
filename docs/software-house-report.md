@@ -176,3 +176,9 @@ Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 t
 - **Fluxo automático:** os 5 agentes ativos do deploy do Service Desk (Marina, Rafael, Bruno, Felipe e Renata) receberam acesso total para executar o restante do deploy sem novas solicitações.
 - **Retaguarda:** revisões escalam (Rafael → Marina), aprovações de publicação são herdadas e revisões/aprovações aprovadas são promovidas; o orquestrador segue até o fim do projeto.
 - **Testes:** cobertura de `Allow everything` para funcionário, sem exposição de chat, e de `fullAccess` concedido/revogado para sessões de funcionários.
+
+## 16. Snapshot do Alex no servidor (17/12/2026 01:30 UTC)
+
+- O snapshot operacional do canal executivo passou para o servidor: se o cliente não enviar `system`, o Workbench monta o snapshot atual com o estado da Software House antes de chamar o OpenCode. Assim um navegador antigo/cache não faz o Alex repetir revisões já concluídas.
+- O app continua enviando o mesmo snapshot; o servidor usa como fallback e valida o tamanho.
+- Teste adicionado: sessão Alex recebe snapshot do servidor sem contexto do cliente.

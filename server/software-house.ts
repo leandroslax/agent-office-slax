@@ -145,6 +145,9 @@ export class SoftwareHouse {
     this.state.events.push({ id: this.newId('evt'), at: this.now(), type, message: cleanText(message, 1000), ...extra });
   }
 
+  /** Current operational snapshot for the Alex owner channel (server-side injection). */
+  alexSnapshot(): SoftwareHouseView { return this.view(); }
+
   private view(projectId?: string): SoftwareHouseView {
     const state = { ...this.state, events: this.state.events.slice(-300) };
     if (projectId) {

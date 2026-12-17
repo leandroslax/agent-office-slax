@@ -43,7 +43,7 @@
   funcionários presenciais. Os outros 13 são home office, marcados na sidebar,
   topbar, detalhe e dashboard; não são desenhados no piso 3D. A hierarquia é
   operacionalmente garantida pela orquestração, não por delegação nativa aninhada.
-- **Status em 17/12/2026 01:25 UTC:** Office `.15` publicado. O botão **Permitir tudo** está disponível também para os 23 agentes da AI Software House: concede acesso total revogável à sessão e aprova automaticamente as próximas permissões (inclusive shell), com banner de acesso total e botão de revogar. Os 5 agentes ativos do deploy do Service Desk receberam acesso total para o fluxo seguir sem novas interrupções. O `.14` (snapshot do Alex) e o runner com prompt/tool novos seguem; o runner será aplicado na janela ociosa.
+- **Status em 17/12/2026 01:30 UTC:** Office `.16` publicado. O snapshot operacional do Alex agora é injetado **também no servidor** se o cliente não enviar, então mesmo um navegador antigo/cache recebe o estado atual e não repete revisões antigas. Runner já está com `decide_approval` + snapshot (23 ocorrências). Service Desk: `54d885` em review pela Marina, `512cab` aguardando; sem permissões pendentes; 5 agentes com acesso total.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`

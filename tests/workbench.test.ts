@@ -391,6 +391,23 @@ describe('real OpenCode workbench gateway', () => {
     expect((await request(`/sessions/${alex.id}/access`, { enabled: false })).status).toBe(200);
   });
 
+  it('injects a server-side operational snapshot into the Alex channel even without a client context', async () => {
+    const alex = await work.ensureEmployeeSession('alex');
+    work.setSoftwareHouseSnapshot(() => ({
+      state: {
+        projects: [{ name: 'servicedesk-slax', status: 'active' }],
+        tasks: [{ id: 'tsk_deploy_now', title: 'Deploy atual', status: 'review', assigneeId: 'bruno', reviewerId: 'marina', updatedAt: 1 }],
+        approvals: [], decisions: [], events: [], sessions: [], usage: { tokens: 0, updatedAt: 0 }, usageByAgent: {},
+        settings: { enabled: true, maxConcurrent: 2, maxAttempts: 2, taskTimeoutMs: 1, maxTasksPerProject: 1, maxChildDepth: 1, autoRetry: true, pauseDispatch: false },
+        createdAt: 1, version: 1,
+      } as never,
+      agentStatuses: [],
+    }));
+    expect((await request(`/sessions/${alex.id}/messages`, { message: 'Qual o status?', agent: 'build' })).status).toBe(202);
+    expect(String(sent.at(-1)?.body.system)).toContain('tsk_deploy_now');
+    expect(String(sent.at(-1)?.body.system)).toContain('Deploy atual');
+  });
+
   it('surfaces pending permissions from hidden company employees for individual owner approval', async () => {
     const marina = await work.ensureEmployeeSession('marina');
     permissions = [{ id: 'perm_emp', sessionID: marina.id, permission: 'bash', patterns: ['ls -la'] }];

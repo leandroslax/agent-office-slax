@@ -7,7 +7,7 @@ import { readBody } from './core/body.ts';
 import { headerValue, tokensEqual } from './core/security.ts';
 import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
 import { CENTRAL_PROJECT, TEAM, teamRole } from '../shared/team.ts';
-import { SOFTWARE_HOUSE_PROJECT, shAgent, type SHSeedAgent } from '../shared/software-house.ts';
+import { SOFTWARE_HOUSE_PROJECT, alexStateContext, shAgent, type SHSeedAgent, type SoftwareHouseView } from '../shared/software-house.ts';
 import { opencodeAdapter } from './adapters/opencode/index.ts';
 
 type Obj = Record<string, unknown>;
@@ -25,6 +25,8 @@ interface Registry { projects: WorkProject[]; sessions: WorkSession[]; nativeAge
 export interface WorkbenchOptions {
   engine: OfficeEngine; token: string; url: string; password: string; root: string; file: string; model: string;
   fetchFn?: typeof fetch; monitor?: boolean;
+  /** Server-side state provider used to keep the Alex owner channel fresh even from an old browser. */
+  softwareHouseSnapshot?: () => SoftwareHouseView | undefined;
 }
 
 interface LiveText { sessionID: string; messageID: string; text: string; updatedAt: number }
@@ -71,6 +73,8 @@ export class Workbench {
   }
 
   isBusy() { return this.active.size > 0 || this.submitting.size > 0 || this.creating; }
+
+  setSoftwareHouseSnapshot(provider: () => SoftwareHouseView | undefined) { this.options.softwareHouseSnapshot = provider; }
 
   // ---- AI Software House employee sessions ---------------------------------
 
@@ -826,7 +830,10 @@ export class Workbench {
         if (!text || text.length > 16000 || !['build', 'plan'].includes(String(body.agent))) throw new WorkError(400, 'Escreva uma mensagem de até 16 mil caracteres e escolha Planejar ou Executar.');
         // The owner channel gets a fresh operational snapshot in the system prompt so the
         // persistent Alex session never answers from a stale turn.
-        const system = session.employee && session.agent === 'alex' && typeof body.system === 'string' ? clean(body.system, 8000).trim() : '';
+        const live = session.employee && session.agent === 'alex' && !body.system ? this.options.softwareHouseSnapshot?.() : undefined;
+        const system = session.employee && session.agent === 'alex'
+          ? (typeof body.system === 'string' ? clean(body.system, 8000).trim() : live ? alexStateContext(live).slice(0, 8000) : '')
+          : '';
         if (this.submitting.has(session.id) || this.active.has(session.id)) throw new WorkError(409, 'Aguarde a resposta ou interrompa a execução.');
         this.submitting.add(session.id);
         let reserved = false;

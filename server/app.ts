@@ -206,6 +206,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   // Like agent chat, the workbench gateway exposes the per-run mutation token and is local-only.
   const workbench = allowRemote ? null : configuredWorkbench(engine, chatToken);
   const softwareHouse = allowRemote ? null : configuredSoftwareHouse(workbench, engine, chatToken);
+  if (workbench && softwareHouse) workbench.setSoftwareHouseSnapshot(() => softwareHouse.alexSnapshot());
   const dailyIdeas = !allowRemote && process.env.OFFICE_DAILY_IDEAS !== undefined ? new DailyIdeas({
     file: path.join(dataDir(), 'daily-ideas.json'), token: chatToken, model: process.env.NVIDIA_MODEL || '',
     enabled: process.env.OFFICE_DAILY_IDEAS === '1', inferenceURL: 'http://127.0.0.1:4097/v1/chat/completions',
