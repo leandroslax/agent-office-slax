@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Loop de revisão do gestor — 17/12/2026 (`.32`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.32`.
+- A tarefa-mãe com filhas concluídas é reativada no máximo 3 ciclos; depois é auto-submetida para revisão do gestor seguinte (`task.review_escalated`). Tarefas bloqueadas com filhas concluídas são recuperadas no tick.
+- Caso real: `tsk_mxrgxqwp_81e2e3` (Marina) foi reenviada 53 vezes sem `complete_task` e bloqueou por timeout de 15 min; a `.32` corrige o loop e recupera a tarefa.
+- **Validação:** 493 testes aprovados, 2 ignorados; imagem `.32` saudável.
+
 ## TV/PS5 na sala — 17/12/2026 (`.31`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.31`.

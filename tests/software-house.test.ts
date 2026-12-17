@@ -562,6 +562,30 @@ describe('Software House operations', () => {
     expect((blocked as { blockedReason?: string }).blockedReason).toContain('Substituída');
   });
 
+  it('stops the manager review loop and escalates a blocked manager to the next manager', async () => {
+    const project = await makeProject();
+    const root = await makeTask('alex', 'marina', project.id, { title: 'Planejamento da entrega', phase: 'scope' });
+    const child = await makeTask('marina', 'sofia', project.id, { title: 'Design da entrega', phase: 'design', parentId: root.id });
+    await service.tick();
+    const internal = (service as unknown as { state: { tasks: (TaskLike & { status: string; lastError?: string; blockedReason?: string; result?: string; reviewNudges?: number; reviewerId?: string })[] } }).state.tasks;
+    const rootTask = internal.find((task) => task.id === root.id)!;
+    const childTask = internal.find((task) => task.id === child.id)!;
+    childTask.status = 'done';
+    rootTask.status = 'blocked';
+    rootTask.blockedReason = 'Tempo limite da tarefa excedido.';
+    rootTask.lastError = 'Tempo limite da tarefa excedido.';
+    rootTask.attempt = 53;
+    rootTask.reviewNudges = 3;
+    idle('marina');
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string; result?: string; reviewerId?: string }[]; events: { type: string }[] } }>().state;
+    const after = state.tasks.find((task) => task.id === root.id)!;
+    expect(after.status).toBe('review');
+    expect(after.reviewerId).toBe('alex');
+    expect(after.result).toContain('tarefas-filhas concluídas');
+    expect(state.events.some((event) => event.type === 'task.review_escalated')).toBe(true);
+  });
+
   it('escalates a blocked child to the direct manager instead of leaving the chain parked', async () => {
     const project = await makeProject();
     const parent = await makeTask('alex', 'marina', project.id, { title: 'Coordenar SVGs', phase: 'scope' });

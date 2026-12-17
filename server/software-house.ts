@@ -392,6 +392,34 @@ export class SoftwareHouse {
     }
   }
 
+  /** Move a parent whose children are done to review with the manager's manager. */
+  private submitManagerReview(task: SHTask, children: SHTask[], reviewer: string, reason: string): void {
+    const summary = children
+      .map((child) => `${child.id} ${child.title}: ${child.result || (child.status === 'done' ? 'concluída' : child.status)}`)
+      .join('\n').slice(0, 3000);
+    task.status = 'review';
+    task.result = `${reason}: tarefas-filhas concluídas.\n${summary}`;
+    task.reviewerId = reviewer;
+    task.reviewedAt = undefined;
+    task.reviewNudges = 0;
+    delete task.reviewNudgeAt; delete task.blockedReason; delete task.lastError; delete task.retryAt;
+    task.attempt = 0;
+    task.updatedAt = this.now();
+    this.event('task.review_escalated', `${task.id}: revisão das tarefas-filhas encaminhada para ${shAgent(reviewer)?.name || reviewer} (${reason}).`, { agentId: reviewer, projectId: task.projectId, taskId: task.id });
+    this.save();
+  }
+
+  /** A blocked manager task whose children are already done is stuck in the review loop; recover it. */
+  private recoverStuckManagerReviews(): void {
+    for (const task of this.state.tasks.filter((item) => item.status === 'blocked')) {
+      const children = this.childrenOf(task.id);
+      if (!children.length || children.some((child) => !['done', 'cancelled'].includes(child.status))) continue;
+      const manager = shAgent(task.assigneeId);
+      if (!manager?.managerId) continue;
+      this.submitManagerReview(task, children, manager.managerId, 'Recuperação de gestor bloqueado após revisão das filhas');
+    }
+  }
+
   private reviewerOf(task: SHTask): string | undefined {
     return task.reviewerId || shAgent(task.assigneeId)?.managerId || undefined;
   }
@@ -679,6 +707,7 @@ export class SoftwareHouse {
       await this.reconcileActive();
       if (!this.state.settings.pauseDispatch) {
         this.resolveSupersededBlockedChildren();
+        this.recoverStuckManagerReviews();
         this.transitionWaiting();
         await this.escalateBlockedChildren();
         await this.nudgeReviews();
@@ -730,8 +759,18 @@ export class SoftwareHouse {
           task.status = 'waiting'; delete task.blockedReason; task.updatedAt = now;
           this.event('task.waiting', `${task.id} aguardando ${openChildren.length} tarefa(s)-filha(s).`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
         } else {
+          // The manager's children are done. Reactivate the manager to review/complete,
+          // but bound this to three review dispatches. After that, auto-submit the parent
+          // for the manager's manager, instead of looping forever and eventually timing out.
+          const manager = shAgent(task.assigneeId);
+          const managerReviewNudges = task.reviewNudges || 0;
+          if (managerReviewNudges >= 3 && manager?.managerId) {
+            this.submitManagerReview(task, children, manager.managerId, 'Revisão automática após três ciclos do gestor sem fechamento');
+            continue;
+          }
+          task.reviewNudges = managerReviewNudges + 1; task.reviewNudgeAt = now;
           task.status = 'ready'; delete task.blockedReason; task.updatedAt = now;
-          this.event('task.ready', `${task.id} pronta para revisão das tarefas-filhas.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+          this.event('task.ready', `${task.id} pronta para revisão das tarefas-filhas (ciclo ${task.reviewNudges}/3).`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
         }
         continue;
       }
