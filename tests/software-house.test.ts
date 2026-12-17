@@ -448,6 +448,17 @@ describe('Software House operations', () => {
     expect(state.events.some((event) => event.type === 'project.delivery')).toBe(true);
   });
 
+  it('does not mark a project published when the URL serves an older build', async () => {
+    const project = await makeProject();
+    const internal = (service as unknown as { state: { projects: (Record<string, unknown> & { id: string; path: string; url?: string })[] } }).state.projects.find((item) => item.id === project.id)!;
+    fs.mkdirSync(path.join(internal.path, 'dist'), { recursive: true });
+    fs.writeFileSync(path.join(internal.path, 'dist', 'index.html'), '<script src="/assets/new-build-only.js"></script>', 'utf8');
+    internal.url = `http://127.0.0.1:${port}/api/software-house`;
+    const response = await owner(`projects/${project.id}/deliver`, {});
+    const body = response.json<{ delivery?: { deployStatus: string } }>();
+    expect(body.delivery?.deployStatus).not.toBe('published');
+  });
+
   it('lets the owner retry a blocked task with one extra attempt and clears the block', async () => {
     const project = await makeProject();
     const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA bloqueado para retomar' });

@@ -1,5 +1,13 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Verificação de publicação — 17/12/2026 (`.44`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.44`.
+- `verifyPublishedBuild` compara o `index.html`/assets do `dist` local com o HTML servido; `published` só quando os hashes conferem. O caso Aurora (site antigo respondendo 200) falhava.
+- Prompt de publicação: copiar o build para o alvo e confirmar o asset novo.
+- **Publicação real do Aurora:** dist novo publicado em `/home/ubuntu/projects/site/dist` (backup `dist.backup-20261217-165801` e tar do fonte); índice remoto novo `assets/index-BLmobphe.js`, 33 imagens, produtos 200.
+- **Validação:** 510 testes aprovados, 2 ignorados; imagem `.44` saudável.
+
 ## Card de projeto concluído — 17/12/2026 (`.43`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.43`.

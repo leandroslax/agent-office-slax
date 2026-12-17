@@ -1166,7 +1166,7 @@ export class SoftwareHouse {
     const done = tasks.filter((task) => task.status === 'done');
     const deployTasks = tasks.filter((task) => task.phase === 'deploy' && task.status === 'done');
     let deployStatus: SHProjectDelivery['deployStatus'] = 'not_deployed';
-    if (project.url) deployStatus = await this.verifyPublishedUrl(project.url) ? 'published' : deployTasks.length ? 'unknown' : 'not_deployed';
+    if (project.url) deployStatus = await this.verifyPublishedBuild(project) ? 'published' : deployTasks.length ? 'unknown' : 'not_deployed';
     else if (deployTasks.length) deployStatus = 'unknown';
     const pending = [
       ...(project.tests || []).filter((test) => test.result !== 'passed').map((test) => `Teste ${test.result}: ${test.summary}`),
@@ -1181,11 +1181,25 @@ export class SoftwareHouse {
     };
   }
 
-  private async verifyPublishedUrl(url: string): Promise<boolean> {
-    if (!/^https?:\/\//i.test(url)) return false;
+  /** Verify that the URL serves the same build artifacts as the local project, not an old site. */
+  private async verifyPublishedBuild(project: SHProject): Promise<boolean> {
+    if (!project.url) return false;
+    let localIndex = '';
     try {
-      const response = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(4000) });
-      return response.status >= 200 && response.status < 400;
+      const candidate = path.join(project.path, 'dist', 'index.html');
+      if (fs.existsSync(candidate)) localIndex = fs.readFileSync(candidate, 'utf8');
+    } catch { /* no local build; fall back to a basic URL check */ }
+    try {
+      const response = await fetch(project.url, { method: 'GET', redirect: 'follow', headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(6000) });
+      if (response.status < 200 || response.status >= 400) return false;
+      if (!localIndex) return true;
+      const remote = await response.text();
+      const refs = [...localIndex.matchAll(/(?:src|href)=["']([^"']+)["']/g)]
+        .map((match) => match[1])
+        .filter((ref) => ref.startsWith('/assets/') || ref.startsWith('assets/'))
+        .slice(0, 4);
+      if (!refs.length) return remote.trim() === localIndex.trim();
+      return refs.every((ref) => remote.includes(ref.replace(/^\//, '')));
     } catch { return false; }
   }
 
@@ -1227,6 +1241,7 @@ export class SoftwareHouse {
       `- Se estiver bloqueado, use softwarehouse_update_task com status='blocked' e blockedReason.`,
       `- Informe seu progresso real (0-100) com softwarehouse_update_task (progress) a cada marco; complete_task implica 100. Sem informe confiável, use o checkpoint.`,
       `- QA proporcional: valide build, assets/arquivos, URL publicada e critérios de aceite. Não exija Playwright, screenshots, acessibilidade ou meta tags além do que o projeto pediu. Se o QA for grande, divida desde o início e cancele a tarefa original.`,
+      `- Publicação real: copie o build novo para o alvo de produção e verifique que a URL serve os mesmos assets (ex.: assets/index-<hash>.js). Um HTTP 200 do site antigo não é publicação. Registre o deploy e as evidências.`,
       `- Tarefas de publicação, ação destrutiva ou externa exigem softwarehouse_request_approval antes. Se o deploy automático estiver ativo (autorização permanente do proprietário), a aprovação de publicação é registrada automaticamente e você deve prosseguir até o deploy após os testes; não peça nova confirmação.`,
       `- Responda em português do Brasil, de forma breve e verificável.`,
     ];
