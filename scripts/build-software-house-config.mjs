@@ -109,6 +109,8 @@ for (const agent of agents) {
 
 const next = {
   ...current,
+  // The company MCP must not surface in legacy build/plan/team sessions. The 23 employees override this per-agent.
+  permission: { ...(current.permission || {}), 'softwarehouse_*': 'deny' },
   agent: { ...(current.agent || {}), ...generated },
   mcp: {
     ...(current.mcp || {}),

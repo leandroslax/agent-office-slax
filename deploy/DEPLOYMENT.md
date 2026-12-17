@@ -23,7 +23,9 @@
   sessão do responsável. O gestor direto valida; especialistas nunca marcam
   `done`; deploy exige aprovação humana no quadro.
 - **MCP:** `deploy/host-runner/software-house-mcp.mjs` (stdio, Node do host) expõe
-  13 ferramentas `softwarehouse_*`; o token local fica em
+  13 ferramentas `softwarehouse_*`, disponíveis apenas aos 23 agentes da empresa
+  (permissão global `softwarehouse_*: deny`; os legados build/plan/team não veem).
+  O token local fica em
   `~/.agent-office-3d/software-house-token` (0600). O endpoint interno é
   `POST /api/software-house/mcp`, autenticado por `x-agent-office-software-house`.
   `GET /api/software-house` é somente leitura e passa pelo login do Nginx.

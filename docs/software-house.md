@@ -73,6 +73,11 @@ hierarquia, estado e permissões. Os prompts instruem os agentes a nunca inventa
 estado operacional e a consultar o MCP antes de responder. Alex, além disso, recebe
 o resumo do estado nas respostas de ferramentas e não tem acesso de edição de código.
 
+O MCP é uma ferramenta da empresa, não dos agentes legados: a permissão global
+`softwarehouse_*` é `deny` e somente os 23 agentes customizados recebem `allow`.
+Assim, `build`, `plan`, `projetos`, frontend/backend/qa/devops e sessões antigas
+não veem nem pedem as ferramentas da Software House.
+
 ### 2.3 Fila própria, não delegação nativa aninhada
 
 O despacho é feito pela orquestração, não pelo tool task:
@@ -84,6 +89,12 @@ O despacho é feito pela orquestração, não pelo tool task:
 - dependências, aprovação, concorrência e timeout são verificados no servidor.
 
 Isso resolve a limitação nativa e torna o estado auditável.
+
+Depois de criar tarefas-filhas, o gestor deve encerrar o turno e não monitorar. Se
+permanecer ocupado além do período de graça (45 s) com filhas abertas, o serviço
+aborta o turno, marca a tarefa-mãe como `waiting` e libera a vaga de concorrência.
+Quando as filhas terminam, a tarefa-mãe é reativada. Isso evita loop de
+monitoramento e deadlock com o limite de duas tarefas.
 
 ### 2.4 Persistência
 

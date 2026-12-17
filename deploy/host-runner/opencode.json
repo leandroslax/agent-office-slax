@@ -29,7 +29,8 @@
     "edit": "allow",
     "question": "allow",
     "bash": "ask",
-    "external_directory": "ask"
+    "external_directory": "ask",
+    "softwarehouse_*": "deny"
   },
   "agent": {
     "build": {

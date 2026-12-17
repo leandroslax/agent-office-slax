@@ -107,6 +107,7 @@ describe('AI Software House catalog', () => {
   it('generated OpenCode config has all 23 agents, blocks native task delegation, allows MCP, and keeps existing builders', () => {
     const config = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'deploy/host-runner/opencode.json'), 'utf8')) as {
       agent: Record<string, { mode: string; hidden?: boolean; permission?: Record<string, unknown>; prompt: string }>;
+      permission?: Record<string, unknown>;
       mcp?: Record<string, { command?: string[] }>;
     };
     expect(SH_AGENTS.every((agent) => Boolean(config.agent[agent.id]))).toBe(true);
@@ -119,6 +120,9 @@ describe('AI Software House catalog', () => {
     expect(config.agent.gustavo.permission?.edit).toBe('deny');
     expect(config.agent.build).toBeTruthy();
     expect(config.agent.plan).toBeTruthy();
+    expect(config.permission?.['softwarehouse_*']).toBe('deny');
+    expect(config.agent.alex.permission?.['softwarehouse_*']).toBe('allow');
+    expect(config.agent.build.permission?.['softwarehouse_*']).toBeUndefined();
     expect(config.mcp?.softwarehouse?.command?.some((part) => part.endsWith('software-house-mcp.mjs'))).toBe(true);
   });
 });
