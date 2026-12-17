@@ -257,6 +257,16 @@ describe('LiveConnection', () => {
 });
 
 describe('parseServerMessage', () => {
+  it('preserves the Software House workplace, department and managed fields', () => {
+    const msg = parseServerMessage({
+      type: 'hello', protocol: 1, serverVersion: '1', providers: ['opencode'],
+      snapshot: { agents: [{ key: 'k', sessionId: 's', state: 'available', workplace: 'home', department: 'Engenharia', managed: true }], activity: [], serverTime: 1 },
+    });
+    expect(msg?.type).toBe('hello');
+    if (msg?.type !== 'hello') return;
+    expect(msg.snapshot.agents[0]).toMatchObject({ workplace: 'home', department: 'Engenharia', managed: true });
+  });
+
   it('normalises agents and drops invalid entries', () => {
     const msg = parseServerMessage({
       type: 'hello',
