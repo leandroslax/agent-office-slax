@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Percentual nos cards — 17/12/2026 (`.40`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.40`.
+- `taskProgress` no card: tarefas-mãe por filhas `done/total`; folhas 100% se `done`, 0% caso contrário. Barra e percentual no quadro.
+- **Validação:** 506 testes aprovados, 2 ignorados; imagem `.40` saudável.
+
 ## Ampliar tentativas — 17/12/2026 (`.39`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.39`.

@@ -14,6 +14,7 @@ import { ChatMarkdown } from './ChatMarkdown.tsx';
 import { trapTabKey, useRestoreFocus } from './hooks.ts';
 import { IconClose } from './icons.tsx';
 import { cx } from './ui.tsx';
+import { taskProgress } from './taskProgress.ts';
 
 type Tab = 'overview' | 'tasks' | 'people' | 'activity' | 'approvals' | 'resources';
 const TABS: { id: Tab; label: string }[] = [
@@ -188,10 +189,15 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
   const renderTaskCard = (task: SHTask) => {
     const assignee = shAgent(task.assigneeId);
     const children = tasks.filter((item) => item.parentId === task.id);
+    const progress = taskProgress(task, tasks);
     return <button key={task.id} type="button" onClick={() => setSelectedTask(task.id)} className="w-full rounded-lg border border-ink-700 bg-ink-950/60 p-2.5 text-left transition-colors hover:border-brand-400/50">
       <div className="flex items-start justify-between gap-2"><span className="text-[10px] font-mono text-ink-500">{shortId(task.id)}</span><span className={cx('text-[10px] font-mono uppercase', PRIORITY_TONE[task.priority])}>{SH_PRIORITY_LABEL[task.priority]}</span></div>
       <div className="mt-1 text-sm font-medium leading-snug text-ink-100">{task.title}</div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-400"><span>{assignee?.name || task.assigneeId}</span><span>·</span><span>{SH_PHASE_LABEL[task.phase]}</span>{children.length > 0 && <><span>·</span><span>{children.filter((item) => item.status === 'done').length}/{children.length} filhas</span></>}</div>
+      <div className="mt-2 flex items-center gap-2" title={`${progress.done}/${progress.total} concluída(s)`}>
+        <div className="h-1 flex-1 overflow-hidden rounded-full bg-ink-800"><div className={cx('h-full rounded-full', progress.percent === 100 ? 'bg-state-done' : 'bg-brand')} style={{ width: `${progress.percent}%` }} /></div>
+        <span className="w-8 text-right font-mono text-[10px] text-ink-400">{progress.percent}%</span>
+      </div>
       {task.blockedReason && <div className="mt-1.5 line-clamp-2 text-[11px] text-state-waiting">{task.blockedReason}</div>}
       {task.evidence && <div className="mt-1.5 text-[10px] text-ink-500">{task.evidence.tests?.length ? `${task.evidence.tests.length} teste(s)` : ''}{task.evidence.files?.length ? ` · ${task.evidence.files.length} arquivo(s)` : ''}</div>}
     </button>;

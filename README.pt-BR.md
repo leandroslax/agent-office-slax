@@ -78,6 +78,7 @@ Este fork transforma o escritório em uma **empresa virtual de software**. O esc
 - **Permissões persistentes e Modo Autônomo:** o cartão de permissão oferece Permitir uma vez, Permitir sempre esta operação, Permitir todas as operações autorizadas deste projeto, Permitir todas as operações autorizadas da Software House, Permitir tudo (acesso total legado) e Negar. As autorizações persistentes ficam em `permissions.json` no host, sobrevivem a reinícios/novas sessões e podem ser revogadas no dashboard. O Modo Autônomo responde automaticamente somente o que estiver coberto por autorização persistente; operações destrutivas/sensíveis (sudo, rm -rf, credenciais, acesso externo, diretórios de sistema) não são cobertas por autorizações amplas de projeto/Software House. O “Acesso total” legado permanece separado e explícito, mas não cobre operações destrutivas/sensíveis, exceto uma tarefa de deploy autorizada.
 - **Recuperação operacional:** backoff exponencial (30s → 60s → 120s…, teto de 10 min), checkpoint por tarefa, retomada na mesma sessão persistente, recuperação de tarefas interrompidas após restart, prevenção de tarefas duplicadas, prioridade por urgência/caminho crítico, concorrência adaptativa (reduz quando há falhas recentes do provedor), redistribuição para par disponível e tratamento de falhas NVIDIA/OpenCode.
 - **Escalonamento de bloqueios (`.26`):** quando uma tarefa-filha fica bloqueada (ex.: timeout após esgotar tentativas), o sistema aciona o gestor direto com a tarefa, o motivo e as opções (reabrir com checkpoint, dividir, cancelar/recriar ou redistribuir), em vez de deixar toda a cadeia parada. O proprietário pode ajustar **Tentativas** e **Tempo limite** em Software House → Recursos; tarefas muito grandes devem ser divididas.
+- **Progresso no card (`.40`):** cada tarefa mostra uma barra e percentual; tarefas-mãe usam filhas concluídas (ex.: 1/4 → 25%) e folhas usam 100% concluída / 0% em andamento.
 - **Ampliar tentativas (`.39`):** o seletor de Tentativas vai de 1 a 10; ao retomar uma tarefa bloqueada, o limite vira o maior entre o da tarefa, tentativa+1 e o configurado (antes só dava +1).
 - **Retomar tarefa bloqueada (`.38`):** o proprietário pode retomar uma tarefa bloqueada em Software House → Tarefas; ela ganha uma tentativa extra, sai do bloqueio e o gestor/mãe é destravado. A UI antes só oferecia interromper.
 - **Decisão do proprietário aplicada à revisão (`.37`):** aprovar “Validar entrega revisada” agora conclui a tarefa de revisão (e rejeitar devolve ao responsável); o revisor do projeto, como o Alex, entra no time do escritório.
@@ -109,8 +110,8 @@ Projetos trabalhados neste fork incluem **Service Desk SLAX**, **Site Legal** e 
 
 ### Estado atual
 
-- Release: `agent-office-3d:software-house-20261217.39` (`.22`).
-- `npm run check`: **503 testes aprovados, 2 ignorados** na linha de base `.39`, incluindo testes de orquestração, permissões/Modo Autônomo, recuperação/backoff/checkpoint, equipe mínima, filtros de localização/estado, indicadores clicáveis, entrega e autorização de deploy.
+- Release: `agent-office-3d:software-house-20261217.40` (`.22`).
+- `npm run check`: **506 testes aprovados, 2 ignorados** na linha de base `.40`, incluindo testes de orquestração, permissões/Modo Autônomo, recuperação/backoff/checkpoint, equipe mínima, filtros de localização/estado, indicadores clicáveis, entrega e autorização de deploy.
 - Limitações conhecidas: a AI Software House precisa do runner OpenCode/NVIDIA e do estado no host; não é uma demo estática de navegador. O deploy automático pode ser desligado pelo proprietário; o alvo de publicação precisa ser registrado por projeto. O fork é privado.
 
 ## Novidades da v0.2
