@@ -43,6 +43,7 @@ interface CharMats {
   paper: THREE.MeshStandardMaterial;
   book: THREE.MeshStandardMaterial;
   paddle: THREE.MeshStandardMaterial;
+  controller: THREE.MeshStandardMaterial;
   laptop: THREE.MeshStandardMaterial;
   laptopScreen: THREE.MeshBasicMaterial;
   shadow: THREE.MeshBasicMaterial;
@@ -70,8 +71,9 @@ function createMats(color: string, look: Look): CharMats {
   const paper = std('#f2f1ec', 0.8);
   const book = std('#4e7f78', 0.8);
   const paddle = std('#d84b3b', 0.6);
+  const controller = std('#20242c', 0.45);
   const laptop = std('#a9b0ad', 0.35);
-  const list = [shirt, pants, skin, hair, hat, shoes, dark, white, cheek, accent, prop, paper, book, paddle, laptop];
+  const list = [shirt, pants, skin, hair, hat, shoes, dark, white, cheek, accent, prop, paper, book, paddle, controller, laptop];
   const laptopScreen = new THREE.MeshBasicMaterial({ color, toneMapped: false });
   const flat = (c: string, map: THREE.Texture, opacity: number) =>
     new THREE.MeshBasicMaterial({ color: c, map, transparent: true, opacity, depthWrite: false, toneMapped: false });
@@ -92,6 +94,7 @@ function createMats(color: string, look: Look): CharMats {
     paper,
     book,
     paddle,
+    controller,
     laptop,
     laptopScreen,
     shadow: new THREE.MeshBasicMaterial({ color: '#000000', map: blobShadowTexture(), transparent: true, opacity: 0.3, depthWrite: false }),
@@ -198,6 +201,7 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
       mug: createRef<THREE.Group>(),
       cup: createRef<THREE.Group>(),
       paddle: createRef<THREE.Group>(),
+      controller: createRef<THREE.Group>(),
       book: createRef<THREE.Group>(),
       laptop: createRef<THREE.Group>(),
       badge: createRef<THREE.Sprite>(),
@@ -298,6 +302,7 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
     let showCup = false;
     let showBook = false;
     let showPaddle = false;
+    let showController = false;
     let showLaptop = false;
     let typing = false;
     switch (s.activity) {
@@ -411,6 +416,17 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
         Q.legR = -0.12;
         break;
       }
+      case 'console':
+        showController = true;
+        Q.bodyRx = -0.12;
+        Q.armLx = Q.armRx = -0.98;
+        Q.armLz = -0.2;
+        Q.armRz = 0.2;
+        Q.headRx = 0.12;
+        Q.eyes = 0.65;
+        Q.bodyRy = Math.sin(t * 1.6) * 0.025;
+        Q.bodyRz = Math.sin(t * 0.9) * 0.012;
+        break;
       default:
         Q.armLx = Math.sin(t * 0.9) * 0.04;
         Q.armRx = -Q.armLx;
@@ -486,6 +502,7 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
     if (rig.cup.current) rig.cup.current.visible = showCup && settledEnough;
     if (rig.book.current) rig.book.current.visible = showBook && settledEnough;
     if (rig.paddle.current) rig.paddle.current.visible = showPaddle && settledEnough;
+    if (rig.controller.current) rig.controller.current.visible = showController && settledEnough;
     if (rig.laptop.current) rig.laptop.current.visible = showLaptop && sit > 0.6;
 
     // ---- fade / grey (only when changed) ------------------------------------
@@ -646,6 +663,12 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
           <group ref={rig.book} position={[0, 0.7, 0.27]} rotation={[-0.6, 0, 0]} visible={false}>
             <mesh geometry={g.box} material={mats.book} scale={[0.22, 0.02, 0.16]} />
             <mesh geometry={g.box} material={mats.paper} position={[0, 0.012, 0]} scale={[0.2, 0.006, 0.15]} />
+          </group>
+          {/* game controller (PS5) held in both hands on the lounge sofa */}
+          <group ref={rig.controller} position={[0, 0.72, 0.29]} rotation={[-0.5, 0, 0]} visible={false}>
+            <mesh geometry={g.box} material={mats.controller} scale={[0.19, 0.04, 0.11]} />
+            <mesh geometry={g.sphere} material={mats.white} position={[0.055, 0.022, 0.035]} scale={[0.018, 0.012, 0.018]} />
+            <mesh geometry={g.sphere} material={mats.white} position={[-0.055, 0.022, 0.035]} scale={[0.018, 0.012, 0.018]} />
           </group>
           {/* laptop on the lap */}
           <group ref={rig.laptop} position={[0, HIP_Y + 0.09, 0.24]} visible={false}>

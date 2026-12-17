@@ -34,6 +34,7 @@ export type Activity =
   | 'look'
   | 'read'
   | 'play'
+  | 'console'
   | 'puzzled';
 
 export type Phase = 'entering' | 'rising' | 'walking' | 'settling' | 'idle' | 'exiting' | 'gone';
@@ -466,6 +467,10 @@ export class Crowd<T extends CrowdAgent = CrowdAgent> {
     const poi = pickWeighted(s.rng, candidates, (p) => {
       if (p.activity === 'idle') return 0.6;
       if (p.activity === 'play') return partnerWaiting(p.id) ? 6 : 0.8;
+      if (p.activity === 'console') {
+        const other = p.id === 'sofa-1' ? 'sofa-2' : 'sofa-1';
+        return this.isReserved(`poi:${other}`) ? 5 : 2.6;
+      }
       if (p.activity === 'relax') return 2.2;
       return 1.6;
     });

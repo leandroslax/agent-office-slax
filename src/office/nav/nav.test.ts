@@ -70,6 +70,15 @@ describe('office layout', () => {
     }
   });
 
+  it('places the lounge TV/media console in front of the sofa and turns the sofa into console spots', () => {
+    const tv = OBSTACLES.find((o) => o.tag === 'lounge-tv');
+    expect(tv).toBeTruthy();
+    expect(grid.isWalkable((tv!.minX + tv!.maxX) / 2, (tv!.minZ + tv!.maxZ) / 2)).toBe(false);
+    expect(POIS.filter((p) => p.activity === 'console').map((p) => p.id).sort()).toEqual(['sofa-1', 'sofa-2']);
+    const sofa = OBSTACLES.find((o) => o.tag === 'sofa')!;
+    expect(sofa).toBeTruthy();
+  });
+
   it('keeps every target point walkable (outside inflated obstacles)', () => {
     expect(grid.isWalkable(DOOR.spawn.x, DOOR.spawn.z), 'door spawn').toBe(true);
     for (const t of targets) {

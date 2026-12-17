@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## TV/PS5 na sala — 17/12/2026 (`.31`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.31`.
+- Media console + TV + PS5 em frente ao sofá; dois POIs `console` no sofá; atividade `console` no crowd/Character (controle nas mãos); obstáculo `lounge-tv` na navegação.
+- **Validação:** 492 testes aprovados, 2 ignorados; imagem `.31` saudável.
+
 ## Avisos com permissões pendentes — 17/12/2026 (`.30`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.30`.

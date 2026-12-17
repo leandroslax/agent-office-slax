@@ -45,8 +45,44 @@ function armchair(kit: Kit, x: number, z: number, yaw: number, color: string): v
   kit.pop();
 }
 
+/** TV + media console + PS5 in front of the sofa; the screen faces the sofa (-z). */
+function loungeTv(kit: Kit): void {
+  const t = P.loungeTv;
+  kit.push(t.x, 0, t.z, Math.PI);
+  // media console + legs
+  kit.rbox('satin', PALETTE.walnutDark, t.w, t.h, t.d, 0.04, 0, t.h / 2, 0);
+  kit.box('satin', PALETTE.walnut, t.w - 0.12, 0.04, t.d - 0.08, 0, t.h + 0.02, 0);
+  for (const x of [-t.w / 2 + 0.18, t.w / 2 - 0.18]) for (const z of [-t.d / 2 + 0.08, t.d / 2 - 0.08]) kit.box('satin', PALETTE.charcoal, 0.07, 0.12, 0.07, x, 0.06, z, { cast: false });
+  // TV stand + neck + body
+  kit.box('satin', PALETTE.charcoal, 0.5, 0.035, 0.3, 0, t.h + 0.055, -0.02, { cast: false });
+  kit.box('satin', PALETTE.charcoal, 0.16, 0.34, 0.12, 0, t.h + 0.23, -0.1);
+  kit.rbox('satin', PALETTE.charcoal, t.screenW + 0.12, t.screenH + 0.12, 0.09, 0.03, 0, t.screenY, 0);
+  // screen faces local +z (the sofa), game UI
+  kit.box('glow', '#09152c', t.screenW, t.screenH, 0.012, 0, t.screenY, 0.056, { cast: false });
+  kit.box('glow', '#3d7df0', 0.62, 0.07, 0.004, -0.58, t.screenY + 0.38, 0.064, { cast: false });
+  kit.box('glow', '#ffcf5a', 0.22, 0.22, 0.004, 0.62, t.screenY + 0.25, 0.064, { cast: false });
+  kit.box('glow', '#63d2a4', 0.22, 0.22, 0.004, 0.35, t.screenY + 0.25, 0.064, { cast: false });
+  kit.box('glow', '#ff7a7a', 0.1, 0.1, 0.004, -0.7, t.screenY - 0.1, 0.064, { cast: false });
+  kit.box('glow', '#7fb8ff', 0.5, 0.075, 0.004, 0.4, t.screenY - 0.35, 0.064, { cast: false });
+  kit.box('glow', '#ffffff', 0.08, 0.08, 0.004, -0.45, t.screenY + 0.1, 0.064, { cast: false, detail: true });
+  // soundbar
+  kit.box('satin', PALETTE.graphite, 0.8, 0.07, 0.1, 0, t.h + 0.035, t.d / 2 - 0.1);
+  // PS5: white curved panels with the black middle and blue light
+  const px = t.w / 2 - 0.38; const py = t.h + 0.04;
+  kit.rbox('satin', '#f2f2ed', 0.075, 0.4, 0.27, 0.03, px - 0.065, py + 0.2, 0);
+  kit.rbox('satin', '#f2f2ed', 0.075, 0.4, 0.27, 0.03, px + 0.065, py + 0.2, 0);
+  kit.box('satin', '#15171c', 0.11, 0.34, 0.24, px, py + 0.2, 0);
+  kit.box('glow', '#2f7dff', 0.012, 0.3, 0.018, px - 0.07, py + 0.2, 0.13, { cast: false });
+  // DualSense controller on the console
+  kit.box('satin', '#e9e9e4', 0.18, 0.035, 0.11, px - 0.32, py + 0.05, 0.12);
+  kit.sphere('satin', '#1b1d22', 0.018, 0.012, 0.018, px - 0.36, py + 0.073, 0.12, { seg: 8, cast: false });
+  kit.sphere('satin', '#1b1d22', 0.018, 0.012, 0.018, px - 0.29, py + 0.073, 0.12, { seg: 8, cast: false });
+  kit.pop();
+}
+
 function buildLounge(kit: Kit): void {
   sofa(kit);
+  loungeTv(kit);
   armchair(kit, P.armchairs[0].x, P.armchairs[0].z, P.armchairs[0].yaw, PALETTE.mustard);
   armchair(kit, P.armchairs[1].x, P.armchairs[1].z, P.armchairs[1].yaw, PALETTE.terracotta);
   // coffee table

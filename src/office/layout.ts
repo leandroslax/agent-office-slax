@@ -276,6 +276,8 @@ export const PLACES = {
   /** Meeting room TV on the left wall (x = -13), centered at z. */
   tv: { z: -6.2, y: 1.55, w: 2.1, h: 1.2 },
   sofa: { x: -8.6, z: 1.95, w: 2.6, d: 0.95, yaw: 0 },
+  /** Lounge TV/media console in front of the sofa; screen faces the sofa (-z). */
+  loungeTv: { x: -8.6, z: 6.95, w: 2.5, d: 0.42, h: 0.55, screenW: 2.0, screenH: 1.12, screenY: 1.42 },
   coffeeTable: { x: -8.6, z: 4.0, w: 1.4, d: 0.8, h: 0.4 },
   armchairs: [
     { x: -11.2, z: 4.2, yaw: PI / 2 },
@@ -391,6 +393,7 @@ function buildObstacles(): Rect[] {
     rectAt(p.island.x, p.island.z, p.island.w, p.island.d, 'island'),
     rectAt(p.meetingTable.x, p.meetingTable.z, p.meetingTable.w, p.meetingTable.d, 'meeting-table'),
     rectAt(p.sofa.x, p.sofa.z, p.sofa.w, p.sofa.d, 'sofa'),
+    rectAt(p.loungeTv.x, p.loungeTv.z, p.loungeTv.w, p.loungeTv.d, 'lounge-tv'),
     rectAt(p.coffeeTable.x, p.coffeeTable.z, p.coffeeTable.w, p.coffeeTable.d, 'coffee-table'),
     ...p.armchairs.map((a, i) => rectAt(a.x, a.z, p.armchairSize, p.armchairSize, `armchair-${i}`)),
     rectAt(p.beanbag.x, p.beanbag.z, p.beanbag.r * 2, p.beanbag.r * 2, 'beanbag'),
@@ -413,7 +416,7 @@ export const OBSTACLES: Rect[] = buildObstacles();
 
 /* ---------------------------- Points of interest --------------------------- */
 
-export type PoiActivity = 'relax' | 'mug' | 'drink' | 'look' | 'read' | 'play' | 'idle' | 'work' | 'arcade';
+export type PoiActivity = 'relax' | 'mug' | 'drink' | 'look' | 'read' | 'play' | 'idle' | 'work' | 'arcade' | 'console';
 
 export interface Poi {
   id: string;
@@ -446,8 +449,8 @@ function buildPois(): Poi[] {
   const sofaApproachZ = p.sofa.z + p.sofa.d / 2 + 0.43;
   const pois: Poi[] = [
     // Lounge
-    sitPoi('sofa-1', { x: p.sofa.x - 0.65, z: sofaSeatZ }, 0.42, 0, { x: p.sofa.x - 0.65, z: sofaApproachZ }, 'relax', [9, 16]),
-    sitPoi('sofa-2', { x: p.sofa.x + 0.65, z: sofaSeatZ }, 0.42, 0, { x: p.sofa.x + 0.65, z: sofaApproachZ }, 'relax', [9, 16]),
+    sitPoi('sofa-1', { x: p.sofa.x - 0.65, z: sofaSeatZ }, 0.42, 0, { x: p.sofa.x - 0.65, z: sofaApproachZ }, 'console', [10, 18]),
+    sitPoi('sofa-2', { x: p.sofa.x + 0.65, z: sofaSeatZ }, 0.42, 0, { x: p.sofa.x + 0.65, z: sofaApproachZ }, 'console', [10, 18]),
     sitPoi('armchair-1', { x: p.armchairs[0].x - 0.05, z: p.armchairs[0].z }, 0.42, PI / 2, { x: -10.25, z: p.armchairs[0].z }, 'relax', [8, 14]),
     sitPoi('armchair-2', { x: p.armchairs[1].x + 0.05, z: p.armchairs[1].z }, 0.42, -PI / 2, { x: -6.95, z: p.armchairs[1].z }, 'relax', [8, 14]),
     sitPoi('beanbag', { x: p.beanbag.x, z: p.beanbag.z }, 0.3, yawTowards(p.beanbag, p.loungeRug), { x: -7.05, z: 6.4 }, 'relax', [8, 14]),
