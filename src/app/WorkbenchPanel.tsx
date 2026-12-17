@@ -10,6 +10,7 @@ import type { WorkbenchInfo, WorkConversation, WorkSession } from '../../shared/
 import { subscribeWorkbenchSession, workbenchRequest } from '../data/workbench.ts';
 import { TEAM } from '../../shared/team.ts';
 import { SOFTWARE_HOUSE_PROJECT } from '../../shared/software-house.ts';
+import { CENTRAL_PROJECT } from '../../shared/team.ts';
 import { alexStateContext, fetchSoftwareHouse } from '../data/software-house.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore, type ChatMessage } from '../state/store.ts';
@@ -122,6 +123,19 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
   useEffect(() => {
     if (selected) { try { localStorage.setItem('office-workbench-session', selected); } catch { /* private mode */ } }
   }, [selected]);
+
+  // Keep an unsent message per conversation so switching screens does not lose it.
+  useEffect(() => {
+    if (!selected) return;
+    try { setDraft(localStorage.getItem('office-workbench-draft:' + selected) || ''); } catch { /* private mode */ }
+  }, [selected]);
+  useEffect(() => {
+    if (!selected) return;
+    try {
+      if (draft) localStorage.setItem('office-workbench-draft:' + selected, draft);
+      else localStorage.removeItem('office-workbench-draft:' + selected);
+    } catch { /* private mode */ }
+  }, [draft, selected]);
 
   useEffect(() => {
     if (project && !sidebarOpen) inputRef.current?.focus({ preventScroll: true });
@@ -318,6 +332,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
       }
       await api(`/sessions/${sessionID}/messages`, info.token, { message, agent, ...(system ? { system } : {}) });
       setDraft(''); setAwaiting(true); setAtBottom(true);
+      try { localStorage.removeItem('office-workbench-draft:' + sessionID); } catch { /* private mode */ }
       if (awaitingTimer.current) clearTimeout(awaitingTimer.current);
       awaitingTimer.current = setTimeout(() => { awaitingTimer.current = null; setAwaiting(false); }, 4000);
       await loadInfo();
@@ -452,7 +467,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
             <label htmlFor="work-project" className="text-[11px] text-ink-400">{label('Projeto', 'Project')}</label>
             <select id="work-project" value={project} className={field} disabled={sending} onChange={(event) => selectProject(event.target.value)}>
               <option value="">{label('Selecione um projeto', 'Select a project')}</option>
-              {info.projects?.filter(p => showArchived || !p.archivedAt || p.name === project).map((p) => <option key={p.name} value={p.name}>{projectTitle(p.name)}{p.archivedAt ? ' (arquivado)' : ''}</option>)}
+              {info.projects?.filter(p => showArchived || !p.archivedAt || p.name === project).filter(p => ![SOFTWARE_HOUSE_PROJECT, CENTRAL_PROJECT].includes(p.name) || p.name === project).map((p) => <option key={p.name} value={p.name}>{projectTitle(p.name)}{p.archivedAt ? ' (arquivado)' : ''}</option>)}
             </select>
 
             <label className="mt-2 flex gap-2 text-xs text-ink-300"><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} />{label('Mostrar arquivados', 'Show archived')}</label>

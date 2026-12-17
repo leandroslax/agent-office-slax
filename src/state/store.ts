@@ -360,9 +360,13 @@ export function matchesStatus(agent: Pick<AgentSnapshot, 'state' | 'currentTask'
 /** True when an agent passes the current project/session filters. */
 export function matchesFilters(agent: AgentSnapshot, filters: Filters): boolean {
   if (!matchesStatus(agent, filters.status)) return false;
-  // The 23 AI Software House employees are company-level and stay visible under every
-  // project filter; only legacy project agents are filtered by project.
-  if (filters.project && agent.projectName !== filters.project && !agent.managed) return false;
+  // The company (23 employees) is its own view: it appears only under the explicit
+  // software-house project, never mixed into the user's projects or the 'Todos' filter.
+  if (agent.managed) return filters.project === 'software-house';
+  // The Central de projetos is a meta workspace, not a created project; it is reached
+  // through the Central button and is excluded from the 'Todos' overview.
+  if (agent.projectName === 'central-projetos' && !filters.project) return false;
+  if (filters.project && agent.projectName !== filters.project) return false;
   if (filters.session && agent.sessionId !== filters.session) return false;
   return true;
 }

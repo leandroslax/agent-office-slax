@@ -195,3 +195,10 @@ Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 t
 - Os banners “Acesso total ativo” não ficam mais empilhados sobre o 3D. O topo agora tem o botão **Avisos** com contador; o popover lista as sessões com acesso total, permite revogar e, para sessões comuns, abrir a conversa.
 - Os cartões de **pedido de permissão** continuam na tela porque exigem decisão imediata.
 - Testes atualizados: o aviso de acesso total é verificado na área de Avisos, e o “Permitir tudo” continua validado pelo request de `access`.
+
+## 19. Separação de projetos e visibilidade dos agentes (17/12/2026 02:45 UTC)
+
+- **Empresa separada:** os 23 da AI Software House agora só aparecem no filtro `software-house`; não entram em “Todos” nem nos projetos do usuário. “Central de projetos” também não é misturado no visão geral.
+- **3D:** somente agentes ativos aparecem no escritório; ociosos/disponíveis ficam no painel/lista, não no piso.
+- **Projetos criados:** `central-projetos` e `software-house` são internos e não aparecem na lista de projetos do Workbench; o “Site Legal”, que estava como subpasta do Central, virou projeto próprio `/workspace/site-legal`.
+- **Chat do Alex:** rascunho persistido por conversa e histórico carregado até 300 mensagens; trocar de tela não perde o texto/histórico recente.

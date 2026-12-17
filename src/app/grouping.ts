@@ -62,7 +62,7 @@ export function filterOptions(agents: AgentSnapshot[], filters: Filters): { proj
   const projects = new Set<string>();
   const sessions = new Map<string, string>();
   for (const a of agents) {
-    if (a.projectName) projects.add(a.projectName);
+    if (a.projectName && a.projectName !== 'central-projetos') projects.add(a.projectName);
     if (filters.project && a.projectName !== filters.project) continue;
     if (a.kind === 'main') sessions.set(a.sessionId, `${a.name} · ${a.shortId}`);
     else if (!sessions.has(a.sessionId)) sessions.set(a.sessionId, a.sessionId.slice(0, 8));

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { matchesFilters, useOfficeStore } from '../../state/store.ts';
+import { isActive } from '../../app/format.ts';
 import { animationsOn, animSpeed, useScene } from '../runtime.ts';
 import { Character } from './Character.tsx';
 import { PlayerAvatar } from '../fp/PlayerAvatar.tsx';
@@ -28,7 +29,7 @@ export function Characters() {
     };
   }, [crowd]);
 
-  const visible = useMemo(() => Object.values(agents).filter((a) => variant === 'preview' || (!archived.includes(a.projectName || '') && matchesFilters(a, filters) && a.workplace !== 'home')), [agents, filters, variant, archived]);
+  const visible = useMemo(() => Object.values(agents).filter((a) => variant === 'preview' || (!archived.includes(a.projectName || '') && matchesFilters(a, filters) && a.workplace !== 'home' && isActive(a.state))), [agents, filters, variant, archived]);
 
   useEffect(() => {
     const keys = new Set(visible.map((a) => a.key));

@@ -43,7 +43,7 @@
   funcionários presenciais. Os outros 13 são home office, marcados na sidebar,
   topbar, detalhe e dashboard; não são desenhados no piso 3D. A hierarquia é
   operacionalmente garantida pela orquestração, não por delegação nativa aninhada.
-- **Status em 17/12/2026 02:35 UTC:** Office `.18` publicado. Os avisos **“Acesso total ativo”** saíram do 3D e foram para o topo, atrás do botão **Avisos** com contador e popover de revogação/abertura de conversa. Na tela ficam apenas o 3D e os pedidos de permissão que exigem ação. Filtro de status do `.17` mantido; Service Desk público em `sd.slax.com.br` sem login.
+- **Status em 17/12/2026 02:45 UTC:** Office `.19` publicado. Separação: os 23 da Software House aparecem só no filtro `software-house` (não em “Todos” nem nos projetos do usuário); Central de projetos/Software House saem da lista de projetos do Workbench; somente agentes ativos aparecem no 3D. O “Site Legal” foi movido de `central-projetos/site-legal` para `/workspace/site-legal` e registrado como projeto. Chat do Alex mantém rascunho por conversa e carrega até 300 mensagens. Service Desk permanece em `sd.slax.com.br`.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`

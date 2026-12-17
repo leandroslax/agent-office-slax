@@ -172,13 +172,18 @@ describe('grouping', () => {
     expect(groupAgents(agents, { project: 'nope', session: null })).toEqual([]);
   });
 
-  it('keeps managed company employees visible under another project filter', () => {
+  it('shows the 23 company employees only in the software-house view, never mixed into user projects or Todos', () => {
     const company = agent({ key: 'c:sw', sessionId: 'sw', name: 'Lucas', projectName: 'software-house', managed: true });
     const legacy = agent({ key: 'c:legacy', sessionId: 'legacy', name: 'Ada', projectName: 'servide-desk' });
-    const groups = groupAgents([company, legacy], { project: 'servide-desk', session: null });
-    expect(groups.map((group) => group.project)).toEqual(['servide-desk', 'software-house']);
-    expect(groups.find((group) => group.project === 'software-house')?.agentCount).toBe(1);
-    expect(groups.find((group) => group.project === 'servide-desk')?.agentCount).toBe(1);
+    const underLegacy = groupAgents([company, legacy], { project: 'servide-desk', session: null });
+    expect(underLegacy.map((group) => group.project)).toEqual(['servide-desk']);
+    expect(underLegacy[0].agentCount).toBe(1);
+    const underCompany = groupAgents([company, legacy], { project: 'software-house', session: null });
+    expect(underCompany.map((group) => group.project)).toEqual(['software-house']);
+    expect(underCompany[0].agentCount).toBe(1);
+    const all = groupAgents([company, legacy], { project: null, session: null });
+    expect(all.map((group) => group.project)).toEqual(['servide-desk']);
+    expect(all[0].agentCount).toBe(1);
   });
 
   it('filters agents by lifecycle state and by derived idle', () => {

@@ -799,7 +799,7 @@ export class Workbench {
       const session = targetID ? { ...registered, id: targetID } : registered;
       if (method === 'GET' && !match[2]) {
         const [messages, status, permissions, questions, children] = await Promise.all([
-          this.api(`/session/${session.id}/message?limit=80`, session.project),
+          this.api(`/session/${session.id}/message?limit=300`, session.project),
           this.api<Record<string, { type: string; attempt?: number; next?: number; message?: string }>>('/session/status', session.project),
           this.api<WorkPermission[]>('/permission', session.project), this.api<WorkQuestion[]>('/question', session.project),
           this.api<{ id: string; parentID?: string; directory?: string; title?: string }[]>(`/session/${session.id}/children`, session.project),
