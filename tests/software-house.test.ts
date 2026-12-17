@@ -238,6 +238,23 @@ describe('Software House operations', () => {
     expect(prompts.some((prompt) => prompt.text.includes(String(child.id)))).toBe(true);
   });
 
+  it('inherits the parent publication approval and promotes the child deploy task', async () => {
+    const project = await makeProject();
+    const parent = await makeTask('marina', 'bruno', project.id, { phase: 'deploy', title: 'Deploy do serviço' });
+    const parentState = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[] } }>().state;
+    const parentApproval = parentState.tasks.find((item) => item.id === parent.id)?.approvalId || '';
+    expect(parentApproval).toBeTruthy();
+    expect((await owner('approvals/' + parentApproval, { decision: 'approved' })).status).toBe(200);
+    const child = await makeTask('bruno', 'felipe', project.id, { phase: 'deploy', title: 'Dockerfiles', parentId: parent.id });
+    const before = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[] } }>().state;
+    const childTask = before.tasks.find((item) => item.id === child.id)!;
+    expect(childTask.approvalId).toBe(parentApproval);
+    expect(childTask.status).toBe('waiting');
+    await service.tick();
+    const after = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[] } }>().state;
+    expect(['ready', 'in_progress']).toContain(after.tasks.find((item) => item.id === child.id)?.status);
+  });
+
   it('lets only Alex record the owner decision and audits it as owner', async () => {
     const project = await makeProject();
     const task = await makeTask('marina', 'bruno', project.id, { title: 'Publicar serviço' });

@@ -216,16 +216,30 @@ export class SoftwareHouse {
     return task.dependencies.every((id) => this.state.tasks.find((item) => item.id === id)?.status === 'done');
   }
 
+  /** Nearest approval on this task or an ancestor (a publication approval covers its sub-tasks). */
+  private inheritedApproval(task: SHTask, includeSelf = true): SHApproval | undefined {
+    let cursor: SHTask | undefined = includeSelf ? task : (task.parentId ? this.state.tasks.find((item) => item.id === task.parentId) : undefined);
+    while (cursor) {
+      const approval = this.state.approvals.find((item) => item.id === cursor?.approvalId) || this.state.approvals.find((item) => item.taskId === cursor?.id);
+      if (approval) return approval;
+      cursor = cursor.parentId ? this.state.tasks.find((item) => item.id === cursor?.parentId) : undefined;
+    }
+    return undefined;
+  }
+
   private approvalReady(task: SHTask) {
     if (!task.requiresApproval) return true;
     const approval = this.state.approvals.find((item) => item.id === task.approvalId) || this.state.approvals.find((item) => item.taskId === task.id);
-    return approval?.status === 'approved';
+    if (approval?.status === 'approved') return true;
+    const inherited = this.inheritedApproval(task, false);
+    return inherited?.status === 'approved';
   }
 
   private approvalRejected(task: SHTask) {
     if (!task.requiresApproval) return false;
     const approval = this.state.approvals.find((item) => item.id === task.approvalId) || this.state.approvals.find((item) => item.taskId === task.id);
-    return approval?.status === 'rejected';
+    if (approval?.status === 'rejected') return true;
+    return this.inheritedApproval(task, false)?.status === 'rejected';
   }
 
   // ------------------------------------------------------------------------
@@ -420,6 +434,7 @@ export class SoftwareHouse {
       if (!this.state.settings.pauseDispatch) {
         this.transitionWaiting();
         await this.nudgeReviews();
+        this.promoteApprovedWaiting();
         await this.dispatchReady();
       }
       await this.refreshUsage();
@@ -557,6 +572,18 @@ export class SoftwareHouse {
         this.event('task.review_nudge', `Aviso de revisão enviado a ${shAgent(reviewer)?.name || reviewer} para ${all.length} tarefa(s).`, { agentId: reviewer });
         this.save();
       } catch { /* manager session busy or runner unavailable; retry later */ }
+    }
+  }
+
+  /** Promote approved deploy/critical tasks that were only waiting for their approval. */
+  private promoteApprovedWaiting() {
+    const now = this.now();
+    for (const task of this.state.tasks) {
+      if (task.status !== 'waiting' || !task.requiresApproval) continue;
+      if (!this.approvalReady(task) || !this.dependenciesDone(task)) continue;
+      if (this.childrenOf(task.id).some((child) => !['done', 'cancelled'].includes(child.status))) continue;
+      task.status = 'ready'; delete task.blockedReason; task.updatedAt = now;
+      this.event('task.ready', `${task.id} pronta para execução.`, { projectId: task.projectId, taskId: task.id });
     }
   }
 
@@ -797,7 +824,8 @@ export class SoftwareHouse {
         const requiresApproval = phase === 'deploy' || args.requiresApproval === true;
         const requestBacklog = args.status === 'backlog';
         const taskId = this.newId('tsk');
-        const approval = requiresApproval ? this.createApproval(actor.id, project.id, taskId, phase === 'deploy' ? 'Publicação em ambiente autorizado' : 'Operação crítica', title) : undefined;
+        const inherited = requiresApproval && parent ? this.inheritedApproval(parent) : undefined;
+        const approval = requiresApproval ? (inherited || this.createApproval(actor.id, project.id, taskId, phase === 'deploy' ? 'Publicação em ambiente autorizado' : 'Operação crítica', title)) : undefined;
         const dependenciesReady = dependencies.every((id) => this.task(id).status === 'done');
         const task: SHTask = {
           id: taskId, projectId: project.id, ...(parent ? { parentId: parent.id } : {}), title, description: str(args.description, 8000), phase,
@@ -898,6 +926,9 @@ export class SoftwareHouse {
             if (existing && existing.status === 'pending') return existing;
           }
         }
+        const parentTask = taskId ? this.task(taskId) : undefined;
+        const inherited = parentTask ? this.inheritedApproval(parentTask) : undefined;
+        if (inherited && inherited.action === action) return inherited;
         const approval = this.createApproval(actor.id, projectId, taskId, action, reason);
         if (taskId) { const task = this.task(taskId); task.requiresApproval = true; task.approvalId = approval.id; if (['backlog', 'ready', 'waiting'].includes(task.status)) { task.status = 'waiting'; task.blockedReason = 'Aguardando aprovação humana.'; } task.updatedAt = this.now(); }
         this.save(); this.requestTick();

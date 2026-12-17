@@ -3,7 +3,7 @@ services:
     build:
       context: .
       target: runtime
-    image: agent-office-3d:software-house-20261217.12
+    image: agent-office-3d:software-house-20261217.13
     restart: unless-stopped
     init: true
     # Loopback-only bind is required for chat. Nginx is the sole public entry point.

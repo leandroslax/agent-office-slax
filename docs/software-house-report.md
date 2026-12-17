@@ -156,3 +156,10 @@ Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 t
 - **Correção:** nova ferramenta `softwarehouse_decide_approval`, exclusiva do Alex, exige a confirmação explícita do proprietário e grava a decisão com `decidedBy: owner`; o prompt proíbe afirmar registro sem chamar a ferramenta e conferir o estado.
 - **Revisão parada:** após 3 avisos sem decisão, o revisor da tarefa passa automaticamente para o gestor do revisor (Rafael → Marina → Alex), com `task.review_escalated`; o sistema não abandona mais a revisão em `lastError`.
 - **Testes:** 15 testes no módulo Software House; cobertura de aprovação (Marina bloqueada, Alex autorizado) e escalonamento Rafael → Marina.
+
+## 13. Aprovação herdada e promoção (17/12/2026 00:45 UTC)
+
+- O Bruno criou três subtarefas de deploy que geraram três aprovações duplicadas, apesar da aprovação do pai `54d885`.
+- Correção: subtarefas herdam a aprovação do ancestral (`approvalId` do pai), não criam nova aprovação; `request_approval` reutiliza a aprovação herdada.
+- Tarefas de deploy/críticas que estavam em `waiting` só por aprovação são promovidas automaticamente para `ready` quando a aprovação é concedida, sem depender de ação manual da gestão.
+- Teste adicionado: aprovação do pai → subtarefa herda → é promovida e despachada.
