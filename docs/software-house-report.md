@@ -209,3 +209,9 @@ Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 t
 - **Alvo de publicação:** o caminho registrado no projeto (`repo`/`url`) passa a ser permitido somente em tarefa de deploy autorizada; outros diretórios externos continuam proibidos. O projeto Aurora Coffee foi apontado para `/home/ubuntu/projects/site` e `https://coffee.slax.com.br`.
 - **Motivo de espera:** `SHAgentStatus.waitingReason` e o `stateReason` do engine deixam de usar o rótulo genérico `software-house.permission`; mostram bloqueio (ex.: acesso negado), tarefas-filhas, aprovação pendente/rejeitada, dependências, revisão ou erro do provedor. A sidebar, o Home Office e o painel de detalhes exibem o motivo.
 - **Testes:** novo caso de autoaprovação de deploy e de motivo real para agentes bloqueados/aguardando.
+
+## 21. Correção do loop de revisão (17/12/2026 09:45 UTC)
+
+- **Problema:** o `nudgeReviews` considerava o revisor “travado” quando a sessão estava ocupada e a tarefa de revisão não estava atribuída a ele; abortava o turno do revisor a cada 45s. Como a revisão e o chat do proprietário usam a mesma sessão do Alex, as mensagens do proprietário também apareciam como `Aborted` (`MessageAbortedError`).
+- **Correção:** após enviar o prompt de revisão, o revisor tem uma janela de `reviewTurnMs` (padrão 5 min) para concluir o turno antes de qualquer handoff. O revisor do topo (sem gestor) continua recebendo a validação após o limite de três avisos, em vez de a tarefa ficar abandonada.
+- **Testes:** novos casos garantem que um revisor ativo não é abortado e que o topo recebe nova validação.

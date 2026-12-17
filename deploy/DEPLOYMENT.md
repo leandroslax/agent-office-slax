@@ -43,7 +43,7 @@
   funcionários presenciais. Os outros 13 são home office, marcados na sidebar,
   topbar, detalhe e dashboard; não são desenhados no piso 3D. A hierarquia é
   operacionalmente garantida pela orquestração, não por delegação nativa aninhada.
-- **Status em 17/12/2026 08:55 UTC:** Office `.20` publicado. **Deploy automático** (padrão ligado, autorização permanente do proprietário) registra aprovação de publicação automaticamente e a equipe segue até o deploy; o proprietário pode desligar na aba de configurações. O alvo de publicação registrado no projeto (`repo`/`url`) é permitido somente em deploy autorizado. O status “Aguardando” agora mostra o motivo real (tarefa bloqueada, tarefas-filhas, aprovação, dependência, revisão ou erro do provedor) em vez de `software-house.permission`.
+- **Status em 17/12/2026 09:45 UTC:** Office `.21` publicado. Corrigido o loop de revisão: o revisor não é mais abortado após 45s enquanto está revisando (ganha `reviewTurnMs`, padrão 5 min), e o revisor do topo (Alex), que não tem gestor para escalar, continua recebendo a validação em vez de ficar abandonado. A tarefa `tsk_mxried6c` dos SVGs críticos será validada para destravar design/deploy.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`

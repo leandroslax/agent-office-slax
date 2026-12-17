@@ -64,6 +64,7 @@ const owner = async (route: string, body: Record<string, unknown>, token = CHAT)
 });
 type TaskLike = {
   reviewNudges?: number;
+  reviewNudgeAt?: number;
   lastError?: string;
   reviewerId?: string; id: string; status: string; parentId?: string; approvalId?: string; title: string };
 const makeProject = async () => (await mcp('create_project', { agent: 'alex', name: 'demo-web', title: 'Demo Web', brief: 'Projeto de validação.' })).result as { id: string; name: string };
@@ -325,6 +326,34 @@ describe('Software House operations', () => {
     const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { events: { type: string }[] } }>().state;
     expect(state.events.some((event) => event.type === 'task.review_handoff')).toBe(true);
     expect(statuses.get('marina')).toBe('idle');
+  });
+
+  it('does not abort a reviewer that is actively finishing a review turn', async () => {
+    const project = await makeProject();
+    const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'Teste para revisão ativa' });
+    await mcp('update_task', { agent: 'bruno', taskId: task.id, status: 'in_progress' });
+    await mcp('complete_task', { agent: 'bruno', taskId: task.id, summary: 'Teste feito.', evidence: { tests: [{ command: 'test', result: 'passed', summary: 'ok' }] } });
+    statuses.set('marina', 'busy');
+    (service as unknown as { reviewPromptAt: Map<string, number> }).reviewPromptAt.set('marina', Date.now());
+    (service as unknown as { options: { managerHandoffMs?: number } }).options.managerHandoffMs = 1;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { events: { type: string }[] } }>().state;
+    expect(state.events.some((event) => event.type === 'task.review_handoff')).toBe(false);
+    expect(statuses.get('marina')).toBe('busy');
+  });
+
+  it('keeps retrying validation at the top reviewer after the nudge cap', async () => {
+    const project = await makeProject();
+    const task = await makeTask('alex', 'marina', project.id, { phase: 'test', title: 'Revisão no topo' });
+    await mcp('update_task', { agent: 'marina', taskId: task.id, status: 'in_progress' });
+    await mcp('complete_task', { agent: 'marina', taskId: task.id, summary: 'Pronto.', evidence: { files: ['index.html'] } });
+    const internal = (service as unknown as { state: { tasks: TaskLike[] } }).state.tasks.find((item) => item.id === task.id)!;
+    internal.reviewNudges = 3; internal.reviewNudgeAt = Date.now() - 10_000; internal.lastError = 'Aguardando validação do gestor após três avisos.';
+    (service as unknown as { options: { reviewTurnMs?: number } }).options.reviewTurnMs = 1;
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { events: { type: string }[] } }>().state;
+    expect(state.events.some((event) => event.type === 'task.review_nudge')).toBe(true);
   });
 
   it('does not let an unrelated waiting task block a ready task for the same specialist', async () => {

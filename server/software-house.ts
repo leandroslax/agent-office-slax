@@ -68,6 +68,8 @@ export interface SoftwareHouseOptions {
   now?: () => number;
   tickMs?: number;
   managerHandoffMs?: number;
+  /** How long a recently prompted reviewer is allowed to finish the review turn. */
+  reviewTurnMs?: number;
 }
 
 interface TickStatus { at: number; status: string }
@@ -82,6 +84,7 @@ export class SoftwareHouse {
   private closed = false;
   private statusCache = new Map<string, TickStatus>();
   private lastPromptAt = new Map<string, number>();
+  private reviewPromptAt = new Map<string, number>();
   private lastUsageAt = 0;
 
   constructor(private readonly options: SoftwareHouseOptions) {
@@ -553,7 +556,11 @@ export class SoftwareHouse {
       list.push(task); groups.set(reviewer, list);
     }
     for (const [reviewer, all] of groups) {
-      const eligible = all.filter((task) => (task.reviewNudges || 0) < 3 && (!task.reviewNudgeAt || now - task.reviewNudgeAt > 90_000));
+      const topReviewer = !shAgent(reviewer)?.managerId;
+      // A top reviewer (Alex) has no manager to escalate to; keep retrying the validation
+      // instead of abandoning the review forever after three attempts.
+      const eligible = all.filter((task) => ((task.reviewNudges || 0) < 3 && (!task.reviewNudgeAt || now - task.reviewNudgeAt > 90_000))
+        || (topReviewer && (!task.reviewNudgeAt || now - task.reviewNudgeAt > (this.options.reviewTurnMs ?? 300_000))));
       for (const task of all) if ((task.reviewNudges || 0) >= 3) {
         // Escalation instead of abandoning a review forever: after three nudges the
         // reviewer's manager becomes the reviewer. Marina -> Alex -> owner.
@@ -574,7 +581,11 @@ export class SoftwareHouse {
         // the next tick re-sends the review prompt.
         const busyOwnTask = this.state.tasks.some((item) => item.assigneeId === reviewer && item.status === 'in_progress');
         const lastActivity = Math.max(...all.map((item) => item.reviewNudgeAt || item.updatedAt));
-        if (!busyOwnTask && now - lastActivity > (this.options.managerHandoffMs ?? 45_000)) {
+        const promptedAt = this.reviewPromptAt.get(reviewer) || 0;
+        // The reviewer is allowed to finish the review turn started by the review prompt.
+        // Previously this aborted the session after 45s even while the review was running.
+        const activelyReviewing = promptedAt > 0 && now - promptedAt < (this.options.reviewTurnMs ?? 300_000);
+        if (!busyOwnTask && !activelyReviewing && now - lastActivity > (this.options.managerHandoffMs ?? 45_000)) {
           const stuck = this.options.workbench.findEmployeeSession(reviewer);
           if (stuck) {
             try {
@@ -592,9 +603,11 @@ export class SoftwareHouse {
       try {
         await this.options.workbench.promptEmployee(session.id, prompt);
         this.lastPromptAt.set(reviewer, now);
+        this.reviewPromptAt.set(reviewer, now);
         this.statusCache.set(reviewer, { at: now, status: 'busy' });
-        for (const task of all) if ((task.reviewNudges || 0) < 3) {
-          task.reviewNudgeAt = now; task.reviewNudges = (task.reviewNudges || 0) + 1; task.updatedAt = now;
+        for (const task of all) {
+          if ((task.reviewNudges || 0) < 3) task.reviewNudges = (task.reviewNudges || 0) + 1;
+          task.reviewNudgeAt = now; task.updatedAt = now;
         }
         this.event('task.review_nudge', `Aviso de revisão enviado a ${shAgent(reviewer)?.name || reviewer} para ${all.length} tarefa(s).`, { agentId: reviewer });
         this.save();
