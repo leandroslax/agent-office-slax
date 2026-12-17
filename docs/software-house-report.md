@@ -1,0 +1,138 @@
+# AI Software House — relatório técnico de entrega e validação
+
+**Data:** 17/12/2026 (UTC)
+**Status geral:** fundação, operação, 3D e **validação real concluídos**; entrega geral ainda **não encerrada** por duas pendências de operação listadas abaixo.
+
+## 1. Resumo
+
+O Agent Office 3D foi transformado em uma **AI Software House** operando sobre o OpenCode/NVIDIA existente, sem recriar a base. A empresa tem **23 agentes nomeados**, hierarquia explícita, orquestração persistente, aprovações, auditoria, dashboard e chat oficial com **Alex**.
+
+O proprietário decidiu, após a implementação, que **parte dos agentes ficaria em home office** e que não era necessário estruturar salas por departamento. O resultado final é:
+
+- **10 funcionários presenciais** nas 10 mesas originais do Agent Office 3D.
+- **13 em home office**, marcados na sidebar, topbar, detalhe e dashboard, sem cenário 3D de home office.
+- **23 sessões persistentes** e 23 funcionários orquestrados, independentemente de estarem presenciais ou remotos.
+
+A validação de ponta a ponta foi feita com um projeto web simples real, criado pelo Alex via MCP, delegado e executado pelos agentes, validado por gestores e pelo proprietário no board.
+
+## 2. Agentes participantes da validação
+
+- **Alex** — criou o projeto e a tarefa-mãe; aprovou a entrega final.
+- **Marina** — coordenação, tarefas-filhas e aprovação do teste.
+- **Rafael** — coordenação técnica, implementação/aprovação do HTML.
+- **Sofia** — coordenação de produto/documentação, aprovação do README.
+- **Bruno** — coordenação de qualidade, aprovação do teste.
+- **Lucas** — implementou `index.html`.
+- **Clara** — redigiu `README.md`.
+- **Thiago** — criou e executou `test_validation.sh`.
+
+Os demais funcionários permanecem no catálogo dos 23 e na operação da empresa.
+
+## 3. Funcionalidades entregues
+
+- **23 agentes nomeados** com papel, responsabilidades, competências, limites, instruções, gestor direto e permissões individuais.
+- Hierarquia: Alex → Marina → Rafael/Sofia/Bruno → especialistas.
+- **Orquestração própria** sobre sessões OpenCode persistentes: fila, dependências, concorrência configurável, timeout, tentativas, evidências, validação pelo gestor, aprovação do proprietário e auditoria.
+- **MCP `softwarehouse`** com 13 ferramentas operacionais, usado pelos 23 agentes; `task` nativo negado.
+- **Dashboard Software House**: organograma, projetos, Kanban, agentes, atividades, decisões, erros/bloqueios, aprovações, consumo, entregas e chat com Alex.
+- **Alex** como canal oficial do proprietário; botão **Perguntar ao Alex** no topo, no aviso dos workers e no chat de agente ocupado. Os 22 funcionários não têm chat direto por desenho.
+- **Governança**: aprovações individuais das sessões ocultas (Allow/Deny, sem full access), aprovação de publicação, interrupção de tarefa, pausa do despacho, decisões e auditoria.
+- **Prevenção de loops**: handoff de gestor com filhas abertas; guard de revisor preso; scheduler não considera `waiting`/`review` como ocupação.
+- **Persistência** de estado, tarefas, sessões e evidências em `~/.agent-office-3d/software-house.json`; sobrevive a reinícios do Office e do runner.
+- **3D**: 10 presenciais nas mesas originais, cores por departamento, cargo, tarefa e estado; 13 home office fora do piso, com marcação explícita; 23 sessões persistentes.
+- **Preservação**: Central de projetos, equipe de 6 papéis, Workbench, projetos legados e OpenCode/NVIDIA continuam operando.
+
+## 4. Validação real
+
+**Projeto:** `software-house-demo`
+**Caminho absoluto:** `/workspace/software-house/projects/software-house-demo`
+**ID:** `prj_mxqvndvd_2a5df8`
+**Status:** `completed`
+
+Entregáveis:
+
+- `index.html` — página estática com “AI Software House OK”.
+- `README.md` — descrição e instruções de abertura/validação.
+- `test_validation.sh` — teste automatizado.
+
+Evidência registrada:
+
+- Teste `test_validation.sh` executado com **passed**, exit code 0, validando o texto “AI Software House OK”.
+- Cadeia de aprovação: Thiago → Bruno → Marina → Alex.
+- Projeto fechado com os três entregáveis e nota de validação.
+
+O projeto é estático e não expõe porta pública; a URL de operação da empresa é a do Agent Office.
+
+## 5. Testes e publicação
+
+- `npm run check`: **458 testes aprovados, 2 ignorados**, incluindo lint, TypeScript, build do app, servidor e páginas.
+- Docker `verify`: build verificado; imagem `.10`.
+- Contêiner: `agent-office-3d-office-1`, imagem `agent-office-3d:software-house-20261217.10`, saudável.
+- Runner systemd: `agent-office-runner.service` ativo.
+- OpenCode `127.0.0.1:14522`; fila NVIDIA `127.0.0.1:4097`; Office `127.0.0.1:14521`.
+- Fonte EC2: `/opt/agent-office-3d`; Mac: `/Users/leandrosantos/Documents/ChatGPT/AgentsOffice/agent-office-3d`.
+- Repositório: `https://github.com/leandroslax/agent-office-slax.git`, branch `codex/web-opencode-chat`.
+- Commit da configuração atual: `7c7f76a` (documentação pode ter commits posteriores).
+- URL: `https://office.slax.com.br/#/office` (Basic Auth do Nginx).
+
+Evidências visuais:
+
+- `docs/evidence/ask-alex-owner-channel.png`
+- `docs/evidence/software-house-home-office-3d.png`
+- `docs/evidence/software-house-home-office-dashboard.png`
+
+## 6. Operação
+
+Iniciar/recriar o Office:
+
+```bash
+cd /opt/agent-office-3d
+sudo docker compose -f compose.ec2.yaml up -d
+```
+
+Parar/reiniciar o Office:
+
+```bash
+cd /opt/agent-office-3d
+sudo docker compose -f compose.ec2.yaml stop office
+sudo docker compose -f compose.ec2.yaml restart office
+```
+
+Runner OpenCode:
+
+```bash
+sudo systemctl status agent-office-runner
+sudo systemctl restart agent-office-runner
+```
+
+Aplicar o instalador seguro de OpenCode (requer janela ociosa; cria backup e restaura em falha):
+
+```bash
+sudo python3 /opt/agent-office-3d/scripts/apply-team-when-idle.py
+```
+
+Estado da empresa: `/home/ubuntu/.agent-office-3d/software-house.json`
+Token MCP: `/home/ubuntu/.agent-office-3d/software-house-token` (modo 0600)
+Config ativa do runner: `/opt/agent-office-host/config/opencode/opencode.json`
+Backups: `/opt/agent-office-3d/backups/software-house-pre-20261217` e `/opt/agent-office-3d/backups/team-*`
+
+## 7. Pendências reais (não considerar a entrega encerrada)
+
+1. **Configuração `c213979` do runner:** prompts de handoff/base prompt e `softwarehouse_*: deny` global para os agentes legados. Está preparada no código/instalador, mas não foi aplicada porque o Linus mantém sessão ativa em `servide-desk`; o instalador aguarda janela ociosa.
+2. **Service Desk SLAX** (projeto separado `servicedesk-slax`): backend/frontend em fila; a publicação aguarda aprovação do proprietário; há um comando amplo pendente (`node server.js` + `pkill -f "node server.js"`) que não foi aprovado automaticamente por poder atingir outros processos.
+3. **Worktrees/isolamento de edição** por tarefa: evolução futura; hoje os agentes compartilham o diretório do projeto.
+4. **3D por departamentos** foi substituído por decisão do proprietário por **10 presenciais + 13 home office**, sem salas/ala departamental.
+
+## 8. Limitações conhecidas
+
+- O OpenCode 1.19.6 não suporta delegação nativa aninhada; a hierarquia é garantida pela orquestração/MCP.
+- O custo em USD pode não ser preenchido pela NVIDIA; tokens são registrados quando disponíveis.
+- O chat direto dos 22 funcionários permanece desativado por desenho; Alex é o canal do proprietário.
+- O chat de um agente legado (ex.: Linus) fica bloqueado enquanto a própria sessão executa um turno; use **Interromper** ou **Perguntar ao Alex**.
+- O projeto de validação é estático, sem servidor/porta próprios.
+
+## 9. Conclusão
+
+A AI Software House está implementada, publicada e **validada com um projeto real**. O proprietário já pode consultar status, pedir mudanças, aprovar/negar permissões, acompanhar tarefas e conversar com Alex.
+
+A entrega **não está globalmente encerrada** enquanto a configuração `c213979` do runner e as decisões do Service Desk SLAX não forem concluídas.
