@@ -53,6 +53,20 @@ export const SH_OFFICE_DESK_BY_AGENT: Readonly<Record<string, number>> = Object.
   SH_AGENTS.filter((agent) => agent.workplace === 'office').map((agent, index) => [agent.id, index]),
 );
 
+/** Idle lounge visits: a short rotating window, at most two idle visitors. */
+export const LOUNGE_VISIT_INTERVAL_MS = 20 * 60_000;
+export const LOUNGE_VISIT_WINDOW_MS = 6 * 60_000;
+export const LOUNGE_VISITOR_LIMIT = 2;
+export function loungeVisitorsAt(idleIds: readonly string[], now: number, limit = LOUNGE_VISITOR_LIMIT): string[] {
+  if (!idleIds.length || limit <= 0) return [];
+  const phase = ((now % LOUNGE_VISIT_INTERVAL_MS) + LOUNGE_VISIT_INTERVAL_MS) % LOUNGE_VISIT_INTERVAL_MS;
+  if (phase >= LOUNGE_VISIT_WINDOW_MS) return [];
+  const slot = Math.floor(now / LOUNGE_VISIT_INTERVAL_MS);
+  const count = Math.min(limit, idleIds.length);
+  const start = ((slot % idleIds.length) + idleIds.length) % idleIds.length;
+  return Array.from({ length: count }, (_, index) => idleIds[(start + index) % idleIds.length]);
+}
+
 export const SH_DEPARTMENTS: readonly SHDepartment[] = [
   { id: 'executive', title: 'Diretoria executiva', short: 'Diretoria', description: 'Interlocução com o proprietário, prioridades e apresentação de resultados.', color: '#f6c177' },
   { id: 'project-management', title: 'Gerenciamento de projetos', short: 'Projetos', description: 'Escopo, cronograma, dependências, riscos e acompanhamento das entregas.', color: '#7dd3fc' },

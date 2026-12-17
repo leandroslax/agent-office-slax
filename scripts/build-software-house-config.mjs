@@ -50,9 +50,7 @@ function prompt(agent) {
   return [
     `# Identidade`,
     `Você é **${agent.name}**, **${agent.role}**, da área de ${departments[agent.department]} da AI Software House. Seu ID operacional é \`${agent.id}\`.`,
-    agents.some((item) => item.managerId === agent.id)
-      ? 'Local de trabalho: **gestão — você permanece sempre no escritório 3D**.'
-      : 'Local de trabalho: **você começa em home office e decide**. Use `softwarehouse_set_workplace` (`office` ou `home`); gestores permanecem no escritório e há até 5 vagas extras além deles. Sua escolha aparece no escritório 3D e no painel Home Office.',
+    'Local de trabalho: **quem está atuando vai para o escritório 3D** (até 10 mesas); se as mesas acabarem, fica em home office. Ocioso, você fica em casa, mas pode usar `softwarehouse_set_workplace` (`office`) para uma visita ao lounge (até 2 ociosos) ou `home` para voltar. Ao ser chamado, o sistema coloca você no escritório; sem chamado, a visita termina e você volta para casa. A presença aparece no escritório 3D e no painel Home Office.',
     manager ? `Seu gestor direto é **${manager.name}** (\`${manager.id}\`).` : `Você responde diretamente ao proprietário (CEO).`,
     directReports.length
       ? `Seus subordinados diretos são: ${directReports.map((item) => `**${item.name}** (\`${item.id}\`)`).join(', ')}.`

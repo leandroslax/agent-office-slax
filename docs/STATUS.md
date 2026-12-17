@@ -1,13 +1,13 @@
 # AI Software House — estado atual
 
-**Atualizado:** 17/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.60` · **Código:** `main` (`139742c` + correções `.58`/`.59`/`.60`) · **Validação:** `npm run check` → **529 testes aprovados, 2 ignorados**
+**Atualizado:** 17/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.61` · **Código:** `main` (`139742c` + correções `.58`–`.61`) · **Validação:** `npm run check` → **529 testes aprovados, 2 ignorados**
 
 ## O que está no ar
 
 - **23 agentes nomeados**, **6 departamentos**, hierarquia **Alex → Marina → Rafael/Sofia/Bruno → especialistas**. Catálogo detalhado: [AGENTES.md](AGENTES.md).
 - **Autonomia permanente (`.57`):** Modo Autônomo ativo; Acesso total dos 23; permissões técnicas sensíveis autoaprovadas; perguntas técnicas auto-respondidas; o prompt-base e o prompt de tarefa não pedem permissão técnica.
 - **Decisões de negócio irreversíveis/fora do escopo** continuam registradas para o proprietário; o proprietário pode revogar o Acesso total ou desligar o Modo Autônomo.
-- **Presença:** Alex, Marina, Rafael, Sofia e Bruno ficam no escritório quando há projeto ativo/pausado ou um gestor trabalhando; a equipe mínima (Camila e Isabela) e o time do projeto entram até o limite de 10 mesas.
+- **Presença:** somente quem está atuando ocupa as 10 mesas; quem atua e não consegue mesa fica em home office. Ociosos ficam em casa, com visitas ocasionais ao lounge (até 2; 6 min a cada 20). Não há equipe mínima permanente nem gestor fixo no escritório.
 - **Fluxo web:** requisitos → design → build → QA proporcional → deploy verificado → validação pós-publicação → entrega. Líderes recebem a tarefa; o **dono da fase** é acionado como filho automático (QA → Thiago; deploy → Felipe; pós-deploy → Renata; design → Julia; docs → Clara etc.) e o líder revisa. Deploy sempre antes do pós-deploy.
 - **Avisos + balão:** permissões, perguntas e aprovações aparecem no Avisos/3D e podem ser resolvidas no painel do agente (`.55`), no chat do agente (`.56`) ou no Avisos. Com a autonomia `.57`, o que é técnico não bloqueia.
 - **Arquivamento:** projetos concluídos podem ser arquivados e saem do quadro/recursos; a entrega e o site são preservados.
@@ -23,6 +23,7 @@
 
 | Imagem | Entrega |
 | --- | --- |
+| `.61` | Presença dinâmica: só quem atua ocupa mesas; excedente home; ociosos em casa com visitas ao lounge; sem equipe mínima forçada. |
 | `.60` | Painel 1–8; fila NVIDIA `NVIDIA_QUEUE_CONCURRENCY` (padrão 1) e fallback `NVIDIA_FALLBACK_MODEL` opcional (padrão desligado). |
 | `.59` | Auto-closeout usa o deploy concluído (ignora tentativas canceladas); listas/filtros e Home Office priorizam quem está trabalhando. |
 | `.58` | Corrige o loop de roteamento de especialistas após filha concluída; o projeto volta a fechar e o auto-closeout consegue registrar a entrega. |

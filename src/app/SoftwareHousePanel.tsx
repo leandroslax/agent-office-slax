@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  SH_AGENTS, SH_AGENT_STATE_LABEL, SH_DEFAULT_SETTINGS, SH_DEPARTMENTS, SH_MINIMUM_ANALYST_IDS, SH_MINIMUM_COORDINATOR_IDS, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_STATUS_LABEL, SH_TASK_STATUSES,
+  SH_AGENTS, SH_AGENT_STATE_LABEL, SH_DEPARTMENTS, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_STATUS_LABEL, SH_TASK_STATUSES,
   shDepartment, shReports, shAgent,
   type SHAgentState, type SHAgentStatus, type SHDecision, type SHEvent, type SHProject, type SHState, type SHTask, type SHTaskStatus,
 } from '../../shared/software-house.ts';
@@ -357,7 +357,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
           </div>}
 
           {tab === 'people' && <div className="space-y-3">
-            <p className="rounded-lg border border-ink-700 bg-ink-950/40 px-3 py-2 text-xs text-ink-300"><strong className="text-ink-100">{(info?.agentStatuses || []).filter((status) => status.workplace === 'home').length} em home office</strong> · {(info?.agentStatuses || []).filter((status) => status.workplace === 'office').length} no escritório. A gestão permanece no escritório; os demais decidem via ferramenta. O 3D mostra o escritório e um painel Home Office.</p>
+            <p className="rounded-lg border border-ink-700 bg-ink-950/40 px-3 py-2 text-xs text-ink-300"><strong className="text-ink-100">{(info?.agentStatuses || []).filter((status) => status.workplace === 'home').length} em home office</strong> · {(info?.agentStatuses || []).filter((status) => status.workplace === 'office').length} no escritório. Quem está atuando ocupa as mesas; ociosos ficam em casa com visitas ocasionais ao lounge. O 3D mostra o escritório e um painel Home Office.</p>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {SH_AGENTS.map((agent) => {
               const status = statusMap.get(agent.id); const department = shDepartment(agent.department);
@@ -421,21 +421,8 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
                 ) : <p className="mt-2 text-[11px] text-ink-500">Nenhuma autorização persistente. Use as opções do cartão de permissão para criar.</p>}
               </section>
               <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3">
-                <h3 className="mb-2 text-sm font-semibold text-ink-100">Equipe mínima permanente (piso) e time de projetos</h3>
-                <p className="mb-2 text-[11px] text-ink-500">O piso é 1 coordenador + 2 analistas no escritório. Além dele, cada projeto ativo traz seu coordenador/gestor, pelo menos 2 analistas e os agentes com tarefas abertas; o total varia de 3 a 10 pessoas conforme o trabalho. Os demais ficam em home office e executam normalmente; membros indisponíveis são substituídos automaticamente.</p>
-                <div className="space-y-2">
-                  {[
-                    { label: 'Coordenador', value: (state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam).coordinatorId, options: SH_MINIMUM_COORDINATOR_IDS, set: (value: string) => ({ ...(state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam), coordinatorId: value }) },
-                    ...[0, 1].map((index) => ({ label: `Analista ${index + 1}`, value: (state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam).analystIds[index] || '', options: SH_MINIMUM_ANALYST_IDS, set: (value: string) => { const current = [...(state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam).analystIds]; current[index] = value; return { ...(state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam), analystIds: current }; } })),
-                  ].map((field) => (
-                    <label key={field.label} className="flex items-center gap-2 text-xs text-ink-400">
-                      <span className="w-24 shrink-0">{field.label}</span>
-                      <select value={field.value} disabled={!!busy} onChange={(event) => { void run('minimumTeam', async () => { await updateSoftwareHouseSettings({ minimumTeam: field.set(event.target.value) }); }); }} className="min-w-0 flex-1 rounded border border-ink-600 bg-ink-900 px-2 py-1 text-ink-100">
-                        {field.options.map((id) => <option key={id} value={id}>{shAgent(id)?.name || id} — {shAgent(id)?.role || id}</option>)}
-                      </select>
-                    </label>
-                  ))}
-                </div>
+                <h3 className="mb-2 text-sm font-semibold text-ink-100">Presença</h3>
+                <p className="mb-2 text-[11px] text-ink-500">Quem está atuando ocupa as 10 mesas; se todas estiverem ocupadas, fica em home office. Quem está ocioso fica em casa, mas pode visitar o lounge de vez em quando (até 2 agentes ociosos) para jogar/ficar à toa; se for chamado, vai para o escritório; se não, volta para casa. Não há equipe mínima permanente nem gestor fixo no escritório.</p>
                 <p className="mt-2 text-[11px] text-ink-500">No escritório agora ({officeAgents.length}): {officeAgents.map((agent) => shAgent(agent.agentId)?.name || agent.agentId).join(', ') || '—'}. Em home office: {23 - officeAgents.length}.</p>
               </section>
               <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3"><h3 className="mb-2 text-sm font-semibold text-ink-100">Controle do despacho</h3>

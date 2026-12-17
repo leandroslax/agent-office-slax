@@ -11,9 +11,9 @@ import { readBody } from './core/body.ts';
 import { headerValue, tokensEqual } from './core/security.ts';
 import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
 import {
-  SH_AGENTS, SH_DEFAULT_SETTINGS, SH_MANAGEMENT_IDS, SH_MCP_TOKEN_HEADER, SH_MINIMUM_ANALYST_IDS, SH_MINIMUM_COORDINATOR_IDS, SH_PHASES, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_QUEUE_TOOLS,
+  SH_AGENTS, SH_DEFAULT_SETTINGS, SH_MANAGEMENT_IDS, SH_MCP_TOKEN_HEADER, LOUNGE_VISITOR_LIMIT, loungeVisitorsAt, SH_PHASES, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_QUEUE_TOOLS,
   SH_STATUS_LABEL, SH_TASK_STATUSES,
-  shAgent, shCanCreateFor, shCanValidate, shDepartment, shIsManagement,
+  shAgent, shCanCreateFor, shCanValidate, shDepartment,
   type SHAgentState, type SHAgentStatus, type SHApproval, type SHDecision, type SHEvidence, type SHMcpTool, type SHPhase,
   type SHProject, type SHState, type SHTask, type SHTaskStatus, type SHTestResult, type SoftwareHouseView, type SHMetrics, type SHProjectDelivery, type SHWaitingTask, type SHBlockingTask,
   type SHSeedAgent,
@@ -76,6 +76,8 @@ export interface SoftwareHouseOptions {
   reviewTurnMs?: number;
   /** A busy session with no in-progress task for this long is considered stale. */
   staleBusyMs?: number;
+  /** Rotating idle lounge visits (default true; disable in focused tests). */
+  loungeVisits?: boolean;
 }
 
 interface TickStatus { at: number; status: string }
@@ -91,11 +93,9 @@ export class SoftwareHouse {
   private statusCache = new Map<string, TickStatus>();
   private lastPromptAt = new Map<string, number>();
   private reviewPromptAt = new Map<string, number>();
-  private lastMinimumTeam = '';
   private lastUsageAt = 0;
   private readonly blockedChildEscalations = new Map<string, number>();
   private readonly staleBusySince = new Map<string, number>();
-  private lastProjectTeam = '';
 
   constructor(private readonly options: SoftwareHouseOptions) {
     this.now = options.now || (() => Date.now());
@@ -268,7 +268,7 @@ export class SoftwareHouse {
       const live = session ? office.get(session.id) : undefined;
       // The OpenCode session can be working on the owner's chat/planning before a Software
       // House task exists. Surface that live state instead of showing the agent available.
-      const liveBusy = Boolean(live && state === 'available' && ['working', 'planning', 'reviewing', 'testing'].includes(live.state));
+      const liveBusy = Boolean(live && state === 'available' && ['working', 'planning', 'meeting', 'reviewing', 'testing'].includes(live.state));
       const effectiveState = liveBusy ? live!.state as SHAgentState : state;
       return { agentId: agent.id, state: effectiveState, ...(current ? { currentTaskId: current.id, currentTask: current.title } : {}),
         ...(waitingReason ? { waitingReason } : {}), ...(waitingFor.length ? { waitingFor } : {}), ...(blocking.length ? { blocking } : {}),
@@ -520,15 +520,6 @@ export class SoftwareHouse {
         if (typeof body.pauseDispatch === 'boolean') this.state.settings.pauseDispatch = body.pauseDispatch;
         if (typeof body.enabled === 'boolean') this.state.settings.enabled = body.enabled;
         if (typeof body.autoDeploy === 'boolean') this.state.settings.autoDeploy = body.autoDeploy;
-        if (body.minimumTeam !== undefined) {
-          const raw = obj(body.minimumTeam);
-          const coordinatorId = str(raw.coordinatorId, 64);
-          const analystIds = Array.isArray(raw.analystIds) ? [...new Set(raw.analystIds.map((id) => str(id, 64)))] : [];
-          if (!SH_MINIMUM_COORDINATOR_IDS.includes(coordinatorId)) throw new SHError(400, 'O coordenador da equipe mínima deve ser um gestor elegível.');
-          if (analystIds.length !== 2 || analystIds.some((id) => id === coordinatorId || !SH_MINIMUM_ANALYST_IDS.includes(id))) throw new SHError(400, 'A equipe mínima exige exatamente 2 analistas elegíveis e distintos.');
-          this.state.settings.minimumTeam = { coordinatorId, analystIds };
-          this.event('minimum_team.updated', 'Equipe mínima configurada pelo proprietário: ' + [coordinatorId, ...analystIds].map((id) => shAgent(id)?.name || id).join(', ') + '.', {});
-        }
         if (body.maxConcurrent !== undefined) {
           const value = Number(body.maxConcurrent);
           if (!Number.isFinite(value) || value < 1 || value > 8) throw new SHError(400, 'maxConcurrent deve ficar entre 1 e 8.');
@@ -545,7 +536,7 @@ export class SoftwareHouse {
           this.state.settings.taskTimeoutMs = Math.trunc(value);
         }
         this.save();
-        this.event('settings.updated', `${this.state.settings.pauseDispatch ? 'Despacho pausado pelo proprietário.' : 'Configuração operacional atualizada.'} Deploy automático: ${this.state.settings.autoDeploy ? 'ativado (autorização permanente de publicação)' : 'desativado'}. Equipe mínima: ${this.minimumTeamIds().map((id) => shAgent(id)?.name || id).join(', ')}.`);
+        this.event('settings.updated', `${this.state.settings.pauseDispatch ? 'Despacho pausado pelo proprietário.' : 'Configuração operacional atualizada.'} Deploy automático: ${this.state.settings.autoDeploy ? 'ativado (autorização permanente de publicação)' : 'desativado'}.`);
         this.requestTick();
         json(res, 200, { settings: this.state.settings }); return;
       }
@@ -679,114 +670,69 @@ export class SoftwareHouse {
     return state === 'error' || state === 'disconnected' || state === 'unknown';
   }
 
-  /**
-   * Permanent on-site minimum team: 1 coordinator + 2 analysts. Configured by the owner;
-   * unavailable members are substituted automatically from the same eligible pools.
-   */
-  private minimumTeamIds(): string[] {
-    const config = this.state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam;
-    const available = (id: string) => Boolean(shAgent(id)) && !this.agentTemporarilyUnavailable(id);
-    const coordinator = available(config.coordinatorId)
-      ? config.coordinatorId
-      : (SH_MINIMUM_COORDINATOR_IDS.find(available) || config.coordinatorId);
-    const analysts: string[] = [];
-    for (const id of config.analystIds) if (id !== coordinator && available(id) && !analysts.includes(id)) analysts.push(id);
-    for (const id of SH_MINIMUM_ANALYST_IDS) {
-      if (analysts.length >= 2) break;
-      if (id !== coordinator && available(id) && !analysts.includes(id)) analysts.push(id);
-    }
-    const team = [coordinator, ...analysts].slice(0, 3);
-    const signature = team.join(',');
-    if (this.lastMinimumTeam && signature !== this.lastMinimumTeam) {
-      this.event('minimum_team.updated', `Equipe mínima em exercício: ${team.map((id) => shAgent(id)?.name || id).join(', ')}.`, {});
-      this.save();
-    }
-    this.lastMinimumTeam = signature;
-    return team;
+  /** Working means an in-progress task, a pending review as reviewer, or a live session state. */
+  private isAgentWorking(agentId: string): boolean {
+    if (this.state.tasks.some((task) => task.assigneeId === agentId && task.status === 'in_progress')) return true;
+    if (this.state.tasks.some((task) => task.status === 'review' && this.reviewerOf(task) === agentId)) return true;
+    const session = this.options.workbench.findEmployeeSession(agentId);
+    if (!session) return false;
+    const live = this.options.engine.snapshot().agents.find((agent) => agent.sessionId === session.id);
+    return Boolean(live && ['working', 'planning', 'meeting', 'reviewing', 'testing'].includes(live.state));
+  }
+
+  /** Working agents in desk order: active tasks first, pending reviews next, then roster order. */
+  private workingAgentIds(): string[] {
+    const inProgress = new Set(this.state.tasks.filter((task) => task.status === 'in_progress').map((task) => task.assigneeId));
+    const reviews = new Set(this.state.tasks.filter((task) => task.status === 'review').map((task) => this.reviewerOf(task)).filter((id): id is string => Boolean(id)));
+    const score = (id: string) => (inProgress.has(id) ? 2 : 0) + (reviews.has(id) ? 1 : 0);
+    return SH_AGENTS.filter((agent) => this.isAgentWorking(agent.id))
+      .sort((a, b) => score(b.id) - score(a.id) || SH_AGENTS.findIndex((agent) => agent.id === a.id) - SH_AGENTS.findIndex((agent) => agent.id === b.id))
+      .map((agent) => agent.id);
+  }
+
+  /** The ten desks belong to working agents only; overflow working agents stay home. */
+  private workingOfficeIds(): string[] {
+    return this.workingAgentIds().filter((id) => !this.agentTemporarilyUnavailable(id)).slice(0, DESK_COUNT);
   }
 
   /**
-   * Project-aware on-site team, on top of the permanent minimum floor: every active project
-   * brings a coordinator/manager, at least two analysts and its agents with open tasks into
-   * the office, wherever the 10 desks allow. The number and names vary with the workload.
+   * Idle agents may visit the lounge (not a desk), at most two at a time. A manual
+   * set_workplace('office') adds a visitor; a rotating short window adds one or two
+   * occasional visitors. Working agents are never in this list.
    */
-  private projectOfficeIds(): string[] {
-    const required = new Set(this.minimumTeamIds());
-    const snapshot = this.options.engine.snapshot();
-    const managementWorking = SH_MANAGEMENT_IDS.some((id) => {
-      const session = this.options.workbench.findEmployeeSession(id);
-      if (!session) return false;
-      const live = snapshot.agents.find((agent) => agent.sessionId === session.id);
-      return Boolean(live && ['working', 'planning', 'reviewing', 'testing'].includes(live.state));
-    });
-    const projectInProgress = this.state.projects.some((project) => ['active', 'paused'].includes(project.status));
-    // Alex and every department lead stay on site while a project is in progress or one of
-    // them is working on a request (e.g. Alex reading the owner's prompt before creating it).
-    if (projectInProgress || managementWorking) for (const id of SH_MANAGEMENT_IDS) if (required.size < DESK_COUNT) required.add(id);
-    const activeProjects = this.state.projects
-      .filter((project) => project.status === 'active')
-      .sort((a, b) => (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9) || b.updatedAt - a.updatedAt);
-    for (const project of activeProjects) {
-      if (required.size >= DESK_COUNT) break;
-      const tasks = this.state.tasks.filter((task) => task.projectId === project.id);
-      const open = tasks.filter((task) => !['done', 'cancelled', 'backlog'].includes(task.status));
-      if (!open.length) continue;
-      const active = [...new Set(open.map((task) => task.assigneeId))].filter((id) => Boolean(shAgent(id)) && !this.agentTemporarilyUnavailable(id));
-      if (!active.length) continue;
-      const history = [...new Set(tasks.map((task) => task.assigneeId))].filter((id) => Boolean(shAgent(id)) && !this.agentTemporarilyUnavailable(id));
-      const preferredCoordinator = this.minimumTeamIds()[0];
-      const activeManagers = active.filter((id) => shIsManagement(id));
-      const parentManagers = [...new Set(open.filter((task) => !task.parentId && shIsManagement(task.assigneeId)).map((task) => task.assigneeId))];
-      const openByManager = activeManagers
-        .map((id) => ({ id, count: open.filter((task) => task.assigneeId === id).length }))
-        .sort((a, b) => b.count - a.count);
-      const coordinator = activeManagers.includes(preferredCoordinator)
-        ? preferredCoordinator
-        : (parentManagers.find((id) => shIsManagement(id)) || openByManager[0]?.id || activeManagers[0] || preferredCoordinator);
-      const reviewers = [...new Set(open.map((task) => task.reviewerId).filter((id): id is string => Boolean(id && shAgent(id) && !this.agentTemporarilyUnavailable(id))))];
-      const activeAnalysts = active.filter((id) => !shIsManagement(id));
-      const historyAnalysts = history.filter((id) => !shIsManagement(id));
-      const analystPool = [...new Set([...activeAnalysts, ...historyAnalysts, ...SH_MINIMUM_ANALYST_IDS, ...SH_AGENTS.filter((agent) => !shIsManagement(agent.id)).map((agent) => agent.id)])];
-      const analysts = analystPool.filter((id) => id !== coordinator && !this.agentTemporarilyUnavailable(id)).slice(0, 2);
-      // The coordinator and two analysts come first; then every open-task assignee (the
-      // working project team), all within the 10-desk office cap.
-      for (const id of [coordinator, ...analysts, ...reviewers, ...active]) {
-        if (required.size >= DESK_COUNT) break;
-        required.add(id);
-      }
-    }
-    const ids = [...required].slice(0, DESK_COUNT);
-    const signature = ids.join(',');
-    if (this.lastProjectTeam && signature !== this.lastProjectTeam) {
-      this.event('project_team.updated', `Time de projetos no escritório: ${ids.map((id) => shAgent(id)?.name || id).join(', ')}.`, {});
-      this.save();
-    }
-    this.lastProjectTeam = signature;
-    return ids;
+  private visitorIds(): string[] {
+    const working = new Set(this.workingAgentIds());
+    const unavailable = (id: string) => this.agentTemporarilyUnavailable(id);
+    const manual = SH_AGENTS
+      .filter((agent) => !working.has(agent.id) && this.state.workplaces?.[agent.id] === 'office' && !unavailable(agent.id))
+      .map((agent) => agent.id);
+    const auto = this.options.loungeVisits === false ? [] : loungeVisitorsAt(
+      SH_AGENTS.filter((agent) => !working.has(agent.id) && !manual.includes(agent.id) && !unavailable(agent.id)).map((agent) => agent.id),
+      this.now(),
+      Math.max(0, LOUNGE_VISITOR_LIMIT - manual.length),
+    );
+    return [...new Set([...manual, ...auto])].slice(0, LOUNGE_VISITOR_LIMIT);
   }
 
   /**
-   * Workplace policy: the permanent minimum floor and the active project teams stay on site;
-   * everyone else defaults to home office and may choose the office (up to the 10 desks)
-   * through set_workplace. Location is independent from the operational state.
+   * Presence policy: working agents take desks (home only when all 10 are occupied);
+   * idle agents stay home except occasional lounge visitors. No permanent minimum team
+   * or forced manager presence.
    */
   private workplaceOf(agentId: string): 'office' | 'home' {
-    const agent = shAgent(agentId);
-    if (!agent) return 'home';
-    if (this.minimumTeamIds().includes(agentId) || this.projectOfficeIds().includes(agentId)) return 'office';
-    const chosen = this.state.workplaces?.[agentId];
-    return chosen === 'office' || chosen === 'home' ? chosen : 'home';
+    if (!shAgent(agentId)) return 'home';
+    if (this.workingOfficeIds().includes(agentId)) return 'office';
+    if (this.workingAgentIds().includes(agentId)) return 'home';
+    if (this.visitorIds().includes(agentId)) return 'office';
+    return 'home';
   }
 
   private officeAgents(): SHSeedAgent[] {
-    return SH_AGENTS.filter((agent) => this.workplaceOf(agent.id) === 'office').slice(0, DESK_COUNT);
+    return this.workingOfficeIds().map((id) => shAgent(id)).filter((agent): agent is SHSeedAgent => Boolean(agent));
   }
 
   private deskFor(agentId: string): number {
-    const team = [...new Set([...this.minimumTeamIds(), ...this.projectOfficeIds()])];
-    const office = this.officeAgents();
-    const ordered = [...team, ...office.map((agent) => agent.id).filter((id) => !team.includes(id))];
-    const index = ordered.indexOf(agentId);
+    const index = this.workingOfficeIds().indexOf(agentId);
     return index >= 0 && index < DESK_COUNT ? index : -1;
   }
 
@@ -1522,7 +1468,7 @@ export class SoftwareHouse {
         : `- Você não tem subordinados diretos. Execute o trabalho dentro do escopo ou registre o bloqueio; não crie tarefas para outras pessoas.`,
       `- Mantenha o trabalho no diretório do projeto indicado. O alvo de publicação registrado no projeto (repo/url) pode ser acessado somente em tarefa de deploy autorizada; outros diretórios externos, credenciais e segredos continuam proibidos.`,
       `- Versionamento: todo projeto deve ser um repositório Git com README e CHANGELOG; registre commits por etapa e informe o commit na entrega. O repositório remoto de código fica em github.com/leandroslax/<nome>; o campo repo/url do projeto é o alvo de publicação e não substitui o Git. O repositório remoto configurado para o projeto está autorizado para commits/push; não leia nem copie chaves de acesso. Se o push não estiver disponível, registre a pendência e não simule.`,
-      `- Local de trabalho: a equipe mínima permanente (1 coordenador + 2 analistas) fica no escritório 3D; os demais começam em home office e podem usar softwarehouse_set_workplace com office ou home (até 10 mesas). Localização e estado operacional são independentes: home office executa normalmente.`,
+      `- Local de trabalho: quem está atuando fica no escritório 3D (até 10 mesas); se as mesas estiverem ocupadas, fica em home office. Ocioso, fica em casa e pode visitar o lounge (até 2 ociosos) via softwarehouse_set_workplace; ao ser chamado vai para o escritório. Localização e estado operacional são independentes: home office executa normalmente.`,
       `- Ao terminar, chame softwarehouse_complete_task com taskId='${task.id}', um resumo e evidências reais (arquivos, comandos, testes, links). O seu gestor valida; você não pode marcar a tarefa como done.`,
       `- Se estiver bloqueado, use softwarehouse_update_task com status='blocked' e blockedReason.`,
       `- Informe seu progresso real (0-100) com softwarehouse_update_task (progress) a cada marco; complete_task implica 100. Sem informe confiável, use o checkpoint.`,
@@ -1878,17 +1824,28 @@ export class SoftwareHouse {
         const actor = this.actor(args);
         const workplace = str(args.workplace, 10);
         if (workplace !== 'office' && workplace !== 'home') throw new SHError(400, "Informe workplace 'office' ou 'home'.");
-        if (this.minimumTeamIds().includes(actor.id) || this.projectOfficeIds().includes(actor.id)) {
-          if (workplace === 'home') throw new SHError(400, 'A equipe mínima e o time do projeto ativo permanecem no escritório.');
-          return { agent: actor.id, workplace: 'office', office: this.officeAgents().length, capacity: DESK_COUNT };
+        const working = this.workingAgentIds().includes(actor.id);
+        if (working) {
+          const hasDesk = this.workingOfficeIds().includes(actor.id);
+          if (workplace === 'home' && hasDesk) {
+            throw new SHError(409, 'Quem está atuando fica no escritório. Home office só quando as 10 mesas estão ocupadas.');
+          }
+          return { agent: actor.id, workplace: hasDesk ? 'office' : 'home', office: this.officeAgents().length, capacity: DESK_COUNT };
         }
-        if (workplace === 'office' && this.workplaceOf(actor.id) !== 'office' && this.officeAgents().length >= DESK_COUNT) {
-          throw new SHError(409, 'O escritório está lotado; permaneça em home office ou aguarde uma vaga.');
+        if (workplace === 'office') {
+          const alreadyVisitor = this.visitorIds().includes(actor.id);
+          if (!alreadyVisitor && this.visitorIds().length >= LOUNGE_VISITOR_LIMIT) {
+            throw new SHError(409, 'O lounge já tem 2 agentes ociosos. Volte para home office e tente mais tarde.');
+          }
+          this.state.workplaces = { ...(this.state.workplaces || {}), [actor.id]: 'office' };
+          this.event('workplace.updated', `${actor.name} foi para o lounge do escritório (visita de agente ocioso).`, { agentId: actor.id });
+          this.save(); this.requestTick();
+          return { agent: actor.id, workplace: 'office', office: this.officeAgents().length, capacity: DESK_COUNT, lounge: true, loungeLimit: LOUNGE_VISITOR_LIMIT };
         }
-        this.state.workplaces = { ...(this.state.workplaces || {}), [actor.id]: workplace };
-        this.event('workplace.updated', `${actor.name} escolheu ${workplace === 'office' ? 'trabalhar no escritório' : 'home office'}.`, { agentId: actor.id });
+        this.state.workplaces = { ...(this.state.workplaces || {}), [actor.id]: 'home' };
+        this.event('workplace.updated', `${actor.name} voltou para home office.`, { agentId: actor.id });
         this.save(); this.requestTick();
-        return { agent: actor.id, workplace, office: this.officeAgents().length, capacity: DESK_COUNT };
+        return { agent: actor.id, workplace: 'home', office: this.officeAgents().length, capacity: DESK_COUNT };
       }
       case 'get_usage': {
         this.actor(args);

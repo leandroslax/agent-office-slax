@@ -1,6 +1,6 @@
 # Arquitetura dos 23 agentes — fluxo, autonomia e camadas
 
-> **Estado atual:** imagem `.60`, 529 testes, Modo Autônomo ativo. Catálogo detalhado dos 23: [AGENTES.md](AGENTES.md); estado corrente: [STATUS.md](STATUS.md).
+> **Estado atual:** imagem `.61`, 529 testes, Modo Autônomo ativo. Catálogo detalhado dos 23: [AGENTES.md](AGENTES.md); estado corrente: [STATUS.md](STATUS.md).
 
 ## Camadas
 
@@ -57,6 +57,7 @@ Garantias do orquestrador:
 - **Avisos/bubble:** o que ainda exige decisão aparece no **Avisos**, no **balão** do agente, no painel lateral (`.55`) e no chat do agente (`.56`), com botões para agir ali.
 - **Decisão do proprietário:** aprovações da Software House (ex.: bloqueio externo de DNS/vhost) são pedidas por Alex; o proprietário decide em Avisos/Aprovações/painel. O agente não registra a decisão em nome do proprietário.
 - **Histórico:** permissões/perguntas técnicas antigas foram exibidas e respondidas pelo proprietário; com `.57`, o tratamento técnico é automático e auditado. O restante continua exigindo decisão humana.
+- **Presença (`.61`):** só quem está atuando ocupa as 10 mesas; excedente e ociosos ficam em casa; visitas ocasionais ao lounge (máx. 2). Sem equipe mínima/gestores fixos no escritório.
 - **Segurança de segredos:** tokens/credenciais continuam fora do 3D e do git; nunca são impressos.
 
 ## Validação

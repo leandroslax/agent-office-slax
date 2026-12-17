@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SoftwareHouse } from '../server/software-house.ts';
 import { OfficeEngine } from '../shared/engine.ts';
-import { SH_AGENTS, SH_DEPARTMENTS, SH_HOME_AGENT_IDS, SH_MANAGEMENT_IDS, SH_OFFICE_AGENT_IDS, SH_OFFICE_DESK_BY_AGENT, shReports } from '../shared/software-house.ts';
+import { LOUNGE_VISIT_WINDOW_MS, SH_AGENTS, SH_DEPARTMENTS, SH_HOME_AGENT_IDS, SH_MANAGEMENT_IDS, SH_OFFICE_AGENT_IDS, SH_OFFICE_DESK_BY_AGENT, loungeVisitorsAt, shReports } from '../shared/software-house.ts';
 import type { Workbench } from '../server/workbench.ts';
 import type { WorkSession } from '../shared/workbench.ts';
 import { rawRequest } from './helpers/http.ts';
@@ -91,7 +91,7 @@ beforeEach(async () => {
   fs.mkdirSync(house, { recursive: true });
   sessions.clear(); statuses.clear(); prompts = []; next = 0;
   engine = new OfficeEngine();
-  service = new SoftwareHouse({ workbench: fakeWorkbench, engine, token: CHAT, mcpToken: MCP, file: path.join(root, 'state.json'), tickMs: 0 });
+  service = new SoftwareHouse({ workbench: fakeWorkbench, engine, token: CHAT, mcpToken: MCP, file: path.join(root, 'state.json'), tickMs: 0, loungeVisits: false });
   server = http.createServer((req, res) => { void service.handle(req, res, new URL(req.url || '/', 'http://local').pathname); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   port = (server.address() as { port: number }).port;
@@ -122,14 +122,17 @@ describe('AI Software House catalog', () => {
     }
   });
 
-  it('keeps the minimum team (1 coordinator + 2 analysts) in the office and the other 20 in home office', () => {
+  it('starts all agents in home office; presence is dynamic (no permanent minimum team)', () => {
     expect(SH_MANAGEMENT_IDS).toEqual(['alex', 'marina', 'rafael', 'sofia', 'bruno']);
-    expect(SH_OFFICE_AGENT_IDS).toEqual(['marina', 'camila', 'isabela']);
-    expect(SH_HOME_AGENT_IDS).toHaveLength(20);
-    expect(SH_HOME_AGENT_IDS).toEqual(expect.arrayContaining(['victor', 'gabriel', 'marcelo', 'renata', 'lucas', 'clara', 'thiago', 'felipe']));
-    const officeDesks = SH_OFFICE_AGENT_IDS.map((id) => SH_OFFICE_DESK_BY_AGENT[id]);
-    expect([...officeDesks].sort((a, b) => a - b)).toEqual([0, 1, 2]);
-    expect(SH_AGENTS.filter((agent) => agent.workplace === 'home')).toHaveLength(20);
+    expect(SH_AGENTS.every((agent) => agent.workplace === 'home')).toBe(true);
+    expect(SH_OFFICE_AGENT_IDS).toEqual([]);
+    expect(SH_OFFICE_DESK_BY_AGENT).toEqual({});
+    expect(SH_HOME_AGENT_IDS).toHaveLength(23);
+  });
+
+  it('rotates at most two idle lounge visitors only during the short visit window', () => {
+    expect(loungeVisitorsAt(['a', 'b', 'c'], 0)).toEqual(['a', 'b']);
+    expect(loungeVisitorsAt(['a', 'b', 'c'], LOUNGE_VISIT_WINDOW_MS)).toEqual([]);
   });
 
   it('generated OpenCode config has all 23 agents, blocks native task delegation, allows MCP, and keeps existing builders', () => {
@@ -139,7 +142,7 @@ describe('AI Software House catalog', () => {
       mcp?: Record<string, { command?: string[] }>;
     };
     expect(SH_AGENTS.every((agent) => Boolean(config.agent[agent.id]))).toBe(true);
-    expect(config.agent.alex.prompt).toContain('gestão — você permanece sempre no escritório');
+    expect(config.agent.alex.prompt).toContain('quem está atuando vai para o escritório 3D');
     expect(config.agent.victor.prompt).toContain('home office');
     expect(config.agent.victor.prompt).toContain('softwarehouse_set_workplace');
     expect(config.agent.alex.mode).toBe('primary');
@@ -275,7 +278,8 @@ describe('Software House operations', () => {
     engine.patchManaged(alex.id, { managed: true, state: 'working', stateReason: 'tool.start' });
     const before = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; state: string; workplace?: string }[] }>().agentStatuses;
     expect(before.find((item) => item.agentId === 'alex')?.state).toBe('working');
-    for (const id of ['alex', 'marina', 'rafael', 'sofia', 'bruno']) expect(before.find((item) => item.agentId === id)?.workplace, id).toBe('office');
+    expect(before.find((item) => item.agentId === 'alex')?.workplace).toBe('office');
+    for (const id of ['marina', 'rafael', 'sofia', 'bruno']) expect(before.find((item) => item.agentId === id)?.workplace, id).toBe('home');
     await service.tick();
     expect(engine.getAgent(`opencode:${alex.id}`)?.state).toBe('working');
   });
@@ -654,55 +658,46 @@ describe('Software House operations', () => {
     expect(prompts.some((prompt) => prompt.text.includes(String(deploy.id)))).toBe(false);
   });
 
-  it('enforces the minimum team in the office, lets others choose, and caps the 10 desks', async () => {
+  it('keeps idle agents at home and moves a working agent into the office', async () => {
     await service.tick();
-    for (const id of ['marina', 'camila', 'isabela']) expect((await mcp('set_workplace', { agent: id, workplace: 'home' })).status).toBe(400);
+    let state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[] }>();
+    expect(state.agentStatuses.filter((item) => item.workplace === 'office')).toHaveLength(0);
+    const lucasSession = sessions.get('lucas')!;
+    engine.patchManaged(lucasSession.id, { managed: true, state: 'working' });
+    await service.tick();
+    state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[] }>();
+    expect(state.agentStatuses.find((item) => item.agentId === 'lucas')?.workplace).toBe('office');
+    for (const id of ['alex', 'marina', 'rafael', 'sofia', 'bruno']) expect(state.agentStatuses.find((item) => item.agentId === id)?.workplace, id).toBe('home');
+  });
+
+  it('caps desks at 10 and sends working overflow agents home', async () => {
+    const project = await makeProject();
+    const internal = (service as unknown as { state: { tasks: (TaskLike & { phase?: string; assigneeId?: string; projectId?: string; description?: string; acceptance?: unknown[]; dependencies?: string[]; createdAt?: number; updatedAt?: number })[] } }).state;
+    const ids = SH_AGENTS.slice(0, 11).map((agent) => agent.id);
+    for (const [index, id] of ids.entries()) internal.tasks.push({ ...(internal.tasks[0] || {}), id: `tsk_working_${index}`, projectId: project.id, title: 'Trabalho ativo', description: '', phase: 'build', assigneeId: id, status: 'in_progress', acceptance: [], dependencies: [], createdAt: 1, updatedAt: 1 });
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[] }>();
+    const working = state.agentStatuses.filter((item) => ids.includes(item.agentId));
+    expect(working.filter((item) => item.workplace === 'office')).toHaveLength(10);
+    expect(working.filter((item) => item.workplace === 'home')).toHaveLength(1);
+  });
+
+  it('allows at most two idle lounge visitors and protects working agents from going home', async () => {
+    await service.tick();
     expect((await mcp('set_workplace', { agent: 'lucas', workplace: 'office' })).status).toBe(200);
-    expect((await mcp('set_workplace', { agent: 'rafael', workplace: 'office' })).status).toBe(200);
+    expect((await mcp('set_workplace', { agent: 'beatriz', workplace: 'office' })).status).toBe(200);
+    expect((await mcp('set_workplace', { agent: 'clara', workplace: 'office' })).status).toBe(409);
     let state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[] }>();
     expect(state.agentStatuses.find((item) => item.agentId === 'lucas')?.workplace).toBe('office');
-    expect(state.agentStatuses.find((item) => item.agentId === 'rafael')?.workplace).toBe('office');
-    for (const id of ['beatriz', 'clara', 'thiago', 'felipe', 'marcelo']) expect((await mcp('set_workplace', { agent: id, workplace: 'office' })).status).toBe(200);
-    expect((await mcp('set_workplace', { agent: 'victor', workplace: 'office' })).status).toBe(409);
-    expect((await mcp('set_workplace', { agent: 'victor', workplace: 'home' })).status).toBe(200);
-    state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[] }>();
-    expect(state.agentStatuses.filter((item) => item.workplace === 'office')).toHaveLength(10);
-  });
-
-  it('brings each active project coordinator, two analysts and its open-task team into the office', async () => {
-    const project = await makeProject();
-    await makeTask('alex', 'marina', project.id, { title: 'Coordenação geral', phase: 'scope' });
-    await makeTask('marina', 'rafael', project.id, { title: 'Coordenação de engenharia', phase: 'build' });
-    await makeTask('sofia', 'beatriz', project.id, { title: 'Design system', phase: 'build' });
-    await makeTask('sofia', 'clara', project.id, { title: 'Documentação', phase: 'docs' });
-    await service.tick();
-    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[]; state: { events: { type: string }[] } }>();
-    for (const id of ['rafael', 'beatriz', 'clara', 'alex', 'marina', 'sofia', 'bruno']) expect(state.agentStatuses.find((item) => item.agentId === id)?.workplace, id).toBe('office');
-    for (const id of ['marina', 'camila', 'isabela']) expect(state.agentStatuses.find((item) => item.agentId === id)?.workplace, id).toBe('office');
-    expect((await mcp('set_workplace', { agent: 'rafael', workplace: 'home' })).status).toBe(400);
-    expect((await mcp('set_workplace', { agent: 'beatriz', workplace: 'home' })).status).toBe(400);
-    expect(state.agentStatuses.filter((item) => item.workplace === 'office').length).toBeGreaterThanOrEqual(6);
-  });
-
-  it('substitutes an unavailable member of the permanent minimum team', async () => {
-    await service.tick();
-    sessions.delete('camila');
-    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[] }>();
-    expect(state.agentStatuses.find((item) => item.agentId === 'camila')?.workplace).toBe('home');
-    expect(state.agentStatuses.find((item) => item.agentId === 'julia')?.workplace).toBe('office');
-    expect(state.agentStatuses.find((item) => item.agentId === 'isabela')?.workplace).toBe('office');
-  });
-
-  it('configures the permanent minimum team composition', async () => {
-    await service.tick();
-    expect((await owner('settings', { minimumTeam: { coordinatorId: 'alex', analystIds: ['camila', 'isabela'] } })).status).toBe(400);
-    expect((await owner('settings', { minimumTeam: { coordinatorId: 'rafael', analystIds: ['camila', 'camila'] } })).status).toBe(400);
-    const changed = await owner('settings', { minimumTeam: { coordinatorId: 'rafael', analystIds: ['beatriz', 'thiago'] } });
-    expect(changed.status).toBe(200);
-    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[] }>();
-    expect(state.agentStatuses.find((item) => item.agentId === 'rafael')?.workplace).toBe('office');
     expect(state.agentStatuses.find((item) => item.agentId === 'beatriz')?.workplace).toBe('office');
-    expect(state.agentStatuses.find((item) => item.agentId === 'thiago')?.workplace).toBe('office');
+    expect(state.agentStatuses.find((item) => item.agentId === 'clara')?.workplace).toBe('home');
+    expect((await mcp('set_workplace', { agent: 'alex', workplace: 'office' })).status).toBe(409);
+    const lucasSession = sessions.get('lucas')!;
+    engine.patchManaged(lucasSession.id, { managed: true, state: 'working' });
+    await service.tick();
+    expect((await mcp('set_workplace', { agent: 'lucas', workplace: 'home' })).status).toBe(409);
+    state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[] }>();
+    expect(state.agentStatuses.find((item) => item.agentId === 'lucas')?.workplace).toBe('office');
   });
 
   it('prevents duplicate open tasks with the same project, parent, assignee, phase and title', async () => {
@@ -730,7 +725,7 @@ describe('Software House operations', () => {
     const firstDelay = (current.retryAt || 0) - Date.now();
     expect(firstDelay).toBeLessThan(35_000);
 
-    const reloaded = new SoftwareHouse({ workbench: fakeWorkbench, engine, token: CHAT, mcpToken: MCP, file: path.join(root, 'state.json'), tickMs: 0 });
+    const reloaded = new SoftwareHouse({ workbench: fakeWorkbench, engine, token: CHAT, mcpToken: MCP, file: path.join(root, 'state.json'), tickMs: 0, loungeVisits: false });
     try {
       await reloaded.tick();
       current = (reloaded as unknown as { state: { tasks: TaskLike[] } }).state.tasks.find((item) => item.id === task.id)!;
@@ -911,7 +906,7 @@ describe('Software House operations', () => {
     await service.tick();
     expect(prompts.some((prompt) => prompt.text.includes('Revisão pendente para Alex'))).toBe(true);
     expect((await mcp('approve_task', { agent: 'alex', taskId: task.id, decision: 'approve' })).status).toBe(200);
-    const reloaded = new SoftwareHouse({ workbench: fakeWorkbench, engine, token: CHAT, mcpToken: MCP, file: path.join(root, 'state.json'), tickMs: 0 });
+    const reloaded = new SoftwareHouse({ workbench: fakeWorkbench, engine, token: CHAT, mcpToken: MCP, file: path.join(root, 'state.json'), tickMs: 0, loungeVisits: false });
     try {
       const persisted = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string }[] } }>().state.tasks.find((item) => item.id === task.id);
       expect(persisted?.status).toBe('done');

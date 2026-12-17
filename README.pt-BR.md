@@ -1,7 +1,7 @@
 # Agent Office 3D — AI Software House
 
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green.svg)](LICENSE)
-[![Imagem](https://img.shields.io/badge/imagem%20de%20refer%C3%AAncia-.60-f6c177.svg)](deploy/DEPLOYMENT.md)
+[![Imagem](https://img.shields.io/badge/imagem%20de%20refer%C3%AAncia-.61-f6c177.svg)](deploy/DEPLOYMENT.md)
 [![Testes](https://img.shields.io/badge/testes-529%20aprovados%20%C2%B7%202%20ignorados-34d399.svg)](docs/TECHNICAL_AUDIT.md)
 
 O **Agent Office 3D** é um escritório 3D local-first para agentes de código, com um fork opcional **AI Software House** que o transforma em uma empresa virtual de 23 agentes. O escritório original movido a hooks do Claude Code continua disponível; o fork adiciona runtime OpenCode/NVIDIA, quadro de tarefas persistente, hierarquia, aprovações/auditoria, Workbench/Central e entrega web.
@@ -10,12 +10,12 @@ O **Agent Office 3D** é um escritório 3D local-first para agentes de código, 
 
 ## Estado atual (auditoria 17/12/2026)
 
-- **Imagem de referência:** `agent-office-3d:software-house-20261217.60`; base `139742c` + correções `.58`/`.59`/`.60`.
+- **Imagem de referência:** `agent-office-3d:software-house-20261217.61`; base `139742c` + correções `.58`–`.61`.
 - **Testes:** `npm run check` → **529 aprovados, 2 ignorados** (41 arquivos; typecheck, lint, build).
 - **AI Software House:** **23 agentes** em **6 departamentos** — não são 24. O `deploy/host-runner/opencode.json` tem **30 definições** = 23 da empresa + 7 legadas/centrais (`build`, `plan`, `projetos`, `frontend`, `backend`, `qa`, `devops`).
 - **Runtime:** OpenCode 1.19.6 no host; um modelo NVIDIA (`nvidia/nemotron-3-ultra-550b-a55b`, contexto/saída 262.144/16.384); fila local `:4097`; API OpenCode `:14522`; Office `:14521`; Nginx/Basic Auth.
 - **Autonomia (`.57`):** os 23 funcionários com Acesso total recebem permissões técnicas e perguntas técnicas automaticamente; o proprietário pode revogar. Decisões de negócio irreversíveis continuam com o proprietário.
-- **Correções de release (`.58`/`.59`/`.60`):** a `.58` parou o loop de roteamento; a `.59` corrige o auto-closeout e prioriza quem está trabalhando; a `.60` libera concorrência 1–8 no painel, `NVIDIA_QUEUE_CONCURRENCY` configurável (padrão 1) e `NVIDIA_FALLBACK_MODEL` opcional (padrão desligado). Os padrões seguem seguros; nenhum valor alto/fallback está ativado. O `compose.ec2.yaml` fixa `.60`. Ver [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
+- **Correções de release (`.58`–`.61`):** a `.58` parou o loop de roteamento; a `.59` corrige o auto-closeout e prioriza quem está trabalhando; a `.60` libera concorrência 1–8 e fila/fallback configuráveis; a `.61` torna a presença dinâmica: **somente quem está atuando ocupa as 10 mesas**, o excedente fica em home office, ociosos ficam em casa com visitas ocasionais ao lounge (máx. 2, 6 min a cada 20) e a equipe mínima/gestores fixos no escritório foram removidos. O `compose.ec2.yaml` fixa `.61`. Ver [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
 
 ## Índice
 
@@ -164,7 +164,7 @@ npm run software-house:config
 sudo python3 scripts/apply-team-when-idle.py
 ```
 
-Nenhuma credencial está no repositório. O `compose.ec2.yaml` do repositório fixa `.60` (sincronizado com a release de referência; a divergência `.57` foi corrigida nesta versão).
+Nenhuma credencial está no repositório. O `compose.ec2.yaml` do repositório fixa `.61` (sincronizado com a release de referência; a divergência `.57` foi corrigida nesta versão).
 
 ## Exemplos
 
