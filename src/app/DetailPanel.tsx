@@ -10,6 +10,7 @@ import { lookupMessage } from './messages.ts';
 import { IconClose, IconFocus, IconFollow } from './icons.tsx';
 import { Avatar, CopyButton, cx, StaleHint, StateBadge, StateDot, Tag } from './ui.tsx';
 import { AgentProfileForm } from './AgentProfileForm.tsx';
+import { AgentDecisionCard } from './AgentDecisionCard.tsx';
 import { currentWork, softwareHouseAgentId, type CurrentWork } from './workContext.ts';
 
 export function DetailPanel({ onClose }: { onClose: () => void }) {
@@ -148,6 +149,7 @@ export function DetailPanel({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+        <AgentDecisionCard agent={agent} shAgentId={shAgentId} house={house} />
         <AgentProfileForm key={agent.key} agent={agent} />
         {currentWork(agent, house)?.task && <CurrentWorkCard work={currentWork(agent, house)!} />}
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-sm">

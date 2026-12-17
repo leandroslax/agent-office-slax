@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Decisão no painel do agente — 17/12/2026 (`.55`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.55`.
+- `AgentDecisionCard` no `DetailPanel`: permissão OpenCode (permitir uma vez/projeto/Software House/acesso total/negar), pergunta com `WorkQuestionCard` e decisão do proprietário (aprovar/rejeitar), usando as mesmas APIs do Avisos.
+- **Validação:** 523 testes aprovados, 2 ignorados; imagem `.55` saudável.
+
 ## Sequência deploy → pós-deploy — 17/12/2026 (`.54`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.54`.
