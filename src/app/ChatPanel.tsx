@@ -77,6 +77,22 @@ function SoftwareHouseNotice({ agent, onClose, onOpenSoftwareHouse, onOpenAlex }
       <div className="space-y-3 p-4 text-sm text-ink-300">
         <p>Este agente faz parte da AI Software House e recebe trabalho pelo quadro de tarefas, reportando ao seu gestor direto.</p>
         <p>O canal oficial do proprietário com a empresa é o chat com Alex. O histórico de execução, as tarefas e as decisões ficam no painel Software House.</p>
+        {agent.stateReason && (agent.state === 'waiting' || agent.state === 'blocked') && (
+          <p className="rounded-lg border border-state-waiting/35 bg-state-waiting/5 p-2 text-xs text-state-waiting">Situação: {agent.stateReason}</p>
+        )}
+        {!!agent.waitingFor?.length && (
+          <div className="rounded-lg border border-ink-700 bg-ink-950/50 p-2 text-xs">
+            <div className="mb-1 text-[10px] uppercase tracking-wide text-ink-500">Aguardando</div>
+            {agent.waitingFor.map((item, index) => <div key={`chat-w-${item.taskId}-${index}`} className="text-ink-300">{item.assigneeName || item.assigneeId} — {item.title}</div>)}
+          </div>
+        )}
+        {!!agent.blocking?.length && (
+          <div className="rounded-lg border border-ink-700 bg-ink-950/50 p-2 text-xs">
+            <div className="mb-1 text-[10px] uppercase tracking-wide text-ink-500">Aguardada por</div>
+            {agent.blocking.map((item, index) => <div key={`chat-b-${item.taskId}-${index}`} className="text-ink-300">{item.waitingAgentName} — {item.parentTitle || item.title}</div>)}
+          </div>
+        )}
+        <button type="button" onClick={onClose} className="rounded-lg border border-ink-600 px-3 py-2 text-xs font-semibold text-ink-200">Ver detalhes do agente</button>
         {onOpenAlex && <button type="button" onClick={onOpenAlex} className="rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-ink-950">Perguntar ao Alex</button>}
         {onOpenSoftwareHouse && <button type="button" onClick={onOpenSoftwareHouse} className="rounded-lg border border-brand-400/50 bg-brand-400/10 px-3 py-2 text-xs font-semibold text-brand-200">Abrir Software House</button>}
       </div>

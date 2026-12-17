@@ -1,5 +1,14 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Escalonamento de bloqueios e clareza de clique — 17/12/2026 (`.26`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.26`.
+- **Escalonamento:** `escalateBlockedChildren()` aciona o gestor direto quando uma filha está bloqueada; prompt com tarefa, motivo, tentativas e opções; cooldown de 10 min; evento `task.blocked_escalated`.
+- **Clique:** corpo/rótulo do agente abre o detalhe; `select` fecha o chat; o chat de funcionário mostra a Situação, tarefas aguardadas e “Ver detalhes do agente”.
+- **Indicador Trabalhando:** inclui planejamento, reunião, revisão e testes.
+- **Configuração:** o painel Recursos expõe Tentativas e Tempo limite por tarefa.
+- **Validação:** 488 testes aprovados, 2 ignorados; imagem `.26` saudável.
+
 ## Relações de espera entre agentes — 17/12/2026 (`.25`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.25`.

@@ -274,6 +274,23 @@ describe('OpenCode integration in the UI', () => {
     expect(useOfficeStore.getState().selectedKey).toBe('c:blocking');
   });
 
+  it('explains in the employee chat why the agent waits and opens the detail', async () => {
+    employeeSession = true;
+    const store = useOfficeStore.getState();
+    store.upsertAgent(agent({
+      key, sessionId: 'ses_1', shortId: 'ses_1', name: 'Ada', managed: true, workplace: 'office', state: 'waiting',
+      stateReason: 'Aguardando Sofia — Design dos SVGs.',
+      waitingFor: [{ taskId: 't_design', title: 'Design dos SVGs', status: 'waiting', assigneeId: 'sofia', assigneeName: 'Sofia', relation: 'child' }],
+    }));
+    store.openChat(key);
+    const onClose = vi.fn();
+    await render(<ChatPanel onClose={onClose} />);
+    await waitForText('Situação: Aguardando Sofia');
+    await waitForText('Sofia — Design dos SVGs');
+    await act(async () => { button('Ver detalhes do agente').click(); });
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it('keeps full access in the top-bar warnings area and revokes it there', async () => {
     fullAccess = true;
     pendingPermission = false;

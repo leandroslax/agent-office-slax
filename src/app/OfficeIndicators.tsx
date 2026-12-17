@@ -29,7 +29,7 @@ export function OfficeIndicators({ onPicked }: { onPicked?: () => void }) {
   const rows = useMemo(() => open ? indicatorAgents(agents, filters, open) : [], [agents, filters, open]);
 
   const label = (key: IndicatorKey) => t(`app.indicators.${key}`);
-  const hint = (key: IndicatorKey) => key === 'available' ? t('app.indicators.availableHint') : key === 'idle' ? t('app.indicators.idleHint') : label(key);
+  const hint = (key: IndicatorKey) => key === 'available' ? t('app.indicators.availableHint') : key === 'idle' ? t('app.indicators.idleHint') : key === 'working' ? t('app.indicators.workingHint') : label(key);
   const location = (agent: AgentSnapshot) => agent.workplace === 'home' ? t('app.filters.home') : t('app.filters.office');
   const openRelated = (id?: string, name?: string) => {
     const target = Object.values(agentsMap).find((candidate) => (id && candidate.agentId === id) || (name && candidate.name === name));

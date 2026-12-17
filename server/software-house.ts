@@ -68,6 +68,8 @@ export interface SoftwareHouseOptions {
   now?: () => number;
   tickMs?: number;
   managerHandoffMs?: number;
+  /** Cooldown between manager escalations for the same blocked child set. */
+  blockedChildEscalationMs?: number;
   /** How long a recently prompted reviewer is allowed to finish the review turn. */
   reviewTurnMs?: number;
 }
@@ -87,6 +89,7 @@ export class SoftwareHouse {
   private reviewPromptAt = new Map<string, number>();
   private lastMinimumTeam = '';
   private lastUsageAt = 0;
+  private readonly blockedChildEscalations = new Map<string, number>();
 
   constructor(private readonly options: SoftwareHouseOptions) {
     this.now = options.now || (() => Date.now());
@@ -245,8 +248,8 @@ export class SoftwareHouse {
       const blockedTask = assigned.find((task) => task.status === 'blocked');
       const waitingTask = assigned.find((task) => task.status === 'waiting');
       const reasonTask = blockedTask || waitingTask || pendingReviews[0] || current;
-      const waitingReason = reasonTask && ['waiting', 'blocked', 'review'].includes(reasonTask.status) ? this.taskReason(reasonTask) : undefined;
-      const waitingFor = reasonTask ? this.waitingForTask(reasonTask) : [];
+      const waitingReason = reasonTask && ['waiting', 'blocked', 'review'].includes(reasonTask.status) ? this.taskReason(reasonTask, agent.id) : undefined;
+      const waitingFor = reasonTask ? this.waitingForTask(reasonTask, agent.id) : [];
       const blocking = this.blockingFor(agent.id);
       const session = this.options.workbench.findEmployeeSession(agent.id);
       const live = session ? office.get(session.id) : undefined;
@@ -258,8 +261,8 @@ export class SoftwareHouse {
   }
 
   /** Why a task is blocked/waiting, naming the others' tasks in the owner's language. */
-  private taskReason(task: SHTask): string {
-    const children = this.childrenOf(task.id).filter((child) => !['done', 'cancelled'].includes(child.status));
+  private taskReason(task: SHTask, forAgentId?: string): string {
+    const children = this.childrenOf(task.id).filter((child) => !['done', 'cancelled'].includes(child.status) && child.assigneeId !== forAgentId);
     if (task.blockedReason) return task.blockedReason.slice(0, 400);
     if (task.requiresApproval) {
       const approval = this.state.approvals.find((item) => item.id === task.approvalId) || this.inheritedApproval(task);
@@ -267,7 +270,7 @@ export class SoftwareHouse {
       if (approval?.status === 'rejected') return `Aprovação rejeitada: ${approval.note || approval.action}.`;
     }
     if (children.length) return `Aguardando ${children.length} tarefa(s): ${children.slice(0, 3).map((child) => `${shAgent(child.assigneeId)?.name || child.assigneeId} — ${child.title}`).join('; ')}${children.length > 3 ? '; …' : ''}.`;
-    const openDependencies = task.dependencies.map((id) => this.state.tasks.find((item) => item.id === id)).filter((item): item is SHTask => Boolean(item) && !['done', 'cancelled'].includes(item!.status));
+    const openDependencies = task.dependencies.map((id) => this.state.tasks.find((item) => item.id === id)).filter((item): item is SHTask => Boolean(item) && !['done', 'cancelled'].includes(item!.status) && item!.assigneeId !== forAgentId);
     if (openDependencies.length) return `Aguardando dependência(s): ${openDependencies.slice(0, 3).map((item) => `${shAgent(item.assigneeId)?.name || item.assigneeId} — ${item.title}`).join('; ')}${openDependencies.length > 3 ? '; …' : ''}.`;
     if (task.status === 'review') {
       const reviewer = this.reviewerOf(task);
@@ -277,17 +280,17 @@ export class SoftwareHouse {
     return 'Aguardando execução.';
   }
 
-  private waitingForTask(task: SHTask): SHWaitingTask[] {
+  private waitingForTask(task: SHTask, forAgentId?: string): SHWaitingTask[] {
     const out: SHWaitingTask[] = [];
     const add = (item: SHWaitingTask) => {
       if (!out.some((entry) => entry.taskId === item.taskId && entry.relation === item.relation && entry.assigneeId === item.assigneeId)) out.push(item);
     };
-    for (const child of this.childrenOf(task.id).filter((item) => !['done', 'cancelled'].includes(item.status))) {
+    for (const child of this.childrenOf(task.id).filter((item) => !['done', 'cancelled'].includes(item.status) && item.assigneeId !== forAgentId)) {
       add({ taskId: child.id, title: child.title, status: child.status, assigneeId: child.assigneeId, assigneeName: shAgent(child.assigneeId)?.name || child.assigneeId, relation: 'child' });
     }
     for (const id of task.dependencies) {
       const dependency = this.state.tasks.find((item) => item.id === id);
-      if (dependency && !['done', 'cancelled'].includes(dependency.status)) {
+      if (dependency && !['done', 'cancelled'].includes(dependency.status) && dependency.assigneeId !== forAgentId) {
         add({ taskId: dependency.id, title: dependency.title, status: dependency.status, assigneeId: dependency.assigneeId, assigneeName: shAgent(dependency.assigneeId)?.name || dependency.assigneeId, relation: 'dependency' });
       }
     }
@@ -319,6 +322,45 @@ export class SoftwareHouse {
       }
     }
     return [...out.values()];
+  }
+
+  /**
+   * A blocked child must not leave the whole hierarchy silently waiting. Escalate to the
+   * direct manager (parent's assignee) so they can reopen with a checkpoint, split the task,
+   * cancel/recreate or redistribute. Rate-limited per child set to avoid prompt loops.
+   */
+  private async escalateBlockedChildren(): Promise<void> {
+    const now = this.now();
+    const cooldown = this.options.blockedChildEscalationMs ?? 10 * 60_000;
+    for (const parent of this.state.tasks.filter((task) => ['waiting', 'in_progress'].includes(task.status))) {
+      const blocked = this.childrenOf(parent.id).filter((child) => child.status === 'blocked');
+      if (!blocked.length) continue;
+      const manager = parent.assigneeId;
+      if (!shAgent(manager) || blocked.every((child) => child.assigneeId === manager)) continue;
+      const key = `${parent.id}:${blocked.map((child) => child.id).sort().join(',')}`;
+      if (now - (this.blockedChildEscalations.get(key) || 0) < cooldown) continue;
+      const status = await this.agentStatus(manager);
+      if (status !== 'idle') continue;
+      const session = this.options.workbench.findEmployeeSession(manager);
+      if (!session) continue;
+      const lines = blocked.slice(0, 5).map((child) => `- ${child.id} "${child.title}" — ${shAgent(child.assigneeId)?.name || child.assigneeId}; motivo: ${child.lastError || child.blockedReason || 'sem motivo registrado'} (${child.attempt}/${child.maxAttempts} tentativas).`);
+      const prompt = [
+        `# Ação do gestor: tarefa-filha bloqueada`,
+        `A tarefa ${parent.id} "${parent.title}" está aguardando a conclusão das filhas, mas ${blocked.length === 1 ? 'uma delas está bloqueada' : 'algumas estão bloqueadas'}:`,
+        ...lines,
+        ``,
+        `Como gestor direto, decida agora e aja em vez de permanecer aguardando. Opções: reabrir a tarefa com um checkpoint real (softwarehouse_update_task com status='ready' e checkpoint), dividir o trabalho em tarefas menores para o especialista, cancelar e recriar a tarefa, ou redistribuir quando permitido pela hierarquia. O tempo limite é ${Math.round(this.state.settings.taskTimeoutMs / 60000)} min e o máximo é ${this.state.settings.maxAttempts} tentativa(s) por tarefa. Se a entrega for grande, divida-a.`,
+        `Use agent='${manager}' nas ferramentas softwarehouse_*. Depois de agir, registre o que decidiu e encerre o turno.`,
+      ].join('\n').slice(0, 6000);
+      try {
+        await this.options.workbench.promptEmployee(session.id, prompt);
+        this.lastPromptAt.set(manager, now);
+        this.statusCache.set(manager, { at: now, status: 'busy' });
+        this.blockedChildEscalations.set(key, now);
+        this.event('task.blocked_escalated', `${shAgent(manager)?.name || manager} foi acionado para agir sobre a(s) tarefa(s)-filha(s) bloqueada(s) de ${parent.id}.`, { agentId: manager, projectId: parent.projectId, taskId: parent.id });
+        this.save();
+      } catch { /* manager session busy; retry on a later tick */ }
+    }
   }
 
   private reviewerOf(task: SHTask): string | undefined {
@@ -608,6 +650,7 @@ export class SoftwareHouse {
       await this.reconcileActive();
       if (!this.state.settings.pauseDispatch) {
         this.transitionWaiting();
+        await this.escalateBlockedChildren();
         await this.nudgeReviews();
         this.promoteApprovedWaiting();
         await this.dispatchReady();
@@ -648,7 +691,7 @@ export class SoftwareHouse {
         this.event('task.timeout', `${task.id} excedeu ${Math.round(this.state.settings.taskTimeoutMs / 60000)} min.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
       }
       if (handoff) {
-        task.status = 'waiting'; task.blockedReason = 'Gestor aguardando as tarefas-filhas.'; task.updatedAt = now;
+        task.status = 'waiting'; delete task.blockedReason; task.updatedAt = now;
         this.event('task.handoff', `${task.id}: turno do gestor encerrado para liberar as tarefas-filhas.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
         continue;
       }

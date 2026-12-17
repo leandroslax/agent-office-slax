@@ -300,7 +300,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
       filters: { project: null, session: null, status: null, location: null },
     })),
 
-  select: (key) => set({ selectedKey: key }),
+  select: (key) => set({ selectedKey: key, chatKey: null }),
   follow: (key) => set({ followKey: key }),
   hover: (key) => set({ hoveredKey: key }),
   setArchivedProjects: (names) => set(s => {

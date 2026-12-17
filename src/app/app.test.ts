@@ -232,6 +232,7 @@ describe('grouping', () => {
     expect(all.office).toBe(3);
     expect(all.home).toBe(1);
     expect(all.working).toBe(2);
+    expect(indicatorCounts([agent({ key: 'c:planning', sessionId: 'planning', state: 'planning', managed: true, workplace: 'office' })], { project: null, session: null }).working).toBe(1);
     expect(all.waiting).toBe(1);
     expect(all.idle).toBe(2);
     expect(all.available).toBe(2);

@@ -539,6 +539,26 @@ describe('Software House operations', () => {
     expect(beatrizEngine?.blocking?.[0]?.waitingAgentName).toBe('Sofia');
   });
 
+  it('escalates a blocked child to the direct manager instead of leaving the chain parked', async () => {
+    const project = await makeProject();
+    const parent = await makeTask('alex', 'marina', project.id, { title: 'Coordenar SVGs', phase: 'scope' });
+    const design = await makeTask('marina', 'sofia', project.id, { title: 'Design dos SVGs', phase: 'design', parentId: parent.id });
+    const child = await makeTask('sofia', 'beatriz', project.id, { title: 'Criar 27 SVGs', phase: 'design', parentId: design.id });
+    await service.tick();
+    const internal = (service as unknown as { state: { tasks: (TaskLike & { status: string; lastError?: string; attempt?: number; maxAttempts?: number })[] } }).state.tasks;
+    const blocked = internal.find((task) => task.id === child.id)!;
+    blocked.status = 'blocked'; blocked.lastError = 'Tempo limite da tarefa excedido.'; blocked.attempt = 2; blocked.maxAttempts = 2;
+    idle('sofia');
+    prompts = [];
+    await service.tick();
+    const escalation = prompts.find((prompt) => prompt.sessionId === sessions.get('sofia')!.id && prompt.text.includes('Ação do gestor'));
+    expect(escalation).toBeTruthy();
+    expect(escalation?.text).toContain('Criar 27 SVGs');
+    expect(escalation?.text).toContain('Tempo limite da tarefa excedido.');
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { events: { type: string; message: string }[] } }>().state;
+    expect(state.events.some((event) => event.type === 'task.blocked_escalated')).toBe(true);
+  });
+
   it('dispatches a manager task, nudges the reviewer when it enters review, and persists the result', async () => {
     const project = await makeProject();
     const task = await makeTask('alex', 'marina', project.id, { title: 'Coordenar entrega', phase: 'scope' });

@@ -9,7 +9,7 @@ export type IndicatorKey = (typeof INDICATOR_KEYS)[number];
 export function matchesIndicator(agent: AgentSnapshot, key: IndicatorKey): boolean {
   switch (key) {
     case 'total': return true;
-    case 'working': return agent.state === 'working';
+    case 'working': return ['working', 'planning', 'meeting', 'reviewing', 'testing'].includes(agent.state);
     case 'idle': return matchesStatus(agent, 'idle');
     case 'waiting': return agent.state === 'waiting';
     case 'blocked': return agent.state === 'blocked';
