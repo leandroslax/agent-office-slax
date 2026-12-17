@@ -70,6 +70,10 @@ if '--check-only' in sys.argv:
     print('Active sessions, pending decisions, daily research, Software House tasks:', counts(), flush=True)
     raise SystemExit(0)
 
+if '--check-only' not in sys.argv and os.geteuid() != 0:
+    print('Run this installer with sudo: sudo python3 scripts/apply-team-when-idle.py', flush=True)
+    raise SystemExit(1)
+
 last = None
 while True:
     try:

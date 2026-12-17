@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`.31`** Lounge TV + PS5, sofa console activity and controller pose.
 - **`.32`** Manager review loop bounded (3 cycles) and escalated; blocked parents with finished children recovered.
 - **`.33`** Stale busy sessions recovered; top-reviewer review is capped and escalates to the owner with an approval in Avisos; owner decisions are visible from the top bar.
+- **`.47`** Safe prompt/MCP installer requires root; avoids a maintenance-marker loop and stuck OpenCode prompts.
 - **`.46`** Owner archive for completed Software House projects; archived projects hidden from resources, delivery/site preserved.
 - **`.45`** Web delivery playbook + auto deploy/final-delivery guard; owner permission/question/decision alerts in Avisos and 3D speech balloons; architecture doc.
 - **`.44`** Publication verification compares the published index/assets with the local build; false “published” on the old site fixed; real-deploy prompt rule.

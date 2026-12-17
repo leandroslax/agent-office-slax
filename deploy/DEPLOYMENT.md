@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Instalador seguro com sudo — 17/12/2026 (`.47`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.47`.
+- `apply-team-when-idle.py` recusa rodar sem root; o instalador sem `sudo` falhava em `PermissionError` e repetia `runner-maintenance`, bloqueando prompts.
+- Execução correta: `sudo python3 scripts/apply-team-when-idle.py` (ou `--check-only`).
+- **Validação:** 514 testes aprovados, 2 ignorados; imagem `.47` saudável.
+
 ## Arquivar projeto da Software House — 17/12/2026 (`.46`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.46`.
