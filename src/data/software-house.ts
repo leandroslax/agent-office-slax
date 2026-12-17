@@ -4,6 +4,7 @@
  */
 import { CHAT_TOKEN_HEADER } from '../../shared/chat.ts';
 import type { SoftwareHouseView, SHApproval, SHSettings } from '../../shared/software-house.ts';
+import { shAgent } from '../../shared/software-house.ts';
 import type { WorkSession } from '../../shared/workbench.ts';
 import { getWorkbenchInfo } from './workbench.ts';
 
@@ -52,4 +53,33 @@ export function updateSoftwareHouseSettings(settings: Partial<Pick<SHSettings, '
 
 export function abortSoftwareHouseTask(id: string): Promise<{ ok: boolean }> {
   return mutation<{ ok: boolean }>(`/tasks/${encodeURIComponent(id)}/abort`, {});
+}
+
+/**
+ * Compact live snapshot injected into Alex's system prompt on every owner message.
+ * The persistent session otherwise tends to repeat an old answer instead of calling
+ * softwarehouse_get_state again.
+ */
+export function alexStateContext(info: SoftwareHouseInfo, now = Date.now()): string {
+  const state = info.state;
+  if (!state) return '';
+  const open = state.tasks.filter((task) => !['done', 'cancelled'].includes(task.status));
+  const recent = state.tasks.filter((task) => ['done', 'cancelled'].includes(task.status))
+    .sort((a, b) => (b.completedAt || b.updatedAt) - (a.completedAt || a.updatedAt)).slice(0, 8);
+  const pending = state.approvals.filter((approval) => approval.status === 'pending');
+  const decided = state.approvals.filter((approval) => approval.status !== 'pending').slice(-6);
+  const active = (info.agentStatuses || []).filter((status) => ['working', 'planning', 'reviewing', 'testing', 'meeting'].includes(status.state));
+  const tasks = (list: typeof state.tasks) => list.slice(0, 30).map((task) => `- ${task.id}: ${task.title} — ${task.status}; responsável ${shAgent(task.assigneeId)?.name || task.assigneeId}${task.reviewerId ? `; revisor ${shAgent(task.reviewerId)?.name || task.reviewerId}` : ''}${task.lastError ? `; erro: ${task.lastError}` : ''}`).join('\n') || '- nenhuma';
+  return [
+    `[SNAPSHOT OPERACIONAL — ${new Date(now).toISOString()}]`,
+    'Fonte: API atual da AI Software House. Este snapshot é a verdade do estado agora. NÃO reutilize números, revisores ou status de mensagens anteriores. Se precisar de detalhe, chame softwarehouse_get_state nesta resposta; se não conseguir, diga que não consultou.',
+    `Projetos: ${state.projects.map((project) => `${project.name} (${project.status})`).join(', ') || 'nenhum'}`,
+    `Tarefas abertas (${open.length}):`, tasks(open),
+    `Últimas entregas concluídas:`, tasks(recent),
+    `Aprovações pendentes (${pending.length}): ${pending.map((approval) => `${approval.id} — ${approval.action} (${approval.status})`).join('; ') || 'nenhuma'}`,
+    `Aprovações decididas (recentes): ${decided.map((approval) => `${approval.id} — ${approval.action}: ${approval.status}${approval.decidedBy ? ` por ${approval.decidedBy}` : ''}`).join('; ') || 'nenhuma'}`,
+    `Agentes ativos agora (${active.length}): ${active.map((status) => `${shAgent(status.agentId)?.name || status.agentId} (${status.state}${status.workplace === 'home' ? ', home office' : ''})`).join(', ') || 'nenhum'}`,
+    'Últimos eventos:',
+    state.events.slice(-8).map((event) => `- ${event.type}: ${event.message}`).join('\n') || '- nenhum',
+  ].join('\n').slice(0, 7000);
 }

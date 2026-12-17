@@ -382,9 +382,11 @@ describe('real OpenCode workbench gateway', () => {
 
     const alex = await work.ensureEmployeeSession('alex');
     expect(alex.hidden).toBe(false);
-    expect((await request(`/sessions/${alex.id}/messages`, { message: 'Status real?', agent: 'build' })).status).toBe(202);
+    expect((await request(`/sessions/${alex.id}/messages`, { message: 'Status real?', agent: 'build', system: 'SNAPSHOT ATUAL' })).status).toBe(202);
     expect(sent.at(-1)?.path).toBe(`/session/${alex.id}/prompt_async`);
     expect(sent.at(-1)?.body.agent).toBe('alex');
+    expect(sent.at(-1)?.body.system).toBe('SNAPSHOT ATUAL');
+    expect(sent.at(-1)?.body.parts).toEqual([{ type: 'text', text: 'Status real?' }]);
     expect((await request(`/sessions/${alex.id}/access`, { enabled: true })).status).toBe(403);
   });
 

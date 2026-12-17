@@ -163,3 +163,9 @@ Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 t
 - Correção: subtarefas herdam a aprovação do ancestral (`approvalId` do pai), não criam nova aprovação; `request_approval` reutiliza a aprovação herdada.
 - Tarefas de deploy/críticas que estavam em `waiting` só por aprovação são promovidas automaticamente para `ready` quando a aprovação é concedida, sem depender de ação manual da gestão.
 - Teste adicionado: aprovação do pai → subtarefa herda → é promovida e despachada.
+
+## 14. Correção do canal Alex contra respostas obsoletas (17/12/2026 01:20 UTC)
+
+- **Problema:** o Alex respondeu às 01:12 com o estado das 00:36 (`reviewNudges: 3`, Rafael em `waiting`), apesar de `e36b62` já estar `done`, a revisão ter sido escalada para Marina e o Service Desk estar em deploy. A sessão persistente repetiu o contexto antigo sem chamar `get_state`; o runner ainda estava com o prompt/ferramenta anuais.
+- **Correção:** a cada pergunta do proprietário no canal do Alex, o app envia um **snapshot operacional atual** (tarefas abertas, últimas entregas, aprovações, agentes ativos, últimos eventos) no campo `system` do OpenCode; a mensagem do usuário permanece limpa. O prompt do Alex proíbe reutilizar estados anteriores e exige `get_state` para detalhes.
+- **Verificação:** testes do snapshot e da injeção `system`; `.14` publicado. O runner com `decide_approval` + snapshot será aplicado na janela ociosa.

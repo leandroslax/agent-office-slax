@@ -824,6 +824,9 @@ export class Workbench {
         if (fs.existsSync(path.join(path.dirname(this.options.file), 'runner-maintenance'))) throw new WorkError(503, 'O OpenCode está sendo atualizado. Aguarde alguns segundos e envie novamente.');
         const text = typeof body.message === 'string' ? body.message.trim() : '';
         if (!text || text.length > 16000 || !['build', 'plan'].includes(String(body.agent))) throw new WorkError(400, 'Escreva uma mensagem de até 16 mil caracteres e escolha Planejar ou Executar.');
+        // The owner channel gets a fresh operational snapshot in the system prompt so the
+        // persistent Alex session never answers from a stale turn.
+        const system = session.employee && session.agent === 'alex' && typeof body.system === 'string' ? clean(body.system, 8000).trim() : '';
         if (this.submitting.has(session.id) || this.active.has(session.id)) throw new WorkError(409, 'Aguarde a resposta ou interrompa a execução.');
         this.submitting.add(session.id);
         let reserved = false;
@@ -843,7 +846,8 @@ export class Workbench {
           } else if (session.employee && session.agent === 'alex' && !targetID) nativeAgent = 'alex';
           else if (body.agent === 'build' && session.agent === 'projetos') nativeAgent = 'projetos';
           await this.api(`/session/${session.id}/prompt_async`, session.project, { agent: nativeAgent,
-            model: { providerID: 'nvidia', modelID: this.options.model }, parts: [{ type: 'text', text }] });
+            model: { providerID: 'nvidia', modelID: this.options.model }, parts: [{ type: 'text', text }],
+            ...(system ? { system } : {}) });
           if (!targetID && session.title === 'Nova conversa') { session.title = text.slice(0, 70); this.save(); }
           json(res, 202, { ok: true }); return;
         } catch (error) { if (reserved) this.active.delete(session.id); throw error; }

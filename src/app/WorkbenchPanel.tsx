@@ -10,6 +10,7 @@ import type { WorkbenchInfo, WorkConversation, WorkSession } from '../../shared/
 import { subscribeWorkbenchSession, workbenchRequest } from '../data/workbench.ts';
 import { TEAM } from '../../shared/team.ts';
 import { SOFTWARE_HOUSE_PROJECT } from '../../shared/software-house.ts';
+import { alexStateContext, fetchSoftwareHouse } from '../data/software-house.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore, type ChatMessage } from '../state/store.ts';
 import { IconClose, IconPlus, IconSidebar } from './icons.tsx';
@@ -311,7 +312,11 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
     if (archived || !message || !project || !info.token || sending || working || (houseProject && !selected) || (!!selected && !conversation)) return;
     void perform(async () => {
       const sessionID = selected || (await createSession()).id;
-      await api(`/sessions/${sessionID}/messages`, info.token, { message, agent });
+      let system: string | undefined;
+      if (conversation?.session.agent === 'alex') {
+        try { system = alexStateContext(await fetchSoftwareHouse()) || undefined; } catch { /* fall back to the Alex's own get_state call */ }
+      }
+      await api(`/sessions/${sessionID}/messages`, info.token, { message, agent, ...(system ? { system } : {}) });
       setDraft(''); setAwaiting(true); setAtBottom(true);
       if (awaitingTimer.current) clearTimeout(awaitingTimer.current);
       awaitingTimer.current = setTimeout(() => { awaitingTimer.current = null; setAwaiting(false); }, 4000);
