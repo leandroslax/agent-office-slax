@@ -517,6 +517,19 @@ describe('Software House operations', () => {
     expect(state.tasks.find((item) => item.id === task.id)?.maxAttempts).toBe(5);
   });
 
+  it('lets the owner archive a completed project while preserving its delivery', async () => {
+    const project = await makeProject();
+    expect((await owner(`projects/${project.id}/archive`, {})).status).toBe(409);
+    expect((await owner(`projects/${project.id}/deliver`, {})).status).toBe(200);
+    const archived = await owner(`projects/${project.id}/archive`, {});
+    expect(archived.status).toBe(200);
+    const body = archived.json<{ status: string; delivery?: unknown }>();
+    expect(body.status).toBe('archived');
+    expect(body.delivery).toBeTruthy();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { projects: { id: string; status: string }[]; events: { type: string }[] } }>().state;
+    expect(state.events.some((event) => event.type === 'project.archived')).toBe(true);
+  });
+
   it('does not let an unrelated waiting task block a ready task for the same specialist', async () => {
     const project = await makeProject();
     const deploy = await makeTask('marina', 'bruno', project.id, { phase: 'deploy', title: 'Deploy aguardando aprovação' });

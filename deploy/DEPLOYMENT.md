@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Arquivar projeto da Software House — 17/12/2026 (`.46`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.46`.
+- Botão “Arquivar projeto” para projetos concluídos; rota `POST /api/software-house/projects/:id/archive`; exige `completed`; oculta da lista de recursos, preservando delivery/site.
+- O Aurora (`aurora-coffee-svg`) foi arquivado; ele é projeto da Software House, não projeto do OpenCode/Central.
+- **Validação:** 514 testes aprovados, 2 ignorados; imagem `.46` saudável.
+
 ## Arquitetura web, guarda de entrega e alertas — 17/12/2026 (`.45`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.45`.

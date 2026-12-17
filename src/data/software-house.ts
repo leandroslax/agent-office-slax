@@ -61,6 +61,10 @@ export function deliverSoftwareHouseProject(id: string): Promise<SHProject> {
   return mutation<SHProject>(`/projects/${encodeURIComponent(id)}/deliver`, {});
 }
 
+export function archiveSoftwareHouseProject(id: string): Promise<SHProject> {
+  return mutation<SHProject>(`/projects/${encodeURIComponent(id)}/archive`, {});
+}
+
 export function retrySoftwareHouseTask(id: string): Promise<SHTask> {
   return mutation<SHTask>(`/tasks/${encodeURIComponent(id)}/retry`, {});
 }

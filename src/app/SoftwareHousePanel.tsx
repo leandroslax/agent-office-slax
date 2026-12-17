@@ -5,7 +5,7 @@ import {
   type SHAgentState, type SHAgentStatus, type SHDecision, type SHEvent, type SHProject, type SHState, type SHTask, type SHTaskStatus,
 } from '../../shared/software-house.ts';
 import {
-  abortSoftwareHouseTask, decideSoftwareHouseApproval, deliverSoftwareHouseProject, fetchSoftwareHouse, openAlexChat, retrySoftwareHouseTask, updateSoftwareHouseSettings,
+  abortSoftwareHouseTask, archiveSoftwareHouseProject, decideSoftwareHouseApproval, deliverSoftwareHouseProject, fetchSoftwareHouse, openAlexChat, retrySoftwareHouseTask, updateSoftwareHouseSettings,
   type SoftwareHouseInfo,
 } from '../data/software-house.ts';
 import { getWorkbenchInfo, getWorkbenchPermissions, updateWorkbenchPermissions } from '../data/workbench.ts';
@@ -102,6 +102,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
   const events = state?.events || [];
   const pendingApprovals = approvals.filter((approval) => approval.status === 'pending');
   const activeProjects = projects.filter((project) => ['active', 'paused'].includes(project.status));
+  const visibleProjects = projects.filter((project) => project.status !== 'archived');
   const openTasks = tasks.filter(isOpen);
   const allClosed = tasks.length > 0 && openTasks.length === 0;
   const doneTasksCount = tasks.filter((task) => task.status === 'done').length;
@@ -183,6 +184,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
     </div>
     {project.notes && <p className="mt-2 whitespace-pre-wrap text-ink-400">{project.notes}</p>}
     {(project.status === 'active' || project.status === 'paused') && <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-ink-700 bg-ink-900/40 p-2"><span className="text-[11px] text-ink-400">Encerrar agora, cancelar tarefas abertas e registrar a entrega?</span><button type="button" disabled={!!busy} onClick={() => { if (window.confirm('Concluir a entrega agora? As tarefas abertas serão canceladas e o QA pendente ficará registrado.')) { void run('deliver', async () => { await deliverSoftwareHouseProject(project.id); }); } }} className="shrink-0 rounded-lg border border-state-done/60 px-3 py-1.5 text-[11px] text-state-done disabled:opacity-40">{busy === 'deliver' ? 'Concluindo…' : 'Concluir entrega'}</button></div>}
+    {project.status === 'completed' && <div className="mt-3"><button type="button" disabled={!!busy} onClick={() => { if (window.confirm('Arquivar o projeto? A entrega e o site publicado são preservados.')) { void run('archive', async () => { await archiveSoftwareHouseProject(project.id); }); } }} className="rounded-lg border border-ink-600 px-3 py-1.5 text-[11px] text-ink-300 disabled:opacity-40">{busy === 'archive' ? 'Arquivando…' : 'Arquivar projeto'}</button></div>}
     {project.delivery && <div className="mt-3 rounded-lg border border-state-done/30 bg-state-done/5 p-2">
       <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-state-done">Entrega registrada</strong><span className="font-mono text-[10px] text-ink-500">{when(project.delivery.at)}</span></div>
       <p className="mt-1 whitespace-pre-wrap text-ink-300">{project.delivery.summary}</p>
@@ -443,7 +445,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
                 <p className="mt-1 text-[11px] text-ink-500">Deploy automático: quando ativo, a autorização permanente do proprietário registra automaticamente a aprovação de publicação e a equipe segue até o deploy após os testes. As aprovações ficam na aba Aprovações/auditoria.</p>
               </section>
             </div>
-            <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3"><h3 className="mb-2 text-sm font-semibold text-ink-100">Entregáveis, repositórios e links</h3>{projects.length ? <div className="space-y-2">{projects.map(projectDetails)}</div> : <p className="text-sm text-ink-400">Nenhum projeto registrado.</p>}</section>
+            <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3"><h3 className="mb-2 text-sm font-semibold text-ink-100">Entregáveis, repositórios e links</h3>{visibleProjects.length ? <div className="space-y-2">{visibleProjects.map(projectDetails)}</div> : <p className="text-sm text-ink-400">Nenhum projeto registrado.</p>}</section>
           </div>}
         </div>
         {selected && <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-3" onClick={() => setSelectedTask(null)}>{renderTaskDetail(selected)}</div>}

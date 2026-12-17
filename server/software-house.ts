@@ -508,6 +508,10 @@ export class SoftwareHouse {
       if (deliverRoute) {
         json(res, 200, await this.deliverProjectOwner(deliverRoute[1])); return;
       }
+      const archiveRoute = /^\/api\/software-house\/projects\/([A-Za-z0-9_-]+)\/archive$/.exec(pathname);
+      if (archiveRoute) {
+        json(res, 200, this.archiveProjectOwner(archiveRoute[1])); return;
+      }
       if (pathname === '/api/software-house/settings') {
         if (typeof body.pauseDispatch === 'boolean') this.state.settings.pauseDispatch = body.pauseDispatch;
         if (typeof body.enabled === 'boolean') this.state.settings.enabled = body.enabled;
@@ -618,6 +622,17 @@ export class SoftwareHouse {
    * Owner-authorized delivery: close the project now, cancelling every open task and
    * recording the real deploy/QA status. The owner decides when QA is no longer a gate.
    */
+  /** Owner can archive a completed project; the delivery and site stay intact. */
+  private archiveProjectOwner(projectId: string): SHProject {
+    const project = this.project(projectId);
+    if (project.status === 'archived') return project;
+    if (project.status !== 'completed') throw new SHError(409, 'Conclua a entrega antes de arquivar o projeto.');
+    project.status = 'archived'; project.updatedAt = this.now();
+    this.event('project.archived', `Projeto ${project.title} arquivado pelo proprietário.`, { projectId: project.id });
+    this.save(); this.requestTick();
+    return project;
+  }
+
   private async deliverProjectOwner(projectId: string): Promise<SHProject> {
     const project = this.project(projectId);
     if (project.status === 'archived') throw new SHError(409, 'Restaure o projeto antes de entregar.');
