@@ -340,6 +340,38 @@ describe('Software House operations', () => {
     expect(state.tasks.some((item) => item.parentId === deploy.id && item.assigneeId === 'felipe')).toBe(true);
   });
 
+  it('routes a lead QA task to the QA specialist with the lead as reviewer', async () => {
+    const project = await makeProject();
+    const internal = (service as unknown as { state: { projects: (Record<string, unknown> & { id: string })[] } }).state;
+    internal.projects.find((item) => item.id === project.id)!.url = 'https://test.slax.test';
+    const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA do jogo' });
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: (TaskLike & { id: string; parentId?: string; assigneeId?: string; reviewerId?: string })[] } }>().state;
+    const parent = state.tasks.find((item) => item.id === task.id)!;
+    expect(parent.status).toBe('waiting');
+    const child = state.tasks.find((item) => item.parentId === parent.id && item.assigneeId === 'thiago');
+    expect(child?.reviewerId).toBe('bruno');
+  });
+
+  it('lets a lead create a deploy child after the parent approval was auto-approved', async () => {
+    await owner('settings', { autoDeploy: true });
+    const project = await makeProject();
+    const parent = await makeTask('marina', 'bruno', project.id, { phase: 'deploy', title: 'Deploy automático' });
+    const child = await mcp('create_task', { agent: 'bruno', projectId: project.id, title: 'Deploy filho', phase: 'deploy', assigneeId: 'felipe', parentId: parent.id });
+    expect(child.status).toBe(200);
+  });
+
+  it('escalates a DNS/vhost blocker as an owner decision in Avisos', async () => {
+    const project = await makeProject();
+    const task = await makeTask('bruno', 'felipe', project.id, { phase: 'deploy', title: 'Publicar com DNS' });
+    await mcp('update_task', { agent: 'felipe', taskId: task.id, status: 'blocked', blockedReason: 'DNS test.slax.test não resolve; vhost/SSL ausente' });
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { approvals: { status: string; action: string; requestedBy: string }[] } }>().state;
+    const approval = state.approvals.find((item) => item.status === 'pending' && item.action.startsWith('Ação do proprietário:'));
+    expect(approval).toBeTruthy();
+    expect(approval?.requestedBy).toBe('alex');
+  });
+
   it('lets only Alex record the owner decision and audits it as owner', async () => {
     const project = await makeProject();
     const task = await makeTask('marina', 'bruno', project.id, { title: 'Publicar serviço' });

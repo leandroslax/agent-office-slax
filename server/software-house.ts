@@ -872,7 +872,9 @@ export class SoftwareHouse {
         await this.escalateBlockedChildren();
         this.reconcileOwnerReviewDecisions();
         await this.nudgeReviews();
+        this.ensureSpecialistRouting();
         await this.ensureDeployRouting();
+        this.ensureOwnerBlockers();
         this.promoteApprovedWaiting();
         await this.recoverStaleBusySessions();
         await this.dispatchReady();
@@ -1267,6 +1269,60 @@ export class SoftwareHouse {
     }
   }
 
+  /**
+   * Phase owners are the natural executors. A lead's task (Rafael, Sofia, Bruno) gets a
+   * specialist child for the phase owner, with the lead as reviewer; the lead stays free
+   * to review/coordinate instead of being the bottleneck. Deploy is handled separately.
+   */
+  private ensureSpecialistRouting(): void {
+    const leads = new Set(['rafael', 'sofia', 'bruno']);
+    for (const project of this.state.projects.filter((item) => item.status === 'active' && (item.url || item.repo))) {
+      for (const task of this.state.tasks.filter((item) => item.projectId === project.id && !['done', 'cancelled', 'deploy'].includes(item.phase) && !['done', 'cancelled'].includes(item.status) && leads.has(item.assigneeId))) {
+        const phase = SH_PHASES.find((item) => item.id === task.phase);
+        const target = phase ? shAgent(phase.owner) : undefined;
+        if (!target || SH_MANAGEMENT_IDS.includes(target.id) || leads.has(target.id) || target.id === task.assigneeId) continue;
+        if (this.childrenOf(task.id).some((child) => child.assigneeId === target.id && !['done', 'cancelled'].includes(child.status))) continue;
+        this.routeTaskToSpecialist(task, target.id);
+      }
+    }
+  }
+
+  private routeTaskToSpecialist(parent: SHTask, targetId: string): void {
+    const target = shAgent(targetId);
+    if (!target) return;
+    const now = this.now();
+    const childId = this.newId('tsk');
+    const depsDone = (parent.dependencies || []).every((id) => this.task(id)?.status === 'done');
+    const child: SHTask = {
+      id: childId, projectId: parent.projectId, parentId: parent.id, title: parent.title,
+      description: `Execução ${target.name} (${target.role}); tarefa-mãe ${parent.id} (${parent.title}).\n${parent.description}`,
+      phase: parent.phase, assigneeId: target.id, createdBy: parent.assigneeId,
+      status: parent.requiresApproval || !depsDone ? 'waiting' : 'ready', priority: parent.priority,
+      acceptance: parent.acceptance, dependencies: parent.dependencies,
+      ...(parent.requiresApproval ? { requiresApproval: true, ...(parent.approvalId ? { approvalId: parent.approvalId } : {}) } : {}),
+      attempt: 0, maxAttempts: this.state.settings.maxAttempts, focus: parent.focus,
+      createdAt: now, updatedAt: now, reviewerId: parent.assigneeId,
+    };
+    this.state.tasks.push(child);
+    parent.status = 'waiting'; delete parent.blockedReason; parent.updatedAt = now;
+    this.event('task.created', `${shAgent(parent.assigneeId)?.name || parent.assigneeId} encaminhou ${childId} para ${target.name}: ${child.title}.`, { agentId: parent.assigneeId, projectId: parent.projectId, taskId: childId });
+    this.event('task.specialist_routed', `Tarefa ${parent.id} (${parent.phase}) encaminhada para ${target.name} (${target.role}), com ${shAgent(parent.assigneeId)?.name || parent.assigneeId} como revisor.`, { projectId: parent.projectId, taskId: parent.id });
+    this.save(); this.requestTick();
+  }
+
+  /** External blockers (DNS, vhost, SSL) become an owner decision in Avisos + bubble. */
+  private ensureOwnerBlockers(): void {
+    for (const project of this.state.projects.filter((item) => item.status === 'active')) {
+      const blocked = this.state.tasks.filter((item) => item.projectId === project.id && item.status === 'blocked' && /DNS|vhost|SSL|nginx|Let's Encrypt/i.test(item.blockedReason || ''));
+      if (!blocked.length) continue;
+      if (this.state.approvals.some((approval) => approval.projectId === project.id && approval.status === 'pending' && /^Ação do proprietário:/i.test(approval.action))) continue;
+      const task = blocked[0];
+      const approval = this.createApproval('alex', project.id, task.id, `Ação do proprietário: DNS/vhost/SSL de ${project.url || project.title}`, (task.blockedReason || '').slice(0, 600));
+      this.event('task.owner_blocker', `Bloqueio externo em ${task.id} escalado ao proprietário (${approval.id}).`, { projectId: project.id, taskId: task.id });
+      this.save();
+    }
+  }
+
   private inferProjectUrl(project: SHProject): void {
     if (project.url || project.repo) return;
     const text = [project.title, project.brief, ...this.state.tasks.filter((task) => task.projectId === project.id).map((task) => `${task.title}\n${task.description || ''}`)].join('\n');
@@ -1590,7 +1646,8 @@ export class SoftwareHouse {
         const taskId = this.newId('tsk');
         const inherited = requiresApproval && parent ? this.inheritedApproval(parent) : undefined;
         const approval = requiresApproval ? (inherited || this.createApproval(actor.id, project.id, taskId, phase === 'deploy' ? 'Publicação em ambiente autorizado' : 'Operação crítica', title)) : undefined;
-        if (approval && phase === 'deploy' && this.state.settings.autoDeploy) this.decideApproval(approval.id, 'approved', 'Aprovação automática: autorização permanente do proprietário para publicação (deploy automático).');
+        const approvalRecord = approval ? this.state.approvals.find((item) => item.id === approval.id) : undefined;
+        if (approval && phase === 'deploy' && this.state.settings.autoDeploy && approvalRecord?.status === 'pending') this.decideApproval(approval.id, 'approved', 'Aprovação automática: autorização permanente do proprietário para publicação (deploy automático).');
         const dependenciesReady = dependencies.every((id) => this.task(id).status === 'done');
         const task: SHTask = {
           id: taskId, projectId: project.id, ...(parent ? { parentId: parent.id } : {}), title, description: str(args.description, 8000), phase,

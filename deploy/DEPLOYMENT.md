@@ -1,5 +1,13 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Especialista por fase e alerta de bloqueio — 17/12/2026 (`.53`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.53`.
+- `ensureSpecialistRouting`: tarefa de líder (Rafael/Sofia/Bruno) para fase com dono especialista ganha filha automática para o dono da fase, com o líder como revisor; deploy segue o roteamento próprio.
+- Corrige `create_task` quando a aprovação herdada já está decidida (autoDeploy) — não chama `decideApproval` novamente.
+- `ensureOwnerBlockers`: bloqueios de DNS/vhost/SSL viram aprovação pendente pedida por Alex, visível em Avisos + balão.
+- **Validação:** 520 testes aprovados, 2 ignorados; imagem `.53` saudável.
+
 ## URL inferida e duplicatas de deploy — 17/12/2026 (`.52`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.52`.

@@ -1,6 +1,6 @@
 # AI Software House — relatório técnico de entrega e validação
 
-**Data:** 17/12/2026 (UTC) — atualizado após escalonamento e clareza de clique (`.52`)
+**Data:** 17/12/2026 (UTC) — atualizado após escalonamento e clareza de clique (`.53`)
 **Status geral:** AI Software House **entregue, publicada e validada** (imagem `.23`, commit `ee10832`). Pendências operacionais: publicação do projeto Service Desk SLAX (aprovação do proprietário), retomada dos SVGs da Aurora Coffee e aplicação segura do prompt/MCP `.23` ao runner quando as tarefas atuais terminarem.
 
 ## 0. Otimização operacional e autonomia — `.22`
