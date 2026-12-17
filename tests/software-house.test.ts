@@ -74,6 +74,7 @@ type TaskLike = {
   checkpoint?: string;
   retryAt?: number;
   attempt?: number;
+  maxAttempts?: number;
   assigneeId?: string;
   reviewerId?: string; id: string; status: string; parentId?: string; approvalId?: string; title: string };
 const makeProject = async () => (await mcp('create_project', { agent: 'alex', name: 'demo-web', title: 'Demo Web', brief: 'Projeto de validação.' })).result as { id: string; name: string };
@@ -418,6 +419,20 @@ describe('Software House operations', () => {
     expect(statuses.get('alex')).toBe('busy');
     const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { events: { type: string }[] } }>().state;
     expect(state.events.some((event) => event.type === 'task.review_handoff')).toBe(false);
+  });
+
+  it('lets the owner retry a blocked task with one extra attempt and clears the block', async () => {
+    const project = await makeProject();
+    const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA bloqueado para retomar' });
+    const internal = (service as unknown as { state: { tasks: (TaskLike & { blockedReason?: string; lastError?: string })[] } }).state.tasks.find((item) => item.id === task.id)!;
+    internal.status = 'blocked'; internal.attempt = 2; internal.maxAttempts = 2; internal.blockedReason = 'Tempo limite da tarefa excedido.'; internal.lastError = 'Tempo limite da tarefa excedido.';
+    expect((await owner(`tasks/${task.id}/retry`, {})).status).toBe(200);
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: (TaskLike & { blockedReason?: string })[]; events: { type: string }[] } }>().state;
+    const after = state.tasks.find((item) => item.id === task.id)!;
+    expect(after.status).toBe('ready');
+    expect(after.maxAttempts).toBe(3);
+    expect(after.blockedReason).toBeUndefined();
+    expect(state.events.some((event) => event.type === 'task.owner_retry')).toBe(true);
   });
 
   it('does not let an unrelated waiting task block a ready task for the same specialist', async () => {

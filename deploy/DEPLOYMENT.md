@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Retomar tarefa bloqueada — 17/12/2026 (`.38`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.38`.
+- Nova rota `POST /api/software-house/tasks/:id/retry` e botão “Retomar tarefa” no detalhe da tarefa bloqueada; limpa bloqueio, concede uma tentativa extra (`maxAttempts = attempt + 1`) e reagenda. O pai em `waiting` é destravado quando a filha conclui.
+- **Validação:** 502 testes aprovados, 2 ignorados; imagem `.38` saudável.
+
 ## Decisão do proprietário aplicada à revisão — 17/12/2026 (`.37`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.37`.

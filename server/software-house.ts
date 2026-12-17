@@ -500,6 +500,10 @@ export class SoftwareHouse {
       if (abortRoute) {
         await this.abortTask(abortRoute[1]); json(res, 200, { ok: true }); return;
       }
+      const retryRoute = /^\/api\/software-house\/tasks\/([A-Za-z0-9_-]+)\/retry$/.exec(pathname);
+      if (retryRoute) {
+        json(res, 200, this.resumeTask(retryRoute[1])); return;
+      }
       if (pathname === '/api/software-house/settings') {
         if (typeof body.pauseDispatch === 'boolean') this.state.settings.pauseDispatch = body.pauseDispatch;
         if (typeof body.enabled === 'boolean') this.state.settings.enabled = body.enabled;
@@ -588,6 +592,21 @@ export class SoftwareHouse {
       const approval = this.state.approvals.find((item) => item.id === task.ownerReviewApprovalId);
       if (approval && (approval.status === 'approved' || approval.status === 'rejected')) this.applyOwnerReviewDecision(task, approval);
     }
+  }
+
+  /** Owner override: resume a blocked task, granting one extra attempt if needed. */
+  private resumeTask(taskId: string): SHTask {
+    const task = this.task(taskId);
+    if (['done', 'cancelled'].includes(task.status)) throw new SHError(409, 'A tarefa já foi encerrada.');
+    if (task.status !== 'blocked') throw new SHError(409, 'A tarefa não está bloqueada.');
+    if (task.attempt >= task.maxAttempts) task.maxAttempts = task.attempt + 1;
+    task.status = 'ready';
+    delete task.blockedReason; delete task.lastError; delete task.retryAt; delete task.startedAt;
+    delete task.reviewNudges; delete task.reviewNudgeAt; delete task.ownerReviewApprovalId;
+    task.updatedAt = this.now();
+    this.event('task.owner_retry', `${task.title} retomada pelo proprietário (tentativa ${task.maxAttempts}).`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+    this.save(); this.requestTick();
+    return task;
   }
 
   private async abortTask(taskId: string) {

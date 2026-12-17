@@ -3,7 +3,7 @@
  * Reads are same-origin; mutations use the per-run workbench chat token.
  */
 import { CHAT_TOKEN_HEADER } from '../../shared/chat.ts';
-import type { SoftwareHouseView, SHApproval, SHSettings } from '../../shared/software-house.ts';
+import type { SoftwareHouseView, SHApproval, SHSettings, SHTask } from '../../shared/software-house.ts';
 import type { WorkSession } from '../../shared/workbench.ts';
 import { getWorkbenchInfo } from './workbench.ts';
 
@@ -55,4 +55,8 @@ export function updateSoftwareHouseSettings(settings: Partial<Pick<SHSettings, '
 
 export function abortSoftwareHouseTask(id: string): Promise<{ ok: boolean }> {
   return mutation<{ ok: boolean }>(`/tasks/${encodeURIComponent(id)}/abort`, {});
+}
+
+export function retrySoftwareHouseTask(id: string): Promise<SHTask> {
+  return mutation<SHTask>(`/tasks/${encodeURIComponent(id)}/retry`, {});
 }

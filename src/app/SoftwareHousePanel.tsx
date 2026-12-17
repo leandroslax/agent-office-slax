@@ -5,7 +5,7 @@ import {
   type SHAgentState, type SHAgentStatus, type SHDecision, type SHEvent, type SHProject, type SHState, type SHTask, type SHTaskStatus,
 } from '../../shared/software-house.ts';
 import {
-  abortSoftwareHouseTask, decideSoftwareHouseApproval, fetchSoftwareHouse, openAlexChat, updateSoftwareHouseSettings,
+  abortSoftwareHouseTask, decideSoftwareHouseApproval, fetchSoftwareHouse, openAlexChat, retrySoftwareHouseTask, updateSoftwareHouseSettings,
   type SoftwareHouseInfo,
 } from '../data/software-house.ts';
 import { getWorkbenchInfo, getWorkbenchPermissions, updateWorkbenchPermissions } from '../data/workbench.ts';
@@ -205,6 +205,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
     const deps = task.dependencies.map((id) => tasks.find((item) => item.id === id)).filter(Boolean) as SHTask[];
     const approval = approvals.find((item) => item.id === task.approvalId);
     const canAbort = ['in_progress', 'waiting'].includes(task.status);
+    const canRetry = task.status === 'blocked';
     return <div className="flex max-h-[88dvh] w-full max-w-3xl flex-col rounded-xl border border-ink-600 bg-ink-900 shadow-2xl" onClick={(event) => event.stopPropagation()}>
       <header className="flex items-start gap-3 border-b border-ink-700 p-4">
         <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs text-ink-400">{task.id}</span><TaskPill status={task.status} /></div><h3 className="mt-1 text-lg font-semibold text-ink-100">{task.title}</h3><p className="mt-1 text-xs text-ink-400">{SH_PHASE_LABEL[task.phase]} · {SH_PRIORITY_LABEL[task.priority]} · criada em {when(task.createdAt)}</p></div>
@@ -237,6 +238,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
       </div>
       <footer className="flex items-center justify-between gap-2 border-t border-ink-700 p-3">
         <span className="text-xs text-ink-500">A validação é feita pelo gestor no quadro.</span>
+        {canRetry && <button type="button" disabled={!!busy} onClick={() => { void run('retry', async () => { await retrySoftwareHouseTask(task.id); }); }} className="rounded-lg border border-state-done/60 px-3 py-2 text-xs text-state-done disabled:opacity-40">{busy === 'retry' ? 'Retomando…' : 'Retomar tarefa'}</button>}
         {canAbort && <button type="button" disabled={!!busy} onClick={() => { void run('abort', async () => { await abortSoftwareHouseTask(task.id); setSelectedTask(null); }); }} className="rounded-lg border border-state-error/60 px-3 py-2 text-xs text-state-error disabled:opacity-40">{busy === 'abort' ? 'Interrompendo…' : 'Interromper tarefa'}</button>}
       </footer>
     </div>;
