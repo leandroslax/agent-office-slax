@@ -21,6 +21,7 @@ const fetchFn: typeof fetch = async (input, init) => {
   sent.push({ path: url.pathname, directory: url.searchParams.get('directory'), body });
   expect(new Headers(init?.headers).get('Authorization')).toBe('Basic ' + Buffer.from('opencode:private-test-password-123456789').toString('base64'));
   if (url.pathname === '/session' && init?.method === 'POST') return Response.json({ id: 'ses_' + ++counter });
+  if (url.pathname === '/agent') return Response.json(['projetos','build','frontend','backend','qa','devops'].map(name => ({ name })));
   if (url.pathname === '/session/status') return Response.json(status);
   if (url.pathname === '/permission') return Response.json(permissions);
   if (url.pathname === '/question') return Response.json(questions);
@@ -50,6 +51,34 @@ beforeEach(async () => {
 afterEach(async () => { work.close(); await new Promise<void>(resolve => server.close(() => resolve())); fs.rmSync(root, { recursive: true, force: true }); });
 
 describe('real OpenCode workbench gateway', () => {
+  it('creates one persistent project coordinator and always reopens the same native session', async () => {
+    const first = await request('/coordination', {});
+    expect(first.status).toBe(201);
+    const session = first.json<WorkSession>(); expect(session.agent).toBe('projetos');
+    expect((await request('/coordination', {})).json<WorkSession>().id).toBe(session.id);
+    expect(sent.filter(p => p.path === '/session')).toHaveLength(1);
+    expect(engine.getAgent(`opencode:${session.id}`)?.name).toBe('Coordenador de Projetos');
+    expect(engine.getAgent(`opencode:${session.id}`)?.role).toBe('Projetos e produto');
+    expect((await request(`/sessions/${session.id}/messages`, { message: 'Priorize meu backlog.', agent: 'build' })).status).toBe(202);
+    expect(sent.find(p => p.path.endsWith('/prompt_async'))?.body.agent).toBe('projetos');
+    const registry = JSON.parse(fs.readFileSync(path.join(root, 'registry.json'), 'utf8'));
+    expect(registry.sessions.filter((s: WorkSession) => s.agent === 'projetos')).toHaveLength(1);
+  });
+
+  it('learns a specialist from native metadata and continues that specialist in its direct chat', async () => {
+    const session = await create();
+    ancestors['/session/ses_frontend'] = { parentID: session, directory: fs.realpathSync(path.join(root, 'projects', 'demo')) };
+    const route = `/sessions/${session}/agents/ses_frontend`;
+    messages = [{ info: { id: 'msg_frontend', role: 'assistant', agent: 'frontend' }, parts: [{ type: 'text', text: 'Frontend concluído.' }] }];
+    expect((await request(route)).status).toBe(200);
+    expect(engine.getAgent(`opencode:${session}:ses_frontend`)?.role).toBe('Frontend e experiência');
+    expect((await request(route + '/messages', { message: 'Ajuste este componente.', agent: 'build' })).status).toBe(202);
+    expect(sent.filter(p => p.path.endsWith('/prompt_async')).at(-1)?.body.agent).toBe('frontend');
+    const registry = JSON.parse(fs.readFileSync(path.join(root, 'registry.json'), 'utf8'));
+    expect(registry.nativeAgents.ses_frontend).toBe('frontend');
+    expect((await request('')).json<Record<string, unknown>>().nativeAgents).toBeUndefined();
+  });
+
   it('targets a verified child session and rejects foreign agents without exposing their messages', async () => {
     const session = await create();
     ancestors['/session/ses_child'] = { parentID: session, directory: fs.realpathSync(path.join(root, 'projects', 'demo')) };

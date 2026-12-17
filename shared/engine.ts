@@ -639,7 +639,8 @@ export class OfficeEngine {
     const key = `${main.key}:${e.agentId}`;
     let a = this.agents.get(key);
     if (a) {
-      if (e.agentType && !a.role) a.role = e.agentType;
+      if (e.agentRole) a.role = e.agentRole;
+      else if (e.agentType && !a.role) a.role = e.agentType;
       this.applyProfile(a);
       return a;
     }

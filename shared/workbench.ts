@@ -2,6 +2,7 @@ export interface WorkSession {
   id: string; project: string; title: string; createdAt: number;
   /** Auto-approve every permission requested by this root session and its subagents until revoked. */
   fullAccess?: boolean;
+  agent?: 'projetos';
 }
 export interface WorkProject { name: string; createdAt: number; archivedAt?: number }
 export interface WorkbenchInfo {

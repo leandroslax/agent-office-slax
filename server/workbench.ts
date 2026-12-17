@@ -6,6 +6,7 @@ import type { WorkSession, WorkProject, WorkMessage, WorkPart, WorkPermission, W
 import { readBody } from './core/body.ts';
 import { headerValue, tokensEqual } from './core/security.ts';
 import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
+import { CENTRAL_PROJECT, TEAM, teamRole } from '../shared/team.ts';
 import { opencodeAdapter } from './adapters/opencode/index.ts';
 
 type Obj = Record<string, unknown>;
@@ -19,7 +20,7 @@ const json = (res: ServerResponse, status: number, data: unknown) => {
   res.end(JSON.stringify(data));
 };
 class WorkError extends Error { constructor(readonly status: number, message: string) { super(message); } }
-interface Registry { projects: WorkProject[]; sessions: WorkSession[] }
+interface Registry { projects: WorkProject[]; sessions: WorkSession[]; nativeAgents?: Record<string, string> }
 export interface WorkbenchOptions {
   engine: OfficeEngine; token: string; url: string; password: string; root: string; file: string; model: string;
   fetchFn?: typeof fetch; monitor?: boolean;
@@ -309,9 +310,30 @@ export class Workbench {
     const parent = this.parents.get(sessionID);
     const session = this.registry.sessions.find(s => s.id === (parent || sessionID));
     if (!session) return;
+    const nativeAgent = this.registry.nativeAgents?.[sessionID] || (!parent ? (session.agent || 'build') : undefined);
+    const specialty = teamRole(nativeAgent);
     const payload = { hook_event_name: name, session_id: parent || sessionID, cwd: this.directory(session.project),
       ...(parent ? { agent_id: sessionID, agent_type: 'OpenCode subagent' } : {}), ...extra };
-    for (const event of opencodeAdapter.normalize({ v: 1, source: 'hook', ts: Date.now(), payload }, Date.now())) this.options.engine.ingest(event);
+    for (const event of opencodeAdapter.normalize({ v: 1, source: 'hook', ts: Date.now(), payload }, Date.now())) {
+      if (specialty) event.agentRole = specialty.title;
+      if (!parent && session.agent === 'projetos') event.agentName = 'Coordenador de Projetos';
+      this.options.engine.ingest(event);
+    }
+  }
+
+  private learnAgent(sessionID: string, raw: unknown) {
+    const items = Array.isArray(raw) ? raw : [raw];
+    for (const entry of items) {
+      const info = obj(obj(entry).info || entry);
+      const native = typeof info.agent === 'string' ? info.agent : '';
+      if (!teamRole(native) && !['general', 'explore'].includes(native)) continue;
+      if (!['user', 'assistant'].includes(String(info.role))) continue;
+      this.registry.nativeAgents ||= {};
+      if (this.registry.nativeAgents[sessionID] !== native) {
+        this.registry.nativeAgents[sessionID] = native; this.save();
+        this.event('Notification', sessionID, { notification_type: 'agent_role' });
+      }
+    }
   }
 
   /** Remove display hints and authorization caches when a session disappears or changes parent. */
@@ -360,6 +382,7 @@ export class Workbench {
         if (this.liveText.size > 80) { const oldest = this.liveText.keys().next().value; if (oldest) this.liveText.delete(oldest); }
       }
     }
+    if (e.type === 'message.updated') this.learnAgent(sessionID, info);
     this.notifyStreams(sessionID);
     const state = obj(p.status);
     if (e.type === 'session.status') {
@@ -418,9 +441,12 @@ export class Workbench {
             const children = await this.api<{ id: string; parentID?: string; directory?: string }[]>(`/session/${session.id}/children`, session.project);
             for (const child of Array.isArray(children) ? children : []) {
               if (child.parentID !== session.id || child.directory !== this.directory(session.project) || !id(child.id)) continue;
-              if (await this.belongsTo(child.id, session)) this.event(states[child.id]?.type && states[child.id].type !== 'idle' ? 'UserPromptSubmit' : 'Stop', child.id);
+              if (await this.belongsTo(child.id, session)) {
+              this.learnAgent(child.id, await this.api(`/session/${child.id}/message?limit=3`, session.project));
+              this.event(states[child.id]?.type && states[child.id].type !== 'idle' ? 'UserPromptSubmit' : 'Stop', child.id);
             }
-            if (!states[session.id] || states[session.id].type === 'idle') this.event('Stop', session.id);
+            }
+            this.event(!states[session.id] || states[session.id].type === 'idle' ? 'Stop' : 'UserPromptSubmit', session.id);
             await this.restorePending(session);
           } catch { /* Deleted session, or server still loading. */ }
         }
@@ -515,7 +541,35 @@ export class Workbench {
         try { body = obj(JSON.parse(result.body.toString('utf8'))); } catch { throw new WorkError(400, 'Pedido inválido.'); }
       }
       if (pathname === '/api/workbench' && method === 'GET') {
-        json(res, 200, { enabled: true, token: this.options.token, ...this.registry, model: this.options.model }); return;
+        json(res, 200, { enabled: true, token: this.options.token, projects: this.registry.projects, sessions: this.registry.sessions, team: TEAM, model: this.options.model }); return;
+      }
+      if (pathname === '/api/workbench/coordination' && method === 'POST') {
+        if (fs.existsSync(path.join(path.dirname(this.options.file), 'runner-maintenance'))) throw new WorkError(503, 'A equipe está sendo configurada. Aguarde alguns segundos.');
+        const existing = this.registry.sessions.find(s => s.agent === 'projetos');
+        if (existing) {
+          if (this.registry.projects.find(p => p.name === existing.project)?.archivedAt) throw new WorkError(409, 'Restaure a Central de projetos antes de abrir a coordenação.');
+          if (!this.options.engine.getAgent(`opencode:${existing.id}`)) this.event('SessionStart', existing.id);
+          json(res, 200, existing); return;
+        }
+        if (this.creating) throw new WorkError(429, 'Aguarde a criação da conversa.');
+        this.creating = true;
+        try {
+          if (!this.registry.projects.some(p => p.name === CENTRAL_PROJECT)) {
+            if (fs.existsSync(path.join(this.options.root, CENTRAL_PROJECT))) throw new WorkError(409, 'Já existe uma pasta central-projetos fora do registro. Escolha outro nome para essa pasta antes de criar a Central.');
+            if (this.registry.projects.length >= 50) throw new WorkError(409, 'Limite de projetos atingido.');
+            fs.mkdirSync(path.join(this.options.root, CENTRAL_PROJECT));
+            this.registry.projects.push({ name: CENTRAL_PROJECT, createdAt: Date.now() }); this.save();
+          }
+          if (this.registry.projects.find(p => p.name === CENTRAL_PROJECT)?.archivedAt) throw new WorkError(409, 'Restaure a Central de projetos.');
+          const agents = await this.api<{ name: string }[]>('/agent', CENTRAL_PROJECT);
+          if (!Array.isArray(agents) || !agents.some(a => a.name === 'projetos')) throw new WorkError(503, 'A configuração dos especialistas está aguardando o término das tarefas atuais.');
+          if (this.registry.sessions.length >= 300) throw new WorkError(409, 'Limite de conversas atingido.');
+          const created = await this.api<{ id: string }>('/session', CENTRAL_PROJECT, { title: 'Central de projetos' });
+          if (!id(created.id)) throw new WorkError(502, 'Resposta inválida do OpenCode.');
+          const session: WorkSession = { id: created.id, project: CENTRAL_PROJECT, title: 'Central de projetos', createdAt: Date.now(), agent: 'projetos' };
+          this.registry.sessions.push(session); this.save(); this.event('SessionStart', session.id);
+          json(res, 201, session); return;
+        } finally { this.creating = false; }
       }
       if (pathname === '/api/workbench/approvals') {
         if (method !== 'GET') throw new WorkError(405, 'Método não permitido.');
@@ -600,6 +654,7 @@ export class Workbench {
           this.api<WorkPermission[]>('/permission', session.project), this.api<WorkQuestion[]>('/question', session.project),
           this.api<{ id: string; parentID?: string; directory?: string; title?: string }[]>(`/session/${session.id}/children`, session.project),
         ]);
+        this.learnAgent(session.id, messages);
         const runs: WorkRunState[] = [];
         for (const child of Array.isArray(children) ? children.slice(0, 50) : []) {
           if (!id(child.id) || child.parentID !== session.id || child.directory !== this.directory(session.project)) continue;
@@ -633,7 +688,12 @@ export class Workbench {
           this.active.add(session.id);
           reserved = true;
           if (fs.existsSync(path.join(path.dirname(this.options.file), 'runner-maintenance'))) throw new WorkError(503, 'O OpenCode está sendo atualizado. Aguarde alguns segundos e envie novamente.');
-          await this.api(`/session/${session.id}/prompt_async`, session.project, { agent: body.agent,
+          let nativeAgent = String(body.agent);
+          if (body.agent === 'build' && targetID) {
+            if (!this.registry.nativeAgents?.[session.id]) this.learnAgent(session.id, await this.api(`/session/${session.id}/message?limit=10`, session.project));
+            nativeAgent = this.registry.nativeAgents?.[session.id] || 'general';
+          } else if (body.agent === 'build' && session.agent === 'projetos') nativeAgent = 'projetos';
+          await this.api(`/session/${session.id}/prompt_async`, session.project, { agent: nativeAgent,
             model: { providerID: 'nvidia', modelID: this.options.model }, parts: [{ type: 'text', text }] });
           if (!targetID && session.title === 'Nova conversa') { session.title = text.slice(0, 70); this.save(); }
           json(res, 202, { ok: true }); return;

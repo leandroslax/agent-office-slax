@@ -22,6 +22,8 @@ import { TopBar, type OpenMenu } from './TopBar.tsx';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts.ts';
 import { cx } from './ui.tsx';
 import { DailyIdeasPanel } from './DailyIdeasPanel.tsx';
+import { getWorkbenchInfo, workbenchRequest } from '../data/workbench.ts';
+import type { WorkSession } from '../../shared/workbench.ts';
 import { WorkbenchPanel } from './WorkbenchPanel.tsx';
 
 export default function OfficeApp({ mode }: { mode: DataMode }) {
@@ -46,6 +48,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   const [workbenchEnabled, setWorkbenchEnabled] = useState(false);
   const [ideasOpen, setIdeasOpen] = useState(false);
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
+  const [coordinationError, setCoordinationError] = useState('');
   const [workbenchSession, setWorkbenchSession] = useState<string | null>(null);
   useEffect(() => {
     if (mode !== 'live') return;
@@ -92,6 +95,15 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
     setWorkbenchOpen(true);
   }, []);
 
+  const openCoordination = useCallback(async () => {
+    setCoordinationError('');
+    try {
+      const info = await getWorkbenchInfo(true);
+      const session = await workbenchRequest<WorkSession>('/coordination', { token: info.token, body: {} });
+      openWorkbench(session.id);
+    } catch (e) { setCoordinationError((e as Error).message || 'Não foi possível abrir a Central.'); }
+  }, [openWorkbench]);
+
   const onEscape = useCallback(() => {
     if (ideasOpen) { setIdeasOpen(false); return; }
     if (workbenchOpen) return closeWorkbench();
@@ -127,6 +139,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-ink-950 text-ink-100">
       {mode === 'demo' && <DemoBanner />}
+      {coordinationError && <p role="alert" className="bg-ink-900 px-4 py-2 text-sm text-state-waiting">{coordinationError}</p>}
       <TopBar
         mode={mode}
         sidebarOpen={sidebarOpen}
@@ -134,6 +147,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
         openMenu={openMenu}
         setOpenMenu={setOpenMenu}
         fullscreen={fullscreen}
+        onOpenCoordination={workbenchEnabled ? () => { void openCoordination(); } : undefined}
         onOpenIdeas={workbenchEnabled ? () => setIdeasOpen(true) : undefined}
         onOpenWorkbench={workbenchEnabled ? () => openWorkbench() : undefined}
       />

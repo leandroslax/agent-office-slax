@@ -226,7 +226,7 @@ export function OpenCodeChat({ agent, session, token, onClose }: Props) {
   };
 
   const errorMessage = error === 'network' ? t('chat.error.network') : error === 'request_failed' ? t('chat.error.failed') : error;
-  const options = { build: t('chat.mode.build'), plan: t('chat.mode.plan') };
+  const options = { build: session.agent === 'projetos' ? (pt ? 'Analisar com Projetos' : 'Analyze with Projects') : t('chat.mode.build'), plan: t('chat.mode.plan') };
   const partStatus = (value?: string) => ({ running: t('work.status.running'), pending: t('work.status.pending'), completed: t('work.status.completed'), error: t('work.status.error') }[value ?? ''] || value);
   const providerError = (message: string) => /\b429\b|Too Many Requests/i.test(message)
     ? (pt

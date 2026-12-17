@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { WorkbenchInfo, WorkConversation, WorkSession } from '../../shared/workbench.ts';
 import { subscribeWorkbenchSession, workbenchRequest } from '../data/workbench.ts';
+import { TEAM } from '../../shared/team.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore, type ChatMessage } from '../state/store.ts';
 import { IconClose, IconPlus, IconSidebar } from './icons.tsx';
@@ -429,6 +430,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
               </button>
             </div>
 
+            <details className="mb-3 rounded-lg border border-ink-700 p-2 text-xs"><summary className="cursor-pointer text-brand-300">{label('Como a equipe está organizada', 'How the team is organized')}</summary><p className="my-2 text-ink-300">{label('Use a Central de projetos no topo para prioridades e escopo. Cada projeto tem sua coordenação técnica; especialistas aparecem quando acionados.', 'Use the Projects hub above for scope and priorities. Each project has technical coordination; specialists appear when needed.')}</p><ul className="space-y-2">{TEAM.map(role => <li key={role.id}><strong>{role.title}</strong><p className="text-ink-400">{role.description}</p></li>)}</ul></details>
             <label htmlFor="work-project" className="text-[11px] text-ink-400">{label('Projeto', 'Project')}</label>
             <select id="work-project" value={project} className={field} disabled={sending} onChange={(event) => selectProject(event.target.value)}>
               <option value="">{label('Selecione um projeto', 'Select a project')}</option>
@@ -642,7 +644,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
                           onClick={() => setAgent(value)}
                           className={cx('rounded-md px-2.5 py-1 text-xs transition-colors disabled:opacity-40', agent === value ? 'bg-brand-400/20 text-brand-200' : 'text-ink-400 hover:text-ink-200')}
                         >
-                          {t(`chat.mode.${value}`)}
+                          {value === 'build' && conversation?.session.agent === 'projetos' ? label('Analisar com Projetos', 'Analyze with Projects') : t(`chat.mode.${value}`)}
                         </button>
                       ))}
                     </div>

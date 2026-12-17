@@ -1,5 +1,33 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Central de projetos e equipe especializada — 16/12/2026
+
+- Botão Central de projetos abre uma única sessão persistente com o agente nativo
+  `projetos`, no projeto `central-projetos`. A sessão é reutilizada em cada abertura.
+- A Central é somente de análise/produto: não edita arquivos, não executa comandos
+  nem abre subagentes. Prepara escopo, prioridades e briefing. A execução ocorre
+  na conversa do projeto de destino, com `build` como coordenação técnica.
+- `build` delega para frontend, backend, qa e devops. Os especialistas têm prompts
+  próprios e não podem criar outros subagentes. Comandos mantêm as permissões
+  existentes. A orientação é trabalhar sequencialmente/reutilizar task_id e limitar
+  a duas tarefas em paralelo; a fila NVIDIA continua serializando inferências.
+- Papéis reais são aprendidos dos metadados nativos das mensagens e persistidos
+  em `workbench.json`. O chat direto continua o perfil do especialista, em vez de
+  mudar para build. Papéis aparecem na lista e nos detalhes. Nomes personalizados
+  não são substituídos.
+- Configuração do runner: `deploy/host-runner/opencode.json`. Ativação por
+  `scripts/apply-team-when-idle.py`: aguarda zero tarefas, decisões e pesquisa
+  diária, bloqueia novos prompts por alguns segundos, reavalia e só então reinicia
+  `agent-office-runner`. Faz backup e restaura a configuração se a equipe não subir.
+- Imagem Office: `agent-office-3d:team-20261216`.
+- Validação: configuração aceita pelo OpenCode 1.19.6 instalado; lint, TypeScript,
+  builds e **433 testes aprovados, 2 ignorados**. Ativação ocorreu com zero tarefas,
+  decisões e pesquisa pendentes. No Chrome, duas aberturas reutilizaram a mesma
+  Central e o perfil `projetos` respondeu à apresentação sem ferramentas ou
+  alterações de arquivos; zero erros JavaScript. Histórico anterior preservado.
+- Ver [como usar a equipe](../docs/team.md).
+
+
 ## Projetos, lazer e ideia diária — 16/12/2026
 
 - Arquivar/restaurar projeto pelo Chat de trabalho. Histórico e arquivos ficam

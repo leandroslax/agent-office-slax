@@ -69,7 +69,7 @@ it('opens the requested session, renders Markdown, and replaces the old isolatio
   await render(<WorkbenchPanel onClose={() => {}} initialSessionId="ses_new" />);
   await vi.waitFor(() => expect(container.textContent).toContain('Pronto'));
   expect(calls).toContain('/api/workbench/sessions/ses_new');
-  expect(container.querySelector('strong')?.textContent).toBe('com sucesso');
+  expect(container.querySelector('.chat-markdown strong')?.textContent).toBe('com sucesso');
   expect(container.querySelector('button[aria-label="Copy code"]')).toBeTruthy();
   expect(container.textContent).toContain('New thread');
   expect(container.textContent).not.toContain('Os projetos deste chat ficam separados');
