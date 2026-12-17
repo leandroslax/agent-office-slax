@@ -30,6 +30,8 @@ export function Sidebar({ mode, open, docked, onClose }: SidebarProps) {
   const [tab, setTab] = useState<Tab>('agents');
   const panelRef = useRef<HTMLElement>(null);
   const stale = useStaleLive();
+  const agents = useOfficeStore((s) => s.agents);
+  const companyTeam = useMemo(() => Object.values(agents).filter((a) => a.managed && a.workplace === 'office').map((a) => a.role ? `${a.name} (${a.role})` : a.name), [agents]);
 
   const modal = open && !docked;
   // Drawer: give focus back to the toggle (or whatever had it) when it closes.
@@ -76,7 +78,7 @@ export function Sidebar({ mode, open, docked, onClose }: SidebarProps) {
       {stale && <StaleHint className="border-b border-state-error/30 px-3 py-2" />}
       <OfficeIndicators onPicked={docked ? undefined : onClose} />
       <Filters />
-      {mode === 'live' && <p className="border-b border-ink-800 px-3 py-2 text-[10px] text-ink-400">Agentes ociosos podem descansar ou sair. As conversas ficam salvas.</p>}
+      {mode === 'live' && <p className="border-b border-ink-800 px-3 py-2 text-[10px] text-ink-400">{companyTeam.length > 0 && <>Equipe da AI Software House no escritório: {companyTeam.join(', ')}. </>}Os agentes originais do Claude Code podem descansar ou sair quando ociosos; a equipe mínima permanece. As conversas ficam salvas.</p>}
       <div
         role="tabpanel"
         id={`office-tab-${tab}`}

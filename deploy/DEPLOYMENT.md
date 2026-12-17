@@ -1,5 +1,14 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Correção do 3D e da equipe mínima — 17/12/2026 (`.24`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.24`, código `fix: keep min team in physical office` (ver commit no topo do repositório).
+- **Causa:** o 3D aplicava `filters.status`/`filters.location`; a equipe não mudava de lugar, era escondida pelo filtro e reanimada. Além disso, os agentes originais do Claude Code tinham perdido a regra original de só aparecer quando ativos, aumentando o entra/sai.
+- **Correção:** o 3D virou o escritório físico: a equipe mínima sempre visível (mesmo ociosa/bloqueada) e não é afetada por status/localização/projeto/seleção; os originais do Claude Code voltam a aparecer só quando ativos; as listas/indicadores continuam filtráveis e a empresa de 23 é sempre contada (Central com 3 originais = 26; Home Office 20; Software House 23).
+- **Equipe mínima atual:** Marina (Gerente de Projetos/coordenadora), Camila (Product Owner) e Isabela (UX Researcher). Alex (Diretor Executivo) permanece em home office. Os originals Alan/Coordenador de Projetos/Rich são o time original do Central, não a equipe mínima.
+- **Runner:** o instalador seguro concluiu a ativação do `opencode.json`/MCP `.23` (equipe mínima, checkpoint) após o trabalho ficar ocioso; o runner está ativo.
+- **Validação:** `npm run check` com **484 testes aprovados e 2 ignorados**; Office `.24` health 200 e container saudável.
+
 ## Otimização operacional e autonomia — 17/12/2026 (`.23`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.23`, commit `ee10832` (branch `codex/web-opencode-chat` / `main`). A `.22` foi um passo intermediário; a `.21` e a `.22` continuam disponíveis para rollback.

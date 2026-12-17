@@ -60,10 +60,10 @@ This fork turns the office into a **virtual software company**. The original hoo
 ### Office, home office and 3D
 
 - **Permanent minimum team:** 1 coordinator + 2 configurable analysts (default Marina, Camila and Isabela) always stay in the office, even when idle or without projects. The other 20 start in **home office** and can choose the office with `softwarehouse_set_workplace`; the office has 10 desks. Unavailable members are substituted automatically from the same eligible pools.
-- **Location and state are independent:** the 3D draws only agents actually allocated to the office (the minimum team plus anyone who chose the office); home-office agents work normally without moving. Project/session/status/location filters only change the view and never change location or state.
+- **Location and state are independent:** the 3D represents the physical office and is **not filtered by status, location, project or selection**. The minimum team is always visible, even when idle/blocked; home-office agents work normally without moving. Filters still apply to lists, indicators and Home Office and never change location or state.
 - The **Home Office** panel lists the 20. The **location filter** combines with the **status filter**; the `Todos` filter does not bring home-office agents into the 3D.
-- **Clickable left-panel indicators:** Total, Working, Idle, Waiting, Blocked, Available, In office and Home office, fed by real WebSocket data. Each expands name, role, department, location, state, project, task, time in state and wait/block reason; clicking a name opens the individual panel.
-- The 23 appear in the **Software House** view and in `Todos`; they stay out of specific user-project filters. The `Central de projetos` meta stays out of `Todos`; `Central de projetos` and `Software House` remain hidden from the created-projects list.
+- **Clickable left-panel indicators:** Total, Working, Idle, Waiting, Blocked, Available, In office and Home office, fed by real WebSocket data. Each expands name, role, department, location, state, project, task, time in state and wait/block reason; clicking a name opens the individual panel. The sidebar shows the minimum team's names/roles in the office and explains that original Claude Code agents may rest/leave when idle.
+- The **23-agent company is always counted** in lists/indicators regardless of the displayed project; the current project's original Claude Code agents are added when present. In `Central de projetos` with 3 original agents, the total is 26 = 23 + 3; in the Software House view it is 23. Original agents appear in the 3D only while active (original behavior) and may rest/leave when idle; the AI Software House minimum team remains. The `Central de projetos` meta stays out of `Todos`; `Central de projetos` and `Software House` remain hidden from the created-projects list.
 - The **Avisos** button in the top bar holds the full-access notices with a counter; pending permission cards stay on screen because they require an immediate decision.
 
 ### Workflow, approvals and audit
@@ -93,8 +93,8 @@ Projects worked in this fork include **Service Desk SLAX**, **Site Legal** and *
 
 ### Current state
 
-- Release: `agent-office-3d:software-house-20261217.23` (`.22`).
-- `npm run check`: **483 passing tests, 2 skipped** at the `.23` baseline, including dedicated tests for orchestration, permissions/autonomous mode, recovery/backoff/checkpoint, minimum team, location/state filters, clickable indicators, delivery and deploy authorization.
+- Release: `agent-office-3d:software-house-20261217.24` (`.22`).
+- `npm run check`: **484 passing tests, 2 skipped** at the `.24` baseline, including dedicated tests for orchestration, permissions/autonomous mode, recovery/backoff/checkpoint, minimum team, location/state filters, clickable indicators, delivery and deploy authorization.
 - Known limits: the AI Software House needs the OpenCode/NVIDIA runner and host state; it is not a static browser demo. Deploy automation can be disabled by the owner; the deployment target must be registered per project. The fork is private.
 
 ## What's new in v0.2

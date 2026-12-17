@@ -367,14 +367,27 @@ export function matchesLocation(agent: AgentSnapshot, location: AgentLocationFil
   return location === 'office';
 }
 
-/** True when an agent passes the current project/session filters. */
-export function matchesFilters(agent: AgentSnapshot, filters: Filters): boolean {
-  if (!matchesStatus(agent, filters.status)) return false;
+/**
+ * Identity filters (project/session) without status/location. The AI Software House company
+ * (23 managed agents) is always present: the minimum team waits in the office even while the
+ * user inspects another project. Legacy Claude Code agents remain project/session scoped.
+ */
+export function matchesIdentityFilters(agent: AgentSnapshot, filters: Filters): boolean {
+  if (agent.managed) return true;
   // The Central de projetos is a meta workspace, not a created project; it is reached
   // through the Central button and is excluded from the 'Todos' overview.
   if (agent.projectName === 'central-projetos' && !filters.project) return false;
   if (filters.project && agent.projectName !== filters.project) return false;
   if (filters.session && agent.sessionId !== filters.session) return false;
+  return true;
+}
+
+/** True when an agent passes the current list/indicator filters. */
+export function matchesFilters(agent: AgentSnapshot, filters: Filters): boolean {
+  if (!matchesStatus(agent, filters.status)) return false;
+  if (agent.projectName === 'central-projetos' && !filters.project) return false;
+  if (filters.project && !agent.managed && agent.projectName !== filters.project) return false;
+  if (filters.session && !agent.managed && agent.sessionId !== filters.session) return false;
   if (filters.location && !matchesLocation(agent, filters.location)) return false;
   return true;
 }

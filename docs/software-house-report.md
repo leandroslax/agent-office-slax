@@ -1,6 +1,6 @@
 # AI Software House — relatório técnico de entrega e validação
 
-**Data:** 17/12/2026 (UTC) — atualizado após a otimização operacional e autonomia (`.23`)
+**Data:** 17/12/2026 (UTC) — atualizado após a correção do 3D/equipe mínima (`.24`)
 **Status geral:** AI Software House **entregue, publicada e validada** (imagem `.23`, commit `ee10832`). Pendências operacionais: publicação do projeto Service Desk SLAX (aprovação do proprietário), retomada dos SVGs da Aurora Coffee e aplicação segura do prompt/MCP `.23` ao runner quando as tarefas atuais terminarem.
 
 ## 0. Otimização operacional e autonomia — `.22`
@@ -11,7 +11,7 @@
 - **Recuperação:** backoff exponencial (30/60/120… até 10 min), checkpoint por tarefa, retomada na mesma sessão persistente, recuperação de tarefas interrompidas após restart, prevenção de duplicadas, prioridade/caminho crítico, concorrência adaptativa, redistribuição para par disponível, tratamento de falhas NVIDIA/OpenCode.
 - **Monitoramento:** fila de inferência, tarefas em execução/aguardando, tempo médio, retries, falhas do provedor, sessões interrompidas, motivos de bloqueio, última atividade e tokens por agente/projeto.
 - **Entrega automática:** resumo, agentes, diretório absoluto, repositório, URL, portas, containers, testes, status verificado do deploy e pendências no painel do projeto e no snapshot do Alex; conclusão exige todas as tarefas done/cancelled.
-- **Validação:** `npm run check` com **483 testes aprovados e 2 ignorados**; 6 novos testes de recuperação/permissões/entrega e testes de UI dos indicadores.
+- **Validação:** `npm run check` com **484 testes aprovados e 2 ignorados**; 6 novos testes de recuperação/permissões/entrega e testes de UI dos indicadores.
 
 ## 1. Resumo
 

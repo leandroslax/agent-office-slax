@@ -60,10 +60,10 @@ Este fork transforma o escritório em uma **empresa virtual de software**. O esc
 ### Escritório, home office e 3D
 
 - **Equipe mínima permanente:** 1 coordenador + 2 analistas configuráveis (padrão Marina, Camila e Isabela) ficam sempre no escritório, inclusive ociosos e sem projetos. Os outros 20 começam em **home office** e podem escolher o escritório com `softwarehouse_set_workplace`; o escritório tem 10 mesas. Membros indisponíveis são substituídos automaticamente dentro dos mesmos pools elegíveis.
-- **Localização e estado são independentes:** o 3D desenha somente agentes efetivamente alocados ao escritório (a equipe mínima e os que escolheram escritório); home office trabalha normalmente sem se mover. Os filtros de projeto/sessão/status/localização alteram apenas a visualização e nunca mudam localização ou estado.
+- **Localização e estado são independentes:** o 3D representa o escritório físico e **não é filtrado por status, localização, projeto ou seleção**. A equipe mínima fica sempre visível, mesmo ociosa/bloqueada; home office trabalha normalmente sem se mover. Os filtros continuam valendo para listas, indicadores e Home Office e nunca mudam localização ou estado.
 - O painel **Home Office** lista os 20. O **filtro de localização** combina com o **filtro de status**; o filtro `Todos` não traz os 20 de home office para o 3D.
-- **Indicadores clicáveis no painel esquerdo:** Total, Trabalhando, Ociosos, Aguardando, Bloqueados, Disponíveis, No escritório e Home office, com dados reais do WebSocket. Cada indicador expande nome, cargo, departamento, localização, estado, projeto, tarefa, tempo no estado e motivo da espera/bloqueio; clicar no nome abre o painel individual.
-- Os 23 aparecem na visão **Software House** e em `Todos`; ficam fora dos filtros de projetos específicos do usuário. A meta `Central de projetos` fica fora de `Todos`; `Central de projetos` e `Software House` continuam ocultas da lista de projetos criados.
+- **Indicadores clicáveis no painel esquerdo:** Total, Trabalhando, Ociosos, Aguardando, Bloqueados, Disponíveis, No escritório e Home office, com dados reais do WebSocket. Cada indicador expande nome, cargo, departamento, localização, estado, projeto, tarefa, tempo no estado e motivo da espera/bloqueio; clicar no nome abre o painel individual. A barra lateral mostra os nomes/cargos da equipe mínima no escritório e explica que os agentes originais do Claude Code podem descansar/sair quando ociosos.
+- A empresa de **23 agentes é sempre contada** nas listas/indicadores, independente do projeto exibido; os agentes originais do Claude Code do projeto atual entram na contagem quando existem. No projeto `Central de projetos` com 3 originais, o total é 26 = 23 + 3; na visão Software House, 23. Os agentes originais só aparecem no 3D quando estão ativos (comportamento original) e podem descansar/sair quando ociosos; a equipe mínima da AI Software House permanece. A meta `Central de projetos` fica fora de `Todos`; `Central de projetos` e `Software House` continuam ocultas da lista de projetos criados.
 - O botão **Avisos** no topo reúne os avisos de acesso total, com contador; os cartões de permissão pendente continuam na tela porque exigem decisão imediata.
 
 ### Fluxo, aprovações e auditoria
@@ -93,8 +93,8 @@ Projetos trabalhados neste fork incluem **Service Desk SLAX**, **Site Legal** e 
 
 ### Estado atual
 
-- Release: `agent-office-3d:software-house-20261217.23` (`.22`).
-- `npm run check`: **483 testes aprovados, 2 ignorados** na linha de base `.23`, incluindo testes de orquestração, permissões/Modo Autônomo, recuperação/backoff/checkpoint, equipe mínima, filtros de localização/estado, indicadores clicáveis, entrega e autorização de deploy.
+- Release: `agent-office-3d:software-house-20261217.24` (`.22`).
+- `npm run check`: **484 testes aprovados, 2 ignorados** na linha de base `.24`, incluindo testes de orquestração, permissões/Modo Autônomo, recuperação/backoff/checkpoint, equipe mínima, filtros de localização/estado, indicadores clicáveis, entrega e autorização de deploy.
 - Limitações conhecidas: a AI Software House precisa do runner OpenCode/NVIDIA e do estado no host; não é uma demo estática de navegador. O deploy automático pode ser desligado pelo proprietário; o alvo de publicação precisa ser registrado por projeto. O fork é privado.
 
 ## Novidades da v0.2

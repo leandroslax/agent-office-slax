@@ -1,5 +1,6 @@
 import type { AgentSnapshot } from '../../shared/protocol.ts';
 import { matchesFilters, matchesLocation, matchesStatus, type Filters } from '../state/store.ts';
+import { isActive } from './format.ts';
 
 export const INDICATOR_KEYS = ['total', 'working', 'idle', 'waiting', 'blocked', 'available', 'office', 'home'] as const;
 export type IndicatorKey = (typeof INDICATOR_KEYS)[number];
@@ -13,7 +14,7 @@ export function matchesIndicator(agent: AgentSnapshot, key: IndicatorKey): boole
     case 'waiting': return agent.state === 'waiting';
     case 'blocked': return agent.state === 'blocked';
     case 'available': return agent.state === 'available';
-    case 'office': return matchesLocation(agent, 'office');
+    case 'office': return matchesLocation(agent, 'office') && (agent.managed || isActive(agent.state));
     case 'home': return matchesLocation(agent, 'home');
   }
 }

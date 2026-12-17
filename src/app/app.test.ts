@@ -6,6 +6,7 @@ import { activityText, formatAgo, formatClock, formatElapsed, labelFor, reasonLa
 import { activityMatches, filterOptions, groupAgents } from './grouping.ts';
 import { matchesLocation, matchesStatus } from '../state/store.ts';
 import { indicatorAgents, indicatorCounts } from './indicators.ts';
+import { isVisibleInOffice } from './visibility.ts';
 import { shortcutFor } from './useKeyboardShortcuts.ts';
 
 type Locale = 'en' | 'pt-BR';
@@ -173,18 +174,35 @@ describe('grouping', () => {
     expect(groupAgents(agents, { project: 'nope', session: null })).toEqual([]);
   });
 
-  it('shows the 23 company employees in the company view and Todos, but not mixed into user project filters', () => {
+  it('always shows the company and adds the original agents of the current project', () => {
     const company = agent({ key: 'c:sw', sessionId: 'sw', name: 'Lucas', projectName: 'software-house', managed: true });
     const legacy = agent({ key: 'c:legacy', sessionId: 'legacy', name: 'Ada', projectName: 'servide-desk' });
     const underLegacy = groupAgents([company, legacy], { project: 'servide-desk', session: null });
-    expect(underLegacy.map((group) => group.project)).toEqual(['servide-desk']);
-    expect(underLegacy[0].agentCount).toBe(1);
+    expect(underLegacy.map((group) => group.project)).toEqual(['servide-desk', 'software-house']);
+    expect(underLegacy.find((group) => group.project === 'servide-desk')?.agentCount).toBe(1);
+    expect(underLegacy.find((group) => group.project === 'software-house')?.agentCount).toBe(1);
     const underCompany = groupAgents([company, legacy], { project: 'software-house', session: null });
     expect(underCompany.map((group) => group.project)).toEqual(['software-house']);
     expect(underCompany[0].agentCount).toBe(1);
     const all = groupAgents([company, legacy], { project: null, session: null });
     expect(all.map((group) => group.project)).toEqual(['servide-desk', 'software-house']);
-    expect(all.find((group) => group.project === 'software-house')?.agentCount).toBe(1);
+    expect(all.map((group) => group.agentCount)).toEqual([1, 1]);
+  });
+
+  it('keeps the company minimum team in the physical 3D regardless of filters, while original agents stay active/project scoped', () => {
+    const minimumOffice = agent({ key: 'c:min', sessionId: 'min', name: 'Marina', managed: true, workplace: 'office', state: 'blocked', projectName: 'software-house' });
+    const home = agent({ key: 'c:home', sessionId: 'home', name: 'Alex', managed: true, workplace: 'home', state: 'available', projectName: 'software-house' });
+    const legacyIdle = agent({ key: 'c:legacy-idle', sessionId: 'legacy-idle', name: 'Rich', state: 'available', projectName: 'central-projetos' });
+    const legacyActive = agent({ key: 'c:legacy-work', sessionId: 'legacy-work', name: 'Coordenador de Projetos', state: 'working', projectName: 'central-projetos' });
+    const otherActive = agent({ key: 'c:other', sessionId: 'other', name: 'Ada', state: 'working', projectName: 'servide-desk' });
+    expect(isVisibleInOffice(minimumOffice, { project: 'central-projetos', session: null, status: 'available', location: 'home' })).toBe(true);
+    expect(isVisibleInOffice(home, { project: 'central-projetos', session: null })).toBe(false);
+    expect(isVisibleInOffice(legacyIdle, { project: 'central-projetos', session: null })).toBe(false);
+    expect(isVisibleInOffice(legacyActive, { project: 'central-projetos', session: null, status: 'available', location: 'home' })).toBe(true);
+    expect(isVisibleInOffice(legacyActive, { project: 'servide-desk', session: null })).toBe(false);
+    expect(isVisibleInOffice(otherActive, { project: 'central-projetos', session: null })).toBe(false);
+    expect(isVisibleInOffice(otherActive, { project: null, session: null })).toBe(true);
+    expect(isVisibleInOffice(legacyIdle, { project: null, session: null })).toBe(false);
   });
 
   it('filters agents by lifecycle state and by derived idle', () => {
@@ -208,16 +226,17 @@ describe('grouping', () => {
     const officeWaiting = agent({ key: 'c:owt', sessionId: 'owt', name: 'Rui', state: 'waiting', workplace: 'office', managed: true, projectName: 'software-house' });
     const homeIdle = agent({ key: 'c:hi', sessionId: 'hi', name: 'Otávio', state: 'available', workplace: 'home', managed: true, projectName: 'software-house' });
     const legacy = agent({ key: 'c:legacy', sessionId: 'legacy', name: 'Ada', state: 'available', projectName: 'servide-desk' });
-    const all = indicatorCounts([officeWorking, officeWaiting, homeIdle, legacy], { project: null, session: null });
-    expect(all.total).toBe(4);
+    const legacyActive = agent({ key: 'c:legacy-active', sessionId: 'legacy-active', name: 'Lia', state: 'working', projectName: 'servide-desk' });
+    const all = indicatorCounts([officeWorking, officeWaiting, homeIdle, legacy, legacyActive], { project: null, session: null });
+    expect(all.total).toBe(5);
     expect(all.office).toBe(3);
     expect(all.home).toBe(1);
-    expect(all.working).toBe(1);
+    expect(all.working).toBe(2);
     expect(all.waiting).toBe(1);
     expect(all.idle).toBe(2);
     expect(all.available).toBe(2);
-    expect(indicatorAgents([officeWorking, officeWaiting, homeIdle, legacy], { project: null, session: null, status: 'working' }, 'total').map((a) => a.name)).toEqual(['Inês']);
-    expect(indicatorAgents([officeWorking, officeWaiting, homeIdle, legacy], { project: null, session: null, location: 'office' }, 'total').map((a) => a.name)).toEqual(['Inês', 'Rui', 'Ada']);
+    expect(indicatorAgents([officeWorking, officeWaiting, homeIdle, legacy, legacyActive], { project: null, session: null, status: 'working' }, 'total').map((a) => a.name)).toEqual(['Inês', 'Lia']);
+    expect(indicatorAgents([officeWorking, officeWaiting, homeIdle, legacy, legacyActive], { project: null, session: null, location: 'office' }, 'office').map((a) => a.name)).toEqual(['Inês', 'Rui', 'Lia']);
     expect(matchesLocation(legacy, 'office')).toBe(true);
     expect(matchesLocation(homeIdle, 'office')).toBe(false);
     expect(officeWorking.workplace).toBe('office');

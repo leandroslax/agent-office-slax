@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { matchesLocation, matchesStatus, useOfficeStore } from '../../state/store.ts';
+import { useOfficeStore } from '../../state/store.ts';
+import { isVisibleInOffice } from '../../app/visibility.ts';
 import { animationsOn, animSpeed, useScene } from '../runtime.ts';
 import { Character } from './Character.tsx';
 import { PlayerAvatar } from '../fp/PlayerAvatar.tsx';
@@ -27,11 +28,7 @@ export function Characters() {
     };
   }, [crowd]);
 
-  const visible = useMemo(() => Object.values(agents).filter((a) => {
-    if (variant === 'preview') return true;
-    const inOffice = a.managed ? a.workplace === 'office' : true;
-    return inOffice && matchesLocation(a, filters.location) && matchesStatus(a, filters.status);
-  }), [agents, filters, variant]);
+  const visible = useMemo(() => Object.values(agents).filter((a) => variant === 'preview' || isVisibleInOffice(a, filters)), [agents, filters, variant]);
 
   useEffect(() => {
     const keys = new Set(visible.map((a) => a.key));
