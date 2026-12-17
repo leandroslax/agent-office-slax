@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Relações de espera entre agentes — 17/12/2026 (`.25`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.25`.
+- **Servidor:** `SHAgentStatus.waitingFor`/`blocking`; motivo específico com nome do agente e da tarefa; o `OfficeEngine`/snapshot do WebSocket recebe as duas direções.
+- **UI:** rótulo 3D “Aguardando <agente>”; clique no rótulo abre o detalhe; lista de indicadores e painéis “Aguardando por”/“Aguardada por” com links para o outro agente; a barra lateral e o Home Office mostram o motivo e a tarefa do agente; o agente bloqueado também mostra a própria tarefa em andamento.
+- **Testes:** 486 aprovados, 2 ignorados (inclui a cadeia Marina → Sofia → Beatriz no servidor e o clique no indicador).
+
 ## Correção do 3D e da equipe mínima — 17/12/2026 (`.24`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.24`, código `fix: keep min team in physical office` (ver commit no topo do repositório).

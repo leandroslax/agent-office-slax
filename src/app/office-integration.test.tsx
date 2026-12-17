@@ -251,6 +251,29 @@ describe('OpenCode integration in the UI', () => {
     await waitForRequest((entry) => entry.path === '/api/workbench/sessions/ses_1/permissions/perm_1' && (entry.body as { grant?: string })?.grant === 'operation');
   });
 
+  it('shows the awaited task of another agent in the sidebar indicator and opens that agent', async () => {
+    const store = useOfficeStore.getState();
+    store.select(null);
+    store.setFilters({ project: null, session: null, status: null, location: null });
+    store.upsertAgent(agent({
+      key: 'c:waiting', sessionId: 'waiting', shortId: 'waiting', name: 'Marina', managed: true, workplace: 'office', state: 'waiting',
+      currentTask: 'Coordenar SVGs', stateReason: 'Aguardando Sofia — Design dos SVGs.',
+      waitingFor: [{ taskId: 't_design', title: 'Design dos SVGs', status: 'waiting', assigneeId: 'sofia', assigneeName: 'Sofia', relation: 'child' }],
+    }));
+    store.upsertAgent(agent({
+      key: 'c:blocking', sessionId: 'blocking', shortId: 'blocking', name: 'Sofia', managed: true, workplace: 'office', state: 'working',
+      currentTask: 'Design dos SVGs',
+      blocking: [{ taskId: 't_child', title: 'Criar 27 SVGs', status: 'in_progress', waitingAgentId: 'marina', waitingAgentName: 'Marina', relation: 'parent', parentTitle: 'Coordenar SVGs' }],
+    }));
+    await render(<OfficeIndicators />);
+    const waiting = container.querySelector<HTMLButtonElement>('button[data-indicator="waiting"]');
+    expect(waiting?.textContent).toContain('1');
+    await act(async () => { waiting?.click(); });
+    await waitForText('Design dos SVGs');
+    await act(async () => { button('Sofia').click(); });
+    expect(useOfficeStore.getState().selectedKey).toBe('c:blocking');
+  });
+
   it('keeps full access in the top-bar warnings area and revokes it there', async () => {
     fullAccess = true;
     pendingPermission = false;

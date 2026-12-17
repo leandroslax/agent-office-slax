@@ -15,7 +15,7 @@ import {
   SH_STATUS_LABEL, SH_TASK_STATUSES,
   shAgent, shCanCreateFor, shCanValidate, shDepartment,
   type SHAgentState, type SHAgentStatus, type SHApproval, type SHDecision, type SHEvidence, type SHMcpTool, type SHPhase,
-  type SHProject, type SHState, type SHTask, type SHTaskStatus, type SHTestResult, type SoftwareHouseView, type SHMetrics, type SHProjectDelivery,
+  type SHProject, type SHState, type SHTask, type SHTaskStatus, type SHTestResult, type SoftwareHouseView, type SHMetrics, type SHProjectDelivery, type SHWaitingTask, type SHBlockingTask,
   type SHSeedAgent,
 } from '../shared/software-house.ts';
 
@@ -244,17 +244,20 @@ export class SoftwareHouse {
       else if (pendingReviews.length) state = 'reviewing';
       const blockedTask = assigned.find((task) => task.status === 'blocked');
       const waitingTask = assigned.find((task) => task.status === 'waiting');
-      const reasonTask = blockedTask || waitingTask || pendingReviews[0];
-      const waitingReason = reasonTask ? this.taskReason(reasonTask) : undefined;
+      const reasonTask = blockedTask || waitingTask || pendingReviews[0] || current;
+      const waitingReason = reasonTask && ['waiting', 'blocked', 'review'].includes(reasonTask.status) ? this.taskReason(reasonTask) : undefined;
+      const waitingFor = reasonTask ? this.waitingForTask(reasonTask) : [];
+      const blocking = this.blockingFor(agent.id);
       const session = this.options.workbench.findEmployeeSession(agent.id);
       const live = session ? office.get(session.id) : undefined;
       return { agentId: agent.id, state, ...(current ? { currentTaskId: current.id, currentTask: current.title } : {}),
-        ...(waitingReason ? { waitingReason } : {}), ...(current?.lastError ? { lastError: current.lastError } : live?.lastError ? { lastError: live.lastError } : {}),
+        ...(waitingReason ? { waitingReason } : {}), ...(waitingFor.length ? { waitingFor } : {}), ...(blocking.length ? { blocking } : {}),
+        ...(current?.lastError ? { lastError: current.lastError } : live?.lastError ? { lastError: live.lastError } : {}),
         ...(session ? { officeState: live?.state } : {}), workplace: this.workplaceOf(agent.id) };
     });
   }
 
-  /** Why a task is blocked/waiting, in the owner's language. */
+  /** Why a task is blocked/waiting, naming the others' tasks in the owner's language. */
   private taskReason(task: SHTask): string {
     const children = this.childrenOf(task.id).filter((child) => !['done', 'cancelled'].includes(child.status));
     if (task.blockedReason) return task.blockedReason.slice(0, 400);
@@ -263,11 +266,59 @@ export class SoftwareHouse {
       if (approval?.status === 'pending') return `Aguardando aprovação: ${approval.action}.`;
       if (approval?.status === 'rejected') return `Aprovação rejeitada: ${approval.note || approval.action}.`;
     }
-    if (children.length) return `Aguardando ${children.length} tarefa(s)-filha(s).`;
-    if (task.dependencies.length) return 'Aguardando dependências.';
-    if (task.status === 'review') return 'Aguardando revisão do gestor.';
+    if (children.length) return `Aguardando ${children.length} tarefa(s): ${children.slice(0, 3).map((child) => `${shAgent(child.assigneeId)?.name || child.assigneeId} — ${child.title}`).join('; ')}${children.length > 3 ? '; …' : ''}.`;
+    const openDependencies = task.dependencies.map((id) => this.state.tasks.find((item) => item.id === id)).filter((item): item is SHTask => Boolean(item) && !['done', 'cancelled'].includes(item!.status));
+    if (openDependencies.length) return `Aguardando dependência(s): ${openDependencies.slice(0, 3).map((item) => `${shAgent(item.assigneeId)?.name || item.assigneeId} — ${item.title}`).join('; ')}${openDependencies.length > 3 ? '; …' : ''}.`;
+    if (task.status === 'review') {
+      const reviewer = this.reviewerOf(task);
+      return `Aguardando revisão de ${shAgent(reviewer)?.name || reviewer || 'gestor'}${task.title ? ` — ${task.title}` : ''}.`;
+    }
     if (task.status === 'waiting') return 'Aguardando aprovação ou liberação de dependência.';
     return 'Aguardando execução.';
+  }
+
+  private waitingForTask(task: SHTask): SHWaitingTask[] {
+    const out: SHWaitingTask[] = [];
+    const add = (item: SHWaitingTask) => {
+      if (!out.some((entry) => entry.taskId === item.taskId && entry.relation === item.relation && entry.assigneeId === item.assigneeId)) out.push(item);
+    };
+    for (const child of this.childrenOf(task.id).filter((item) => !['done', 'cancelled'].includes(item.status))) {
+      add({ taskId: child.id, title: child.title, status: child.status, assigneeId: child.assigneeId, assigneeName: shAgent(child.assigneeId)?.name || child.assigneeId, relation: 'child' });
+    }
+    for (const id of task.dependencies) {
+      const dependency = this.state.tasks.find((item) => item.id === id);
+      if (dependency && !['done', 'cancelled'].includes(dependency.status)) {
+        add({ taskId: dependency.id, title: dependency.title, status: dependency.status, assigneeId: dependency.assigneeId, assigneeName: shAgent(dependency.assigneeId)?.name || dependency.assigneeId, relation: 'dependency' });
+      }
+    }
+    if (task.requiresApproval) {
+      const approval = this.state.approvals.find((item) => item.id === task.approvalId) || this.inheritedApproval(task);
+      if (approval?.status === 'pending') add({ taskId: approval.taskId || task.id, title: approval.action, status: 'waiting', assigneeName: 'Proprietário', relation: 'approval' });
+    }
+    if (task.status === 'review') {
+      const reviewer = this.reviewerOf(task);
+      if (reviewer && reviewer !== task.assigneeId) add({ taskId: task.id, title: task.title, status: task.status, assigneeId: reviewer, assigneeName: shAgent(reviewer)?.name || reviewer, relation: 'review' });
+    }
+    return out;
+  }
+
+  /** Reverse view: who is waiting for this agent's tasks (parent delegation or dependency). */
+  private blockingFor(agentId: string): SHBlockingTask[] {
+    const out = new Map<string, SHBlockingTask>();
+    for (const task of this.state.tasks.filter((item) => item.assigneeId === agentId && !['done', 'cancelled'].includes(item.status))) {
+      if (task.parentId) {
+        const parent = this.state.tasks.find((item) => item.id === task.parentId);
+        if (parent && parent.assigneeId !== agentId && !['done', 'cancelled'].includes(parent.status)) {
+          out.set(`parent:${task.id}:${parent.assigneeId}`, { taskId: task.id, title: task.title, status: task.status, waitingAgentId: parent.assigneeId, waitingAgentName: shAgent(parent.assigneeId)?.name || parent.assigneeId, relation: 'parent', parentTaskId: parent.id, parentTitle: parent.title });
+        }
+      }
+      for (const dependent of this.state.tasks) {
+        if (dependent.id === task.id || dependent.assigneeId === agentId || ['done', 'cancelled'].includes(dependent.status)) continue;
+        if (!dependent.dependencies.includes(task.id) || this.dependenciesDone(dependent)) continue;
+        out.set(`dependency:${task.id}:${dependent.assigneeId}`, { taskId: task.id, title: task.title, status: task.status, waitingAgentId: dependent.assigneeId, waitingAgentName: shAgent(dependent.assigneeId)?.name || dependent.assigneeId, relation: 'dependency', parentTaskId: dependent.id, parentTitle: dependent.title });
+      }
+    }
+    return [...out.values()];
   }
 
   private reviewerOf(task: SHTask): string | undefined {
@@ -508,6 +559,8 @@ export class SoftwareHouse {
         state: status.state === 'blocked' ? 'blocked' : waiting ? 'waiting' : status.state,
         stateReason: status.waitingReason || (waiting ? 'Aguardando liberação de tarefa.' : status.currentTask || 'software-house.task'),
         currentTask: status.currentTask ?? null,
+        waitingFor: status.waitingFor,
+        blocking: status.blocking,
         role: agent.role,
         department: department?.short ?? agent.department,
         workplace,
@@ -601,7 +654,7 @@ export class SoftwareHouse {
       }
       if (!timedOut && children.length) {
         if (openChildren.length) {
-          task.status = 'waiting'; task.blockedReason = 'Aguardando tarefas-filhas.'; task.updatedAt = now;
+          task.status = 'waiting'; delete task.blockedReason; task.updatedAt = now;
           this.event('task.waiting', `${task.id} aguardando ${openChildren.length} tarefa(s)-filha(s).`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
         } else {
           task.status = 'ready'; delete task.blockedReason; task.updatedAt = now;
@@ -1056,7 +1109,7 @@ export class SoftwareHouse {
           attempt: 0, maxAttempts: this.state.settings.maxAttempts, createdAt: this.now(), updatedAt: this.now(), reviewerId: assignee.managerId || undefined,
         };
         this.state.tasks.push(task);
-        if (parent && parent.status === 'ready') { parent.status = 'waiting'; parent.blockedReason = 'Aguardando tarefas-filhas.'; parent.updatedAt = this.now(); }
+        if (parent && parent.status === 'ready') { parent.status = 'waiting'; delete parent.blockedReason; parent.updatedAt = this.now(); }
         this.event('task.created', `${actor.name} criou ${task.id} para ${assignee.name}: ${title}.`, { agentId: actor.id, projectId: project.id, taskId: task.id });
         this.save(); this.requestTick();
         return task;

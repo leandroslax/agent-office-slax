@@ -71,6 +71,9 @@ function HomeRow({ agent, selected, onSelect }: { agent: AgentSnapshot; selected
           <span className="block truncate text-[10px] text-ink-400">
             {(agent.state === 'waiting' || agent.state === 'blocked') && agent.stateReason ? agent.stateReason : (agent.currentTask ?? agent.role ?? t('app.homeOffice'))}
           </span>
+          {(agent.state === 'waiting' || agent.state === 'blocked') && agent.currentTask && (
+            <span className="block truncate text-[10px] text-ink-500" title={agent.currentTask}>{t('app.agents.taskLine', { task: agent.currentTask })}</span>
+          )}
         </span>
       </button>
     </li>

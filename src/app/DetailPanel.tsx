@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { AgentSnapshot } from '../../shared/protocol.ts';
+import { SH_STATUS_LABEL, type SHTaskStatus } from '../../shared/software-house.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore } from '../state/store.ts';
 import { activityText, formatAgo, formatClock, formatElapsed, labelFor, reasonLabel, shortSession } from './format.ts';
@@ -17,6 +18,10 @@ export function DetailPanel({ onClose }: { onClose: () => void }) {
   const follow = useOfficeStore((s) => s.follow);
   const select = useOfficeStore((s) => s.select);
   const focusCamera = useOfficeStore((s) => s.focus);
+  const openRelated = (id?: string, name?: string) => {
+    const target = Object.values(agents).find((candidate) => (id && candidate.agentId === id) || (name && candidate.name === name));
+    if (target) select(target.key);
+  };
   const stale = useStaleLive();
   const now = useNow(1000);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -167,6 +172,40 @@ export function DetailPanel({ onClose }: { onClose: () => void }) {
           <Field label={t('app.detail.task')}>
             <span className={agent.currentTask ? 'text-ink-100' : 'text-ink-400'}>{agent.currentTask ?? t('app.detail.none')}</span>
           </Field>
+
+          {!!agent.waitingFor?.length && (
+            <Field label={t('app.detail.waitingFor')}>
+              <ul className="space-y-1.5">
+                {agent.waitingFor.map((item, index) => (
+                  <li key={`wait-${item.taskId}-${index}`} className="rounded border border-state-waiting/25 bg-state-waiting/5 px-2 py-1 text-xs">
+                    <div className="text-ink-100">{item.title}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-ink-400">
+                      {item.assigneeName && <button type="button" onClick={() => openRelated(item.assigneeId, item.assigneeName)} className="text-brand-300 underline">{item.assigneeName}</button>}
+                      <span>{SH_STATUS_LABEL[item.status as SHTaskStatus] || item.status}</span>
+                      <span className="font-mono text-ink-500">{item.taskId}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Field>
+          )}
+
+          {!!agent.blocking?.length && (
+            <Field label={t('app.detail.blocking')}>
+              <ul className="space-y-1.5">
+                {agent.blocking.map((item, index) => (
+                  <li key={`block-${item.taskId}-${index}`} className="rounded border border-brand/25 bg-brand/5 px-2 py-1 text-xs">
+                    <div className="text-ink-100">{item.parentTitle || item.title}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-ink-400">
+                      <button type="button" onClick={() => openRelated(item.waitingAgentId, item.waitingAgentName)} className="text-brand-300 underline">{item.waitingAgentName}</button>
+                      <span>{SH_STATUS_LABEL[item.status as SHTaskStatus] || item.status}</span>
+                      <span>{item.title}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Field>
+          )}
 
           <Field label={t('app.detail.tool')}>
             {agent.currentTool ? (

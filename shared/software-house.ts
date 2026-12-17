@@ -171,6 +171,26 @@ export const SH_DEFAULT_SETTINGS: SHSettings = {
   minimumTeam: { coordinatorId: 'marina', analystIds: ['camila', 'isabela'] },
 };
 
+export type SHWaitingRelation = 'child' | 'dependency' | 'approval' | 'review';
+export interface SHWaitingTask {
+  taskId: string;
+  title: string;
+  status: SHTaskStatus;
+  assigneeId?: string;
+  assigneeName?: string;
+  relation: SHWaitingRelation;
+}
+export interface SHBlockingTask {
+  taskId: string;
+  title: string;
+  status: SHTaskStatus;
+  waitingAgentId: string;
+  waitingAgentName: string;
+  relation: 'parent' | 'dependency';
+  parentTaskId?: string;
+  parentTitle?: string;
+}
+
 export interface SHAgentStatus {
   agentId: string;
   state: SHAgentState;
@@ -180,6 +200,10 @@ export interface SHAgentStatus {
   workplace?: 'office' | 'home';
   /** Human-readable reason while the task is blocked or waiting. */
   waitingReason?: string;
+  /** Other agents' tasks this agent is waiting for. */
+  waitingFor?: SHWaitingTask[];
+  /** Other agents/tasks currently waiting on this agent's work. */
+  blocking?: SHBlockingTask[];
   lastError?: string;
 }
 

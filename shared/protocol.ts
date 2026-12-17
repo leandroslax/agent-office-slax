@@ -161,6 +161,10 @@ export interface AgentSnapshot {
   stateReason?: string;
   currentTool?: string;
   currentTask?: string;
+  /** AI Software House: tasks of other agents this agent is waiting for. */
+  waitingFor?: { taskId: string; title: string; status?: string; assigneeId?: string; assigneeName?: string; relation?: string }[];
+  /** AI Software House: tasks/agents currently waiting for this agent's task. */
+  blocking?: { taskId: string; title: string; status?: string; waitingAgentId?: string; waitingAgentName?: string; relation?: string; parentTaskId?: string; parentTitle?: string }[];
   projectName?: string;
   projectPath?: string;
   model?: string;

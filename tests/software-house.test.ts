@@ -65,6 +65,10 @@ const owner = async (route: string, body: Record<string, unknown>, token = CHAT)
 });
 type TaskLike = {
   reviewNudges?: number;
+  waitingReason?: string;
+  currentTask?: string;
+  waitingFor?: { taskId: string; title: string; assigneeId?: string; assigneeName?: string; relation?: string }[];
+  blocking?: { taskId: string; title: string; waitingAgentId?: string; waitingAgentName?: string; relation?: string; parentTaskId?: string }[];
   reviewNudgeAt?: number;
   lastError?: string;
   checkpoint?: string;
@@ -507,6 +511,32 @@ describe('Software House operations', () => {
     expect(delivered?.deployStatus).toBe('not_deployed');
     expect(Array.isArray(delivered?.tests)).toBe(true);
     expect(state.metrics).toMatchObject({ running: 0, inferenceQueue: 0, retries: 0 });
+  });
+
+  it('shows which other-agent task an agent is waiting for, in both directions', async () => {
+    const project = await makeProject();
+    const parent = await makeTask('alex', 'marina', project.id, { title: 'Coordenar SVGs', phase: 'scope' });
+    const design = await makeTask('marina', 'sofia', project.id, { title: 'Design dos SVGs', phase: 'design', parentId: parent.id });
+    const child = await makeTask('sofia', 'beatriz', project.id, { title: 'Criar 27 SVGs', phase: 'design', parentId: design.id });
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: ({ agentId: string } & TaskLike)[] }>();
+    const marina = state.agentStatuses.find((agent) => agent.agentId === 'marina')!;
+    const sofia = state.agentStatuses.find((agent) => agent.agentId === 'sofia')!;
+    const beatriz = state.agentStatuses.find((agent) => agent.agentId === 'beatriz')!;
+    expect(marina.waitingReason).toContain('Sofia');
+    expect(marina.waitingReason).toContain('Design dos SVGs');
+    expect(marina.waitingFor).toEqual(expect.arrayContaining([expect.objectContaining({ taskId: design.id, assigneeId: 'sofia', relation: 'child' })]));
+    expect(sofia.waitingReason).toContain('Beatriz');
+    expect(sofia.waitingFor).toEqual(expect.arrayContaining([expect.objectContaining({ taskId: child.id, assigneeId: 'beatriz', relation: 'child' })]));
+    expect(beatriz.currentTask).toContain('Criar 27 SVGs');
+    expect(beatriz.blocking).toEqual(expect.arrayContaining([expect.objectContaining({ taskId: child.id, waitingAgentId: 'sofia', parentTaskId: design.id })]));
+    const agents = engine.snapshot().agents;
+    const mariaEngine = agents.find((agent) => agent.waitingFor?.some((item) => item.assigneeName === 'Sofia'));
+    const beatrizEngine = agents.find((agent) => agent.blocking?.some((item) => item.waitingAgentName === 'Sofia'));
+    expect(mariaEngine?.waitingFor?.[0]?.assigneeName).toBe('Sofia');
+    expect(mariaEngine?.stateReason).toContain('Design dos SVGs');
+    expect(beatrizEngine?.currentTask).toContain('Criar 27 SVGs');
+    expect(beatrizEngine?.blocking?.[0]?.waitingAgentName).toBe('Sofia');
   });
 
   it('dispatches a manager task, nudges the reviewer when it enters review, and persists the result', async () => {

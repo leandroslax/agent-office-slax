@@ -192,12 +192,15 @@ export class OfficeEngine {
   patchManaged(sessionId: string, patch: {
     state?: AgentState; stateReason?: string; currentTask?: string | null; role?: string;
     department?: string; workplace?: 'office' | 'home'; color?: string; managed?: boolean; deskIndex?: number;
+    waitingFor?: AgentSnapshot['waitingFor']; blocking?: AgentSnapshot['blocking'];
   }): boolean {
     const agent = [...this.agents.values()].find((a) => a.provider === 'opencode' && a.kind === 'main' && a.sessionId === sessionId);
     if (!agent) return false;
     let changed = false;
     const now = this.now();
     if (patch.currentTask !== undefined && agent.currentTask !== (patch.currentTask ?? undefined)) { agent.currentTask = patch.currentTask ?? undefined; changed = true; }
+    if (patch.waitingFor !== undefined && JSON.stringify(agent.waitingFor || []) !== JSON.stringify(patch.waitingFor)) { agent.waitingFor = patch.waitingFor; changed = true; }
+    if (patch.blocking !== undefined && JSON.stringify(agent.blocking || []) !== JSON.stringify(patch.blocking)) { agent.blocking = patch.blocking; changed = true; }
     if (patch.role !== undefined && agent.role !== patch.role) { agent.role = patch.role; changed = true; }
     if (patch.department !== undefined && agent.department !== patch.department) { agent.department = patch.department; changed = true; }
     if (patch.color !== undefined && agent.color !== patch.color) { agent.color = patch.color; changed = true; }

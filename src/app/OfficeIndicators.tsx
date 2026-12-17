@@ -31,6 +31,10 @@ export function OfficeIndicators({ onPicked }: { onPicked?: () => void }) {
   const label = (key: IndicatorKey) => t(`app.indicators.${key}`);
   const hint = (key: IndicatorKey) => key === 'available' ? t('app.indicators.availableHint') : key === 'idle' ? t('app.indicators.idleHint') : label(key);
   const location = (agent: AgentSnapshot) => agent.workplace === 'home' ? t('app.filters.home') : t('app.filters.office');
+  const openRelated = (id?: string, name?: string) => {
+    const target = Object.values(agentsMap).find((candidate) => (id && candidate.agentId === id) || (name && candidate.name === name));
+    if (target) { select(target.key); onPicked?.(); }
+  };
 
   return (
     <section aria-label={t('app.indicators.title')} className="border-b border-ink-700 px-3 py-2.5">
@@ -96,6 +100,24 @@ export function OfficeIndicators({ onPicked }: { onPicked?: () => void }) {
                             </>
                           )}
                         </dl>
+                        {(agent.waitingFor?.length || agent.blocking?.length) && (
+                          <div className="mt-1 space-y-0.5 text-[10px] leading-snug">
+                            {agent.waitingFor?.map((item, index) => (
+                              <div key={`w-${item.taskId}-${index}`}>
+                                <span className="text-state-waiting">{t('app.indicators.waitingFor')}</span>{' '}
+                                {item.assigneeName && <button type="button" onClick={() => openRelated(item.assigneeId, item.assigneeName)} className="text-brand-300 underline">{item.assigneeName}</button>}{' '}
+                                <span className="text-ink-400">— {item.title}</span>
+                              </div>
+                            ))}
+                            {agent.blocking?.map((item, index) => (
+                              <div key={`b-${item.taskId}-${index}`}>
+                                <span className="text-state-waiting">{t('app.indicators.blocking')}</span>{' '}
+                                {item.waitingAgentName && <button type="button" onClick={() => openRelated(item.waitingAgentId, item.waitingAgentName)} className="text-brand-300 underline">{item.waitingAgentName}</button>}{' '}
+                                <span className="text-ink-400">— {item.parentTitle || item.title}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </li>

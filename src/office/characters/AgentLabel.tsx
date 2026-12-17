@@ -74,12 +74,13 @@ export function AgentLabel({ agent, sim, selected, hovered, y }: Props) {
   const showRole = expanded && !!agent.role;
   const showTask = expanded && !!agent.currentTask;
   const name = agent.name.length > 22 ? `${agent.name.slice(0, 21)}…` : agent.name;
-  const stateText = t(`state.${agent.state}`);
+  const waitingNames = [...new Set((agent.waitingFor || []).map((item) => item.assigneeName).filter((value): value is string => Boolean(value) && value !== agent.name))];
+  const stateText = agent.state === 'waiting' && waitingNames.length ? `${t('state.waiting')} ${waitingNames.join(', ')}` : t(`state.${agent.state}`);
 
   // Content changed → re-measure on the next frame.
   useEffect(() => {
     dirty.current = true;
-  }, [name, stateText, showState, showTool, showRole, showTask, agent.currentTool, agent.role, agent.currentTask, selected]);
+  }, [name, stateText, showState, showTool, showRole, showTask, agent.currentTool, agent.role, agent.currentTask, selected, agent.waitingFor]);
 
   useEffect(
     () => () => {
@@ -124,7 +125,6 @@ export function AgentLabel({ agent, sim, selected, hovered, y }: Props) {
                 // The first-person avatar ("VOCÊ") is not an agent: nothing to select.
                 if (useOfficeStore.getState().agents[agent.key]) {
                   useOfficeStore.getState().select(agent.key);
-                  useOfficeStore.getState().openChat(agent.key);
                 }
               }}
               onPointerEnter={() => useOfficeStore.getState().hover(agent.key)}

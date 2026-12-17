@@ -352,12 +352,15 @@ function AgentRow({ agent, now, nested = false, onPicked }: { agent: AgentSnapsh
             <span className="text-brand" aria-hidden="true">
               &gt;{' '}
             </span>
-            {agent.currentTool ? t('app.agents.usingTool', { tool: agent.currentTool }) : (agent.currentTask ?? t('app.agents.noTask'))}
+            {agent.currentTool ? t('app.agents.usingTool', { tool: agent.currentTool }) : (activityLine ?? t('app.agents.noTask'))}
           </span>
           <span className="shrink-0 text-ink-400" title={formatClock(agent.lastEventAt)}>
             {formatAgo(t, agent.lastEventAt, now)}
           </span>
         </span>
+        {(agent.state === 'waiting' || agent.state === 'blocked') && agent.currentTask && (
+          <span className="mt-0.5 block truncate text-[10px] text-ink-500" title={agent.currentTask}>{t('app.agents.taskLine', { task: agent.currentTask })}</span>
+        )}
       </span>
     </button>
   );
