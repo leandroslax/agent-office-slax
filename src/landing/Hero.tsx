@@ -10,8 +10,13 @@ import { buttonClass, CONTAINER, cx, ExternalLink, Tag } from './ui.tsx';
 
 const STATE_TEXT: Record<AgentState, string> = {
   available: 'text-state-available',
+  planning: 'text-state-working',
   working: 'text-state-working',
+  meeting: 'text-state-unknown',
   waiting: 'text-state-waiting',
+  reviewing: 'text-state-waiting',
+  testing: 'text-state-working',
+  blocked: 'text-state-error',
   done: 'text-state-done',
   error: 'text-state-error',
   disconnected: 'text-state-disconnected',

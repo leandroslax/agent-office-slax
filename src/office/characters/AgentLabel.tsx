@@ -10,8 +10,13 @@ import { useLabelLayout, type LabelEntry } from './labelLayout.ts';
 
 const STATE_TEXT: Record<AgentState, string> = {
   available: 'text-state-available',
+  planning: 'text-state-working',
   working: 'text-state-working',
+  meeting: 'text-state-unknown',
   waiting: 'text-state-waiting',
+  reviewing: 'text-state-waiting',
+  testing: 'text-state-working',
+  blocked: 'text-state-error',
   done: 'text-state-done',
   error: 'text-state-error',
   disconnected: 'text-state-disconnected',
@@ -20,8 +25,13 @@ const STATE_TEXT: Record<AgentState, string> = {
 
 const STATE_DOT: Record<AgentState, string> = {
   available: 'bg-state-available',
+  planning: 'bg-state-working',
   working: 'bg-state-working',
+  meeting: 'bg-state-unknown',
   waiting: 'bg-state-waiting',
+  reviewing: 'bg-state-waiting',
+  testing: 'bg-state-working',
+  blocked: 'bg-state-error',
   done: 'bg-state-done',
   error: 'bg-state-error',
   disconnected: 'bg-state-disconnected',
@@ -32,7 +42,7 @@ const COMPACT_Z: [number, number] = [30, 10];
 const EXPANDED_Z: [number, number] = [40, 31];
 
 /** States that need the user's attention keep their text even in the compact tag. */
-const LOUD_STATES: ReadonlySet<AgentState> = new Set(['waiting', 'error']);
+const LOUD_STATES: ReadonlySet<AgentState> = new Set(['waiting', 'error', 'blocked']);
 
 interface Props {
   agent: AgentSnapshot;
@@ -60,14 +70,16 @@ export function AgentLabel({ agent, sim, selected, hovered, y }: Props) {
 
   const expanded = selected || hovered;
   const showState = expanded || LOUD_STATES.has(agent.state);
-  const showTool = expanded && agent.state === 'working' && !!agent.currentTool;
+  const showTool = expanded && !!agent.currentTool;
+  const showRole = expanded && !!agent.role;
+  const showTask = expanded && !!agent.currentTask;
   const name = agent.name.length > 22 ? `${agent.name.slice(0, 21)}…` : agent.name;
   const stateText = t(`state.${agent.state}`);
 
   // Content changed → re-measure on the next frame.
   useEffect(() => {
     dirty.current = true;
-  }, [name, stateText, showState, showTool, agent.currentTool, selected]);
+  }, [name, stateText, showState, showTool, showRole, showTask, agent.currentTool, agent.role, agent.currentTask, selected]);
 
   useEffect(
     () => () => {
@@ -127,12 +139,14 @@ export function AgentLabel({ agent, sim, selected, hovered, y }: Props) {
             >
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: agent.color, boxShadow: `0 0 6px ${agent.color}` }} />
               <span className="font-medium">{name}</span>
+              {showRole && <span className="max-w-36 truncate text-ink-300">{agent.role}</span>}
               {showState ? (
                 <span className={`font-medium ${STATE_TEXT[agent.state]}`}>· {stateText}</span>
               ) : (
                 <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATE_DOT[agent.state]}`} title={stateText} />
               )}
-              {showTool && <span className="max-w-30 truncate font-mono text-[10px] text-ink-300">{agent.currentTool}</span>}
+              {showTask && <span className="max-w-44 truncate font-mono text-[10px] text-ink-300">{agent.currentTask}</span>}
+              {showTool && <span className="max-w-30 truncate font-mono text-[10px] text-ink-400">[{agent.currentTool}]</span>}
             </button>
             <span className="-mt-px h-1.5 w-px bg-white/25" />
           </div>

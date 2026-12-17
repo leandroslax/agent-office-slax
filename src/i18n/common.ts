@@ -4,8 +4,13 @@ import type { Messages } from './index.ts';
 export const commonMessages: Messages = {
   en: {
     'state.available': 'Available',
+    'state.planning': 'Planning',
     'state.working': 'Working',
+    'state.meeting': 'In a meeting',
     'state.waiting': 'Waiting',
+    'state.reviewing': 'Reviewing',
+    'state.testing': 'Testing',
+    'state.blocked': 'Blocked',
     'state.done': 'Done',
     'state.error': 'Error',
     'state.disconnected': 'Disconnected',
@@ -16,8 +21,13 @@ export const commonMessages: Messages = {
   },
   'pt-BR': {
     'state.available': 'Disponível',
+    'state.planning': 'Planejando',
     'state.working': 'Trabalhando',
+    'state.meeting': 'Em reunião',
     'state.waiting': 'Aguardando',
+    'state.reviewing': 'Revisando',
+    'state.testing': 'Testando',
+    'state.blocked': 'Bloqueado',
     'state.done': 'Finalizado',
     'state.error': 'Erro',
     'state.disconnected': 'Desconectado',

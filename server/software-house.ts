@@ -12,7 +12,7 @@ import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
 import {
   SH_AGENTS, SH_DEFAULT_SETTINGS, SH_MCP_TOKEN_HEADER, SH_PHASES, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_QUEUE_TOOLS,
   SH_STATUS_LABEL, SH_TASK_STATUSES,
-  shAgent, shCanCreateFor, shCanValidate,
+  shAgent, shCanCreateFor, shCanValidate, shDepartment,
   type SHAgentState, type SHAgentStatus, type SHApproval, type SHDecision, type SHEvidence, type SHMcpTool, type SHPhase,
   type SHProject, type SHState, type SHTask, type SHTaskStatus, type SHTestResult, type SoftwareHouseView,
   type SHSeedAgent,
@@ -319,6 +319,36 @@ export class SoftwareHouse {
     this.save();
   }
 
+  /** Ensure all 23 company employees have a persistent Workbench/OpenCode session. */
+  private async ensureRoster(): Promise<void> {
+    for (const agent of SH_AGENTS) {
+      if (this.options.workbench.findEmployeeSession(agent.id)) continue;
+      try { await this.ensureSession(agent.id); } catch { /* runner/config not ready; retry next tick */ }
+    }
+  }
+
+  /**
+   * Mirror the task board into the 3D engine: real company state, department color, current
+   * task and a persistent managed flag. The task board is authoritative for employees.
+   */
+  private syncOfficeRoster(): void {
+    for (const status of this.agentStatuses()) {
+      const agent = shAgent(status.agentId);
+      const session = this.options.workbench.findEmployeeSession(status.agentId);
+      if (!agent || !session) continue;
+      const department = shDepartment(agent.department);
+      this.options.engine.patchManaged(session.id, {
+        managed: true,
+        state: status.state,
+        stateReason: 'software-house.task',
+        currentTask: status.currentTask ?? null,
+        role: agent.role,
+        department: department?.short ?? agent.department,
+        ...(department?.color ? { color: department.color } : {}),
+      });
+    }
+  }
+
   private async ensureSession(agentId: string): Promise<WorkSession> {
     const session = await this.options.workbench.ensureEmployeeSession(agentId);
     const existing = this.state.sessions.find((item) => item.agentId === agentId);
@@ -350,11 +380,10 @@ export class SoftwareHouse {
     this.ticking = true;
     this.statusCache.clear();
     try {
-      // The executive channel is the company's front door; create it as soon as the runner is ready.
-      if (!this.options.workbench.findEmployeeSession('alex')) {
-        try { await this.ensureSession('alex'); } catch { /* runner/config not ready yet */ }
-      }
+      // The 23 employees are persistent members of the office, not lazy extras. Create any
+      // missing company session as soon as the runner is ready (Alex remains the visible one).
       if (!this.state.settings.enabled) return;
+      await this.ensureRoster();
       await this.reconcileActive();
       if (!this.state.settings.pauseDispatch) {
         this.transitionWaiting();
@@ -362,6 +391,7 @@ export class SoftwareHouse {
         await this.dispatchReady();
       }
       await this.refreshUsage();
+      this.syncOfficeRoster();
     } finally { this.ticking = false; }
   }
 

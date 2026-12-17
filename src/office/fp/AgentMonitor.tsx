@@ -29,8 +29,13 @@ const SANS = "'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif";
 
 const STATE_COLOR: Record<AgentSnapshot['state'], string> = {
   available: '#77DD77',
+  planning: '#7FB8FF',
   working: '#7FB8FF',
+  meeting: '#B8A1FF',
   waiting: '#FFD166',
+  reviewing: '#FFD166',
+  testing: '#7FB8FF',
+  blocked: '#FF6B6B',
   done: '#77DD77',
   error: '#FF6B6B',
   disconnected: '#8A918A',

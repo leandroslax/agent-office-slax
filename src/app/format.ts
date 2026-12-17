@@ -42,7 +42,7 @@ export function shortSession(id: string): string {
 }
 
 export function isActive(state: AgentState): boolean {
-  return state === 'working' || state === 'waiting';
+  return ['planning', 'working', 'meeting', 'waiting', 'reviewing', 'testing', 'blocked'].includes(state);
 }
 
 /** Human label for an engine stateReason ("tool.start", "notification.permission_prompt", ...). */

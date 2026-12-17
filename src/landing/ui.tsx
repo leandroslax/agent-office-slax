@@ -76,8 +76,13 @@ export function Tag({ children, tone = 'brand', className }: { children: ReactNo
 
 const STATE_STYLE: Record<AgentState, string> = {
   available: 'text-state-available border-state-available/40',
+  planning: 'text-state-working border-state-working/40',
   working: 'text-state-working border-state-working/40',
+  meeting: 'text-state-unknown border-state-unknown/40',
   waiting: 'text-state-waiting border-state-waiting/40',
+  reviewing: 'text-state-waiting border-state-waiting/40',
+  testing: 'text-state-working border-state-working/40',
+  blocked: 'text-state-error border-state-error/50',
   done: 'text-state-done border-state-done/40',
   error: 'text-state-error border-state-error/50',
   disconnected: 'text-state-disconnected border-state-disconnected/50',
@@ -85,8 +90,13 @@ const STATE_STYLE: Record<AgentState, string> = {
 };
 const STATE_DOT: Record<AgentState, string> = {
   available: 'bg-state-available',
+  planning: 'bg-state-working',
   working: 'bg-state-working',
+  meeting: 'bg-state-unknown',
   waiting: 'bg-state-waiting',
+  reviewing: 'bg-state-waiting',
+  testing: 'bg-state-working',
+  blocked: 'bg-state-error',
   done: 'bg-state-done',
   error: 'bg-state-error',
   disconnected: 'bg-state-disconnected',

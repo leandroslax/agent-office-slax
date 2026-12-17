@@ -26,12 +26,17 @@ export type ProviderId = 'claude-code' | 'codex' | 'opencode' | 'gemini-cli' | '
  *  - disconnected: the session ended (SessionEnd) or the subagent left
  *  - unknown:      not enough information (e.g. no events for a long time while "working")
  */
-export type AgentState = 'available' | 'working' | 'waiting' | 'done' | 'error' | 'disconnected' | 'unknown';
+export type AgentState = 'available' | 'planning' | 'working' | 'meeting' | 'waiting' | 'reviewing' | 'testing' | 'blocked' | 'done' | 'error' | 'disconnected' | 'unknown';
 
 export const AGENT_STATES: readonly AgentState[] = [
   'available',
+  'planning',
   'working',
+  'meeting',
   'waiting',
+  'reviewing',
+  'testing',
+  'blocked',
   'done',
   'error',
   'disconnected',
@@ -139,6 +144,10 @@ export interface AgentSnapshot {
   name: string;
   /** Role / function, when available (e.g. subagent type). */
   role?: string;
+  /** Department of a Software House employee (e.g. "Engenharia"). */
+  department?: string;
+  /** True for the 23 persistent AI Software House employees. */
+  managed?: boolean;
   /** Hex color "#rrggbb", deterministic per key. */
   color: string;
   /** Desk index in the office (0..DESK_COUNT-1) or -1 when no desk is free (lounge). */

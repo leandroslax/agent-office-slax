@@ -12,8 +12,13 @@ import { IconCheck, IconCopy, IconRefresh } from './icons.tsx';
 /* Literal class maps so Tailwind can see every class. */
 export const STATE_TEXT: Record<AgentState, string> = {
   available: 'text-state-available',
+  planning: 'text-state-working',
   working: 'text-state-working',
+  meeting: 'text-state-unknown',
   waiting: 'text-state-waiting',
+  reviewing: 'text-state-waiting',
+  testing: 'text-state-working',
+  blocked: 'text-state-error',
   done: 'text-state-done',
   error: 'text-state-error',
   disconnected: 'text-state-disconnected',
@@ -21,8 +26,13 @@ export const STATE_TEXT: Record<AgentState, string> = {
 };
 export const STATE_BG: Record<AgentState, string> = {
   available: 'bg-state-available',
+  planning: 'bg-state-working',
   working: 'bg-state-working',
+  meeting: 'bg-state-unknown',
   waiting: 'bg-state-waiting',
+  reviewing: 'bg-state-waiting',
+  testing: 'bg-state-working',
+  blocked: 'bg-state-error',
   done: 'bg-state-done',
   error: 'bg-state-error',
   disconnected: 'bg-state-disconnected',
@@ -30,8 +40,13 @@ export const STATE_BG: Record<AgentState, string> = {
 };
 const STATE_BORDER: Record<AgentState, string> = {
   available: 'border-state-available/40',
+  planning: 'border-state-working/40',
   working: 'border-state-working/40',
+  meeting: 'border-state-unknown/40',
   waiting: 'border-state-waiting/40',
+  reviewing: 'border-state-waiting/40',
+  testing: 'border-state-working/40',
+  blocked: 'border-state-error/50',
   done: 'border-state-done/40',
   error: 'border-state-error/50',
   disconnected: 'border-state-disconnected/40',

@@ -188,6 +188,14 @@ describe('Software House operations', () => {
     expect((await owner(`approvals/${approvalId}`, { decision: 'rejected' }, 'wrong-token')).status).toBe(403);
   });
 
+  it('creates a persistent session for every one of the 23 employees on the tick', async () => {
+    await service.tick();
+    expect(sessions.size).toBe(SH_AGENTS.length);
+    expect([...sessions.keys()].sort()).toEqual(SH_AGENTS.map((agent) => agent.id).sort());
+    expect(sessions.get('alex')?.hidden).toBe(false);
+    expect(sessions.get('marina')?.hidden).toBe(true);
+  });
+
   it('hands off a manager turn with open children and frees the queue', async () => {
     const project = await makeProject();
     const managerTask = await makeTask('alex', 'marina', project.id, { title: 'Coordenar entrega', phase: 'scope' });

@@ -44,6 +44,15 @@ describe('Crowd simulation', () => {
     expect(crowd.get(a.key)?.state).toBe('working');
   });
 
+  it('keeps managed company employees in the office even after the leisure window', () => {
+    const crowd = freshCrowd();
+    const a = { ...agent('managed', 'available', 1), managed: true, lastEventAt: Date.now() };
+    crowd.sync([a]);
+    run(crowd, 340);
+    expect(crowd.get(a.key)).toBeDefined();
+    expect(crowd.get(a.key)?.phase).not.toBe('gone');
+  });
+
   it('snaps agents present at start directly to their spots', () => {
     const crowd = new Crowd(grid);
     crowd.sync([agent('a', 'working', 3)]);

@@ -140,6 +140,12 @@ export function DetailPanel({ onClose }: { onClose: () => void }) {
             </span>
           </Field>
 
+          {agent.department && (
+            <Field label={t('app.detail.department')}>
+              <span className="text-ink-100">{agent.department}</span>
+            </Field>
+          )}
+
           <Field label={t('app.detail.id')}>
             <span className="flex items-center gap-2">
               <code className="font-mono text-xs text-ink-100">{agent.shortId}</code>

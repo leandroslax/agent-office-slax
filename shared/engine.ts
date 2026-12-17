@@ -184,6 +184,35 @@ export class OfficeEngine {
     if (profile) { agent.name = profile.name; agent.avatarGender = profile.gender === 'auto' ? undefined : profile.gender; }
   }
 
+  /**
+   * Update a persistent AI Software House employee from the task board. These agents are
+   * driven by the company orchestrator (planning/reviewing/testing, current task), not by
+   * the session idle timer, and must not leave the office when idle.
+   */
+  patchManaged(sessionId: string, patch: {
+    state?: AgentState; stateReason?: string; currentTask?: string | null; role?: string;
+    department?: string; color?: string; managed?: boolean;
+  }): boolean {
+    const agent = [...this.agents.values()].find((a) => a.provider === 'opencode' && a.kind === 'main' && a.sessionId === sessionId);
+    if (!agent) return false;
+    let changed = false;
+    const now = this.now();
+    if (patch.currentTask !== undefined && agent.currentTask !== (patch.currentTask ?? undefined)) { agent.currentTask = patch.currentTask ?? undefined; changed = true; }
+    if (patch.role !== undefined && agent.role !== patch.role) { agent.role = patch.role; changed = true; }
+    if (patch.department !== undefined && agent.department !== patch.department) { agent.department = patch.department; changed = true; }
+    if (patch.color !== undefined && agent.color !== patch.color) { agent.color = patch.color; changed = true; }
+    if (patch.managed !== undefined && agent.managed !== patch.managed) { agent.managed = patch.managed; changed = true; }
+    if (patch.state !== undefined && (agent.state !== patch.state || agent.stateReason !== patch.stateReason)) {
+      this.setState(agent, patch.state, patch.stateReason || 'software-house.task', now);
+      changed = true;
+    }
+    if (changed) {
+      agent.lastEventAt = now;
+      this.emit({ type: 'agent.upsert', agent: this.clone(agent) });
+    }
+    return changed;
+  }
+
   /** Remove every agent (used by demo mode resets). */
   reset(): void {
     for (const key of [...this.agents.keys()]) this.removeAgent(key);
@@ -459,6 +488,9 @@ export class OfficeEngine {
     let any = false;
     const toRemove: string[] = [];
     for (const a of this.agents.values()) {
+      // Company employees are persistent and task-driven. Their state and presence are
+      // managed by the Software House service, not by idle timers or missing SessionEnd.
+      if (a.managed) continue;
       // Abandoned (no SessionEnd, e.g. terminal killed): remove instead of keeping
       // a ghost forever. Removing a main agent also removes its subagents.
       if (o.inactiveRemoveMs > 0 && now - a.lastEventAt >= o.inactiveRemoveMs) {

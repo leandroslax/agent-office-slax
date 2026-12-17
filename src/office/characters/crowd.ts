@@ -58,6 +58,8 @@ export interface CrowdAgent {
   state: AgentState;
   deskIndex: number;
   lastEventAt?: number;
+  /** Persistent Software House employees stay in the office even when idle. */
+  managed?: boolean;
 }
 
 export const WALK_SPEED = 1.35;
@@ -286,7 +288,7 @@ export class Crowd<T extends CrowdAgent = CrowdAgent> {
     this.animate = opts.animate;
     let gone = false;
     for (const s of this.arr) {
-      if (!s.leaving && (s.state === 'available' || s.state === 'done')) {
+      if (!s.leaving && !s.data.managed && (s.state === 'available' || s.state === 'done')) {
         s.leisureTime += dt;
         if (s.leisureTime >= s.leisureLimit) {
           this.departed.set(s.key, s.data.lastEventAt || 0);
@@ -420,7 +422,13 @@ export class Crowd<T extends CrowdAgent = CrowdAgent> {
     const h = this.home(s);
     switch (s.state) {
       case 'working':
+      case 'planning':
+      case 'reviewing':
+      case 'testing':
+      case 'meeting':
         return { ...h.seat, activity: h.desk ? 'type' : 'laptop' };
+      case 'blocked':
+        return { ...h.side, activity: 'tap' };
       case 'error':
         return { ...h.seat, activity: 'slump' };
       case 'waiting':

@@ -554,6 +554,33 @@ describe('OfficeEngine — subagents', () => {
   });
 });
 
+describe('OfficeEngine — managed AI Software House employees', () => {
+  it('applies company metadata, current task and task-driven state, and never idle-removes a managed employee', () => {
+    const { engine, setNow, changes } = setup({ inactiveRemoveMs: 1000, staleWorkingMs: 100 });
+    engine.ingest(ev('session.start', T0, { provider: 'opencode' }));
+    const key = engine.snapshot().agents[0].key;
+    const managed = () => engine.getAgent(key)!;
+    expect(engine.patchManaged(SID, {
+      managed: true, state: 'planning', currentTask: 'Planejar entrega', role: 'Gerente de Projetos',
+      department: 'Projetos', color: '#7dd3fc',
+    })).toBe(true);
+    expect(managed().managed).toBe(true);
+    expect(managed().state).toBe('planning');
+    expect(managed().currentTask).toBe('Planejar entrega');
+    expect(managed().department).toBe('Projetos');
+    expect(managed().color).toBe('#7dd3fc');
+    expect(managed().role).toBe('Gerente de Projetos');
+    setNow(T0 + 5000);
+    engine.tick(T0 + 5000);
+    expect(managed()).toBeDefined();
+    expect(managed().state).toBe('planning');
+    engine.patchManaged(SID, { state: 'reviewing', currentTask: null });
+    expect(managed().state).toBe('reviewing');
+    expect(managed().currentTask).toBeUndefined();
+    expect(changes.some((c) => c.type === 'agent.upsert')).toBe(true);
+  });
+});
+
 describe('OfficeEngine — desks, names and colors', () => {
   it('assigns unique desks, sends overflow to the lounge (-1) and reuses freed desks', () => {
     const { engine } = setup({ sessionRemoveMs: 0 });
