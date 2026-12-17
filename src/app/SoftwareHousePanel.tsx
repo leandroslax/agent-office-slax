@@ -69,6 +69,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
   const [busy, setBusy] = useState('');
   const [permissionPolicy, setPermissionPolicy] = useState<WorkPermissionPolicy | null>(null);
   const [selectedTask, setSelectedTask] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   useRestoreFocus(true);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -103,12 +104,14 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
   const pendingApprovals = approvals.filter((approval) => approval.status === 'pending');
   const activeProjects = projects.filter((project) => ['active', 'paused'].includes(project.status));
   const visibleProjects = projects.filter((project) => project.status !== 'archived');
-  const openTasks = tasks.filter(isOpen);
-  const allClosed = tasks.length > 0 && openTasks.length === 0;
-  const doneTasksCount = tasks.filter((task) => task.status === 'done').length;
-  const cancelledTasksCount = tasks.filter((task) => task.status === 'cancelled').length;
+  const archivedProjectIds = new Set(projects.filter((project) => project.status === 'archived').map((project) => project.id));
+  const visibleTasks = showArchived ? tasks : tasks.filter((task) => !archivedProjectIds.has(task.projectId));
+  const openTasks = visibleTasks.filter(isOpen);
+  const allClosed = visibleTasks.length > 0 && openTasks.length === 0;
+  const doneTasksCount = visibleTasks.filter((task) => task.status === 'done').length;
+  const cancelledTasksCount = visibleTasks.filter((task) => task.status === 'cancelled').length;
   const completedProjects = projects.filter((project) => project.status === 'completed');
-  const blocked = tasks.filter((task) => task.status === 'blocked');
+  const blocked = visibleTasks.filter((task) => task.status === 'blocked');
   const working = (info?.agentStatuses || []).filter((status) => ['working', 'planning', 'reviewing', 'testing', 'meeting'].includes(status.state)).length;
   const available = (info?.agentStatuses || []).filter((status) => status.state === 'available').length;
   const officeAgents = (info?.agentStatuses || []).filter((status) => status.workplace === 'office');
@@ -290,7 +293,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
           {tab === 'overview' && <div className="space-y-4">
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
               <Stat label="Projetos ativos" value={activeProjects.length} hint={`${projects.length} no total`} />
-              <Stat label="Tarefas abertas" value={openTasks.length} hint={`${tasks.filter((task) => task.status === 'done').length} concluídas`} />
+              <Stat label="Tarefas abertas" value={openTasks.length} hint={`${visibleTasks.filter((task) => task.status === 'done').length} concluídas`} />
               <Stat label="Agentes ativos" value={working} hint={`${available} disponíveis`} tone="text-state-working" />
               <Stat label="Bloqueios" value={blocked.length} hint={blocked.length ? 'exigem atenção' : 'nenhum'} tone={blocked.length ? 'text-state-error' : undefined} />
               <Stat label="Aprovações" value={pendingApprovals.length} hint="decisões do proprietário" tone={pendingApprovals.length ? 'text-state-waiting' : undefined} />
@@ -337,13 +340,14 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
           </div>}
 
           {tab === 'tasks' && <div>
+            <label className="mb-3 flex w-fit items-center gap-2 text-xs text-ink-400"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} /> Mostrar tarefas de projetos arquivados</label>
             {allClosed && <section className="mb-3 rounded-xl border border-state-done/40 bg-state-done/5 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-state-done">Projeto concluído — nenhuma tarefa pendente</strong><span className="font-mono text-[10px] text-ink-400">0 abertas</span></div>
               <p className="mt-1 text-xs text-ink-300">{doneTasksCount} concluída(s) · {cancelledTasksCount} encerrada(s)/cancelada(s) na entrega · 0 pendente(s) aberta(s). {completedProjects.length ? `Projetos concluídos: ${completedProjects.map((project) => project.title).join(', ')}.` : ''}</p>
             </section>}
-            {tasks.length === 0 ? <p className="rounded-lg border border-dashed border-ink-700 p-8 text-center text-sm text-ink-400">Nenhuma tarefa ainda. Alex pode transformar uma solicitação em projeto e backlog.</p> : <div className="grid min-w-[1150px] grid-cols-7 gap-3">
+            {visibleTasks.length === 0 ? <p className="rounded-lg border border-dashed border-ink-700 p-8 text-center text-sm text-ink-400">Nenhuma tarefa ativa. O Alex pode transformar uma solicitação em projeto e backlog.</p> : <div className="grid min-w-[1150px] grid-cols-7 gap-3">
               {SH_TASK_STATUSES.filter((status) => status !== 'cancelled').map((status) => {
-                const list = tasks.filter((task) => task.status === status);
+                const list = visibleTasks.filter((task) => task.status === status);
                 return <section key={status} className="min-h-40 rounded-xl border border-ink-700 bg-ink-950/35 p-2">
                   <header className="mb-2 flex items-center justify-between"><TaskPill status={status} /><span className="font-mono text-[10px] text-ink-500">{list.length}</span></header>
                   <div className="space-y-2">{list.map(renderTaskCard)}</div>

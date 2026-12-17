@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Tarefas de projetos arquivados — 17/12/2026 (`.50`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.50`.
+- O quadro de Tarefas filtra tarefas de projetos `archived`; checkbox “Mostrar tarefas de projetos arquivados”.
+- **Validação:** 515 testes aprovados, 2 ignorados; imagem `.50` saudável.
+
 ## Liderança no escritório — 17/12/2026 (`.49`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.49`.
