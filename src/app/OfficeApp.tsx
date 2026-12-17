@@ -165,7 +165,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
           <FirstPersonHud />
         </main>
 
-        {chatOpen ? <ChatPanel onClose={closeChat} onOpenWorkbench={openWorkbench} /> : selectedKey && <DetailPanel onClose={closeDetail} />}
+        {chatOpen ? <ChatPanel onClose={closeChat} /> : selectedKey && <DetailPanel onClose={closeDetail} />}
         {workbenchOpen && <WorkbenchPanel initialSessionId={workbenchSession} onClose={closeWorkbench} />}
       </div>
     </div>

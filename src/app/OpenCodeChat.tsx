@@ -1,9 +1,8 @@
 /**
  * Real OpenCode conversation for an agent managed by the workbench.
  *
- * The main/root session is the single source of truth; subagents and their permission
- * requests belong to that root. The panel polls the authenticated office gateway, can send
- * prompts, stop a run, answer questions and allow permissions for the root session.
+ * Each selected character targets its own native session. Child sessions are resolved
+ * through a registered root and verified ancestry by the authenticated gateway.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { AgentSnapshot } from '../../shared/protocol.ts';
@@ -19,8 +18,6 @@ import { WorkQuestionCard } from './WorkQuestionCard.tsx';
 interface Props {
   /** Agent whose chat button was pressed (may be a subagent). */
   agent: AgentSnapshot;
-  /** Main/root agent that owns the workbench session. */
-  principal?: AgentSnapshot;
   session: WorkSession;
   token?: string;
   onClose: () => void;
@@ -29,7 +26,7 @@ interface Props {
 const field = 'w-full rounded-lg border border-ink-600 bg-ink-950 px-3 py-2 text-sm text-ink-100 outline-none placeholder:text-ink-400 focus:border-brand/70 disabled:opacity-50';
 const POLL_MS = 1500;
 
-export function OpenCodeChat({ agent, principal, session, token, onClose }: Props) {
+export function OpenCodeChat({ agent, session, token, onClose }: Props) {
   const t = useT();
   const pt = useOfficeStore((s) => s.settings.locale === 'pt-BR');
   const [conversation, setConversation] = useState<WorkConversation | null>(null);
@@ -44,7 +41,9 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
   const listRef = useRef<HTMLDivElement>(null);
   const awaitingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bubbleSignature = useRef('');
-  const head = principal ?? agent;
+  const head = agent;
+  const child = agent.kind === 'subagent' ? agent.agentId : undefined;
+  const route = `/sessions/${encodeURIComponent(session.id)}${child ? `/agents/${encodeURIComponent(child)}` : ''}`;
 
   const clearAwaiting = useCallback(() => {
     if (awaitingTimer.current) { clearTimeout(awaitingTimer.current); awaitingTimer.current = null; }
@@ -52,13 +51,13 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
   }, []);
 
   const refresh = useCallback(async () => {
-    const value = await workbenchRequest<WorkConversation>(`/sessions/${encodeURIComponent(session.id)}`);
+    const value = await workbenchRequest<WorkConversation>(route);
     setConversation(value);
     setLoading(false);
     setError('');
     if (value.status !== 'idle' || value.permissions.length || value.questions.length) clearAwaiting();
     return value;
-  }, [session.id, clearAwaiting]);
+  }, [route, clearAwaiting]);
 
   useEffect(() => {
     let active = true;
@@ -68,7 +67,7 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
       if (pending) return;
       pending = true;
       try {
-        const value = await workbenchRequest<WorkConversation>(`/sessions/${encodeURIComponent(session.id)}`);
+        const value = await workbenchRequest<WorkConversation>(route);
         if (!active) return;
         setConversation(value); setLoading(false); setError('');
         if (value.status !== 'idle' || value.permissions.length || value.questions.length) {
@@ -89,7 +88,7 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
       clearInterval(timer);
       if (awaitingTimer.current) { clearTimeout(awaitingTimer.current); awaitingTimer.current = null; }
     };
-  }, [session.id]);
+  }, [route]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -104,7 +103,7 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
   // Mirror only completed assistant replies into a separate store list for the 3D speech bubble.
   // The observation chat/history stays isolated, and no synthetic "typing" bubble can get stuck.
   useEffect(() => {
-    if (!principal || !conversation) return;
+    if (!conversation) return;
     const list: ChatMessage[] = conversation.messages.slice(-8).flatMap((message) => {
       if (message.role !== 'assistant') return [];
       const text = message.parts
@@ -118,9 +117,9 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
     const signature = JSON.stringify(list);
     if (signature !== bubbleSignature.current) {
       bubbleSignature.current = signature;
-      useOfficeStore.getState().setChatBubble(principal.key, list);
+      useOfficeStore.getState().setChatBubble(agent.key, list);
     }
-  }, [principal, conversation]);
+  }, [agent.key, conversation]);
 
   if (!agent) return null;
   const status = conversation?.status ?? 'idle';
@@ -149,7 +148,7 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
     if (!text || !token || sending || working || !conversation) return;
     setSending(true); setError('');
     try {
-      await workbenchRequest(`/sessions/${encodeURIComponent(session.id)}/messages`, {
+      await workbenchRequest(`${route}/messages`, {
         token,
         body: { message: text, agent: mode },
       });
@@ -177,7 +176,7 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
   const stop = () => {
     if (!token) return;
     void runAction('abort', async () => {
-      await workbenchRequest(`/sessions/${encodeURIComponent(session.id)}/abort`, { token, body: {} });
+      await workbenchRequest(`${route}/abort`, { token, body: {} });
       setAwaiting(false);
     });
   };
@@ -185,7 +184,7 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
   const reply = (permission: WorkPermission, value: 'once' | 'reject') => {
     if (!token) return;
     void runAction(`perm:${permission.id}:${value}`, async () => {
-      await workbenchRequest(`/sessions/${encodeURIComponent(session.id)}/permissions/${encodeURIComponent(permission.id)}`, {
+      await workbenchRequest(`${route}/permissions/${encodeURIComponent(permission.id)}`, {
         token,
         body: { reply: value },
       });
@@ -209,7 +208,7 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
   const answer = (question: WorkQuestion, answers: string[][]) => {
     if (!token) return;
     void runAction(`question:${question.id}`, async () => {
-      await workbenchRequest(`/sessions/${encodeURIComponent(session.id)}/questions/${encodeURIComponent(question.id)}`, {
+      await workbenchRequest(`${route}/questions/${encodeURIComponent(question.id)}`, {
         token,
         body: { answers },
       });
@@ -219,7 +218,7 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
   const rejectQuestion = (question: WorkQuestion) => {
     if (!token) return;
     void runAction(`question-reject:${question.id}`, async () => {
-      await workbenchRequest(`/sessions/${encodeURIComponent(session.id)}/questions/${encodeURIComponent(question.id)}`, {
+      await workbenchRequest(`${route}/questions/${encodeURIComponent(question.id)}`, {
         token,
         body: { reject: true },
       });
@@ -266,9 +265,9 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
         </button>
       </header>
 
-      <p className="border-b border-ink-700 px-4 py-2 text-[11px] leading-snug text-ink-300">{t('chat.opencodeNote')}</p>
+      <p className="border-b border-ink-700 px-4 py-2 text-[11px] leading-snug text-ink-300">{pt ? `Conversa direta com ${agent.name}. Histórico e pedidos deste agente.` : `Direct conversation with ${agent.name}. This agent’s history and requests.`}</p>
 
-      {fullAccess && (
+      {fullAccess && !child && (
         <div role="status" className="flex items-start gap-2 border-b border-state-waiting/40 bg-state-waiting/10 px-4 py-2 text-[11px] text-state-waiting">
           <div className="min-w-0 flex-1">
             <strong>{t('work.fullAccess')}</strong>
@@ -317,7 +316,7 @@ export function OpenCodeChat({ agent, principal, session, token, onClose }: Prop
             automatic={fullAccess}
             disabled={!!action || sending}
             onAllow={() => reply(permission, 'once')}
-            onAllowAll={allowAll}
+            onAllowAll={child ? undefined : allowAll}
             onDeny={() => reply(permission, 'reject')}
           />
         ))}

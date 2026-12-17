@@ -110,7 +110,10 @@ export function AgentLabel({ agent, sim, selected, hovered, y }: Props) {
               onClick={(e) => {
                 e.stopPropagation();
                 // The first-person avatar ("VOCÊ") is not an agent: nothing to select.
-                if (useOfficeStore.getState().agents[agent.key]) useOfficeStore.getState().select(agent.key);
+                if (useOfficeStore.getState().agents[agent.key]) {
+                  useOfficeStore.getState().select(agent.key);
+                  useOfficeStore.getState().openChat(agent.key);
+                }
               }}
               onPointerEnter={() => useOfficeStore.getState().hover(agent.key)}
               onPointerLeave={() => {

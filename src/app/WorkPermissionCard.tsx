@@ -42,14 +42,14 @@ export function WorkPermissionCard({ permission, disabled = false, fromSubagent 
             <button type="button" disabled={disabled} className={button} onClick={onAllow}>
               {t('work.permission.once')}
             </button>
-            <button type="button" disabled={disabled} className={button} title={t('work.permission.allHint')} onClick={onAllowAll}>
+            {onAllowAll && <button type="button" disabled={disabled} className={button} title={t('work.permission.allHint')} onClick={onAllowAll}>
               {t('work.permission.all')}
-            </button>
+            </button>}
             <button type="button" disabled={disabled} className={button} onClick={onDeny}>
               {t('work.permission.deny')}
             </button>
           </div>
-          <p className="mt-2 text-[11px] leading-snug text-ink-400">{t('work.permission.allHint')}</p>
+          {onAllowAll && <p className="mt-2 text-[11px] leading-snug text-ink-400">{t('work.permission.allHint')}</p>}
         </>
       )}
     </section>

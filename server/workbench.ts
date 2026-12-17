@@ -361,7 +361,7 @@ export class Workbench {
     this.notifyStreams(sessionID);
     const state = obj(p.status);
     if (e.type === 'session.status') {
-      if (!this.parents.has(sessionID)) {
+      {
         if (state.type === 'busy' || state.type === 'retry') this.active.add(sessionID);
         if (state.type === 'idle') { this.active.delete(sessionID); this.clearLive(sessionID); }
       }
@@ -542,9 +542,20 @@ export class Workbench {
           json(res, 201, session); return;
         } finally { this.creating = false; }
       }
+      // Child chats are reachable only through a registered root and verified ancestry.
+      const agentRoute = /^\/api\/workbench\/sessions\/([A-Za-z0-9_-]+)\/agents\/([A-Za-z0-9_-]+)(.*)$/.exec(pathname);
+      let targetID: string | undefined;
+      if (agentRoute) {
+        const root = this.session(agentRoute[1]);
+        targetID = agentRoute[2];
+        if (targetID === root.id || !await this.belongsTo(targetID, root)) throw new WorkError(404, 'Agente não encontrado nesta conversa.');
+        if (!['', '/messages', '/abort'].includes(agentRoute[3]) && !/^\/(permissions|questions)\/[A-Za-z0-9_-]+$/.test(agentRoute[3])) throw new WorkError(404, 'Ação indisponível para este agente.');
+        pathname = `/api/workbench/sessions/${root.id}${agentRoute[3]}`;
+      }
       const match = /^\/api\/workbench\/sessions\/([A-Za-z0-9_-]+)(?:\/(messages|abort|permissions|questions|access)(?:\/([A-Za-z0-9_-]+))?)?$/.exec(pathname);
       if (!match) throw new WorkError(404, 'Página não encontrada.');
-      const session = this.session(match[1]);
+      const registered = this.session(match[1]);
+      const session = targetID ? { ...registered, id: targetID } : registered;
       if (method === 'GET' && !match[2]) {
         const [messages, status, permissions, questions, children] = await Promise.all([
           this.api(`/session/${session.id}/message?limit=80`, session.project),
@@ -586,7 +597,7 @@ export class Workbench {
           if (fs.existsSync(path.join(path.dirname(this.options.file), 'runner-maintenance'))) throw new WorkError(503, 'O OpenCode está sendo atualizado. Aguarde alguns segundos e envie novamente.');
           await this.api(`/session/${session.id}/prompt_async`, session.project, { agent: body.agent,
             model: { providerID: 'nvidia', modelID: this.options.model }, parts: [{ type: 'text', text }] });
-          if (session.title === 'Nova conversa') { session.title = text.slice(0, 70); this.save(); }
+          if (!targetID && session.title === 'Nova conversa') { session.title = text.slice(0, 70); this.save(); }
           json(res, 202, { ok: true }); return;
         } catch (error) { if (reserved) this.active.delete(session.id); throw error; }
         finally { this.submitting.delete(session.id); }

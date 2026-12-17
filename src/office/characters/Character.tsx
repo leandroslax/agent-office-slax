@@ -246,6 +246,7 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     useOfficeStore.getState().select(key);
+    useOfficeStore.getState().openChat(key);
   };
   const onOver = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();

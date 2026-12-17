@@ -1,5 +1,20 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Chat lateral por agente — 16/12/2026
+
+Clicar no personagem abre a conversa na lateral. O botão **Chat de trabalho**
+continua no topo e abre a área ampla de projetos e conversas principais.
+O chat lateral usa o nome, histórico e sessão nativa do personagem selecionado;
+subagentes não redirecionam mais para a conversa principal.
+
+- Rotas de subagentes exigem um projeto registrado e ascendência verificada
+  pela API do OpenCode. Histórico, envio, interrupção e permissões seguem a
+  sessão selecionada; acesso total continua sendo gerenciado na principal.
+- Agentes ocupados precisam concluir ou interromper seu turno antes do novo envio.
+- Imagem: `agent-office-3d:agent-sidechat-20261216`. Publicação somente do
+  serviço `office`; o runner e as tarefas em andamento não são reiniciados.
+
+
 ## Conversa ampla, Markdown e streaming — 16/12/2026
 
 O botão **Conversar** de um agente e o botão **Chat de trabalho** agora abrem a

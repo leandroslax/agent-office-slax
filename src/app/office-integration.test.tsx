@@ -74,6 +74,8 @@ function installFetch() {
     if (url.pathname === '/api/workbench') return json(info());
     if (url.pathname === '/api/workbench/approvals') return json(approvals());
     if (url.pathname === '/api/workbench/sessions/ses_1' && method === 'GET') return json(conversation());
+    if (url.pathname === '/api/workbench/sessions/ses_1/agents/ses_child' && method === 'GET') return json({ ...conversation(), permissions: [], messages: [{ id: 'child_reply', role: 'assistant', parts: [{ type: 'text', text: 'Histórico exclusivo da Lili.' }] }] });
+    if (url.pathname === '/api/workbench/sessions/ses_1/agents/ses_child/messages' && method === 'POST') return json({ ok: true }, 202);
     if (url.pathname === '/api/workbench/sessions/ses_1/access' && method === 'POST') {
       fullAccess = body?.enabled === true;
       return json({ ok: true, session: session() });
@@ -136,7 +138,7 @@ describe('OpenCode integration in the UI', () => {
   it('renders the real OpenCode conversation with permission actions instead of the side chat', async () => {
     await render(<ChatPanel onClose={() => {}} />);
     await waitForText('Estou trabalhando no backend.');
-    expect(container.textContent).toContain('Real OpenCode conversation.');
+    expect(container.textContent).toContain('Direct conversation with Ada.');
     expect(container.textContent).toContain('npm test');
     expect(requests.some((entry) => entry.path.startsWith('/api/chat'))).toBe(false);
 
@@ -147,10 +149,29 @@ describe('OpenCode integration in the UI', () => {
     expect(access?.headers.get('x-agent-office-chat')).toBe(token);
   });
 
-  it('routes a workbench-managed agent conversation into the full workbench workspace', async () => {
-    const openWorkbench = vi.fn();
-    await render(<ChatPanel onClose={() => {}} onOpenWorkbench={openWorkbench} />);
-    await vi.waitFor(() => expect(openWorkbench).toHaveBeenCalledWith('ses_1'));
+  it('keeps the selected agent conversation in an aside without opening a workbench dialog', async () => {
+    await render(<ChatPanel onClose={() => {}} />);
+    await waitForText('Direct conversation with Ada.');
+    expect(container.querySelector('aside')).not.toBeNull();
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('uses the selected subagent name, history and destination rather than the root conversation', async () => {
+    const child = agent({ key: key + ':ses_child', kind: 'subagent', agentId: 'ses_child', name: 'Lili' });
+    useOfficeStore.getState().upsertAgent(child);
+    useOfficeStore.getState().openChat(child.key);
+    await render(<ChatPanel onClose={() => {}} />);
+    await waitForText('Histórico exclusivo da Lili.');
+    expect(container.textContent).toContain('Direct conversation with Lili.');
+    expect(container.textContent).not.toContain('Estou trabalhando no backend.');
+    await act(async () => {
+      const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set?.call(textarea, 'Ajuste o frontend.');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { button('Send').click(); });
+    await waitForRequest(entry => entry.path === '/api/workbench/sessions/ses_1/agents/ses_child/messages' && entry.method === 'POST');
+    expect(requests.some(entry => entry.path === '/api/workbench/sessions/ses_1/messages')).toBe(false);
   });
 
   it('sends a message to the same root session through /messages, never through the side chat', async () => {

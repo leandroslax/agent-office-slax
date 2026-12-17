@@ -50,6 +50,28 @@ beforeEach(async () => {
 afterEach(async () => { work.close(); await new Promise<void>(resolve => server.close(() => resolve())); fs.rmSync(root, { recursive: true, force: true }); });
 
 describe('real OpenCode workbench gateway', () => {
+  it('targets a verified child session and rejects foreign agents without exposing their messages', async () => {
+    const session = await create();
+    ancestors['/session/ses_child'] = { parentID: session, directory: fs.realpathSync(path.join(root, 'projects', 'demo')) };
+    ancestors['/session/ses_foreign'] = { parentID: 'ses_other', directory: '/elsewhere' };
+    const route = `/sessions/${session}/agents/ses_child`;
+    expect((await request(route)).status).toBe(200);
+    expect(sent.some(s => s.path === '/session/ses_child/message')).toBe(true);
+    expect((await request(route + '/messages', { message: 'Ajuste somente sua parte.', agent: 'build' })).status).toBe(202);
+    expect(sent.filter(s => s.path.endsWith('/prompt_async')).map(s => s.path)).toEqual(['/session/ses_child/prompt_async']);
+    work.consume({ payload: { type: 'session.status', properties: { sessionID: 'ses_child', status: { type: 'idle' } } } });
+    expect((await request(route + '/messages', { message: 'Continue.', agent: 'build' })).status).toBe(202);
+    expect((await request(route + '/abort', {})).status).toBe(200);
+    expect(sent.some(s => s.path === '/session/ses_child/abort')).toBe(true);
+    permissions = [{ id: 'perm_root', sessionID: session, permission: 'bash', patterns: [] }, { id: 'perm_child', sessionID: 'ses_child', permission: 'bash', patterns: [] }];
+    expect((await request(route)).json<{ permissions: { id: string }[] }>().permissions.map(p => p.id)).toEqual(['perm_child']);
+    expect((await request(route + '/permissions/perm_root', { reply: 'once' })).status).toBe(404);
+    expect((await request(route + '/access', { enabled: true })).status).toBe(404);
+    const before = sent.filter(s => s.path.endsWith('/message')).length;
+    expect((await request(`/sessions/${session}/agents/ses_foreign`)).status).toBe(404);
+    expect(sent.filter(s => s.path.endsWith('/message'))).toHaveLength(before);
+  });
+
   it('requires a per-run token for mutations and validates project paths before touching the runner', async () => {
     expect((await request('/projects', { name: 'demo' }, { 'x-agent-office-chat': 'wrong' })).status).toBe(403);
     for (const name of ['../escape', '/etc', 'A', 'a/b', '.', 'a'.repeat(49)]) expect((await request('/projects', { name })).status).toBe(400);

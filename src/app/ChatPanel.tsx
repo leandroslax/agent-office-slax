@@ -19,13 +19,11 @@ import { Avatar, cx, StateBadge, Tag } from './ui.tsx';
 const EMPTY: ChatMessage[] = [];
 
 /**
- * "Talk" entry point. OpenCode sessions managed by the workbench open the full
- * conversation workspace of their main/root agent; other providers keep the side chat.
+ * "Talk" entry point. OpenCode conversations remain in the side panel and target the selected agent.
  */
-export function ChatPanel({ onClose, onOpenWorkbench }: { onClose: () => void; onOpenWorkbench?: (sessionId: string) => void }) {
+export function ChatPanel({ onClose }: { onClose: () => void }) {
   const chatKey = useOfficeStore((s) => s.chatKey);
   const agent = useOfficeStore((s) => (s.chatKey ? s.agents[s.chatKey] : undefined));
-  const agents = useOfficeStore((s) => s.agents);
   const mode = useOfficeStore((s) => s.connection.mode);
   const [workbench, setWorkbench] = useState<WorkbenchInfo | null | undefined>(undefined);
   const needsWorkbench = __DEPLOY_TARGET__ !== 'pages' && mode === 'live' && !!agent && !agent.simulated && agent.provider === 'opencode';
@@ -43,19 +41,11 @@ export function ChatPanel({ onClose, onOpenWorkbench }: { onClose: () => void; o
   const workbenchSession = needsWorkbench && workbench?.enabled && agent
     ? workbench.sessions?.find((s) => s.id === agent.sessionId)
     : undefined;
-  const workbenchSessionId = workbenchSession?.id;
-
-  useEffect(() => {
-    if (workbenchSessionId && onOpenWorkbench) onOpenWorkbench(workbenchSessionId);
-  }, [workbenchSessionId, onOpenWorkbench]);
-
   if (!agent || !chatKey) return null;
   if (needsWorkbench) {
     if (workbench === undefined) return <ChatLoadingPanel agent={agent} onClose={onClose} />;
     if (workbenchSession) {
-      if (onOpenWorkbench) return <ChatLoadingPanel agent={agent} onClose={onClose} />;
-      const principal = Object.values(agents).find((a) => a.provider === 'opencode' && a.kind === 'main' && a.sessionId === agent.sessionId);
-      return <OpenCodeChat key={workbenchSession.id} agent={agent} principal={principal} session={workbenchSession} token={workbench?.token} onClose={onClose} />;
+      return <OpenCodeChat key={agent.key} agent={agent} session={workbenchSession} token={workbench?.token} onClose={onClose} />;
     }
   }
   return <ObservationChatPanel onClose={onClose} />;

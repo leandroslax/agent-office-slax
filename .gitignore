@@ -5,6 +5,7 @@ dist-server/
 coverage/
 *.log
 .DS_Store
+._*
 Thumbs.db
 .env
 .env.*
