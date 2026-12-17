@@ -44,6 +44,8 @@
   reais quando suas sessões existem/estão ativas; a dashboard mostra a empresa
   completa. A hierarquia é operacionalmente garantida pela orquestração, não por
   delegação nativa aninhada.
+- **Status em 17/12/2026 01:4x UTC:** Office `.2` publicado; runner ativo com os 23 agentes + MCP (config `1c12c5a`). A versão `c213979` do instalador (prompts de handoff, MCP `softwarehouse_*` negado para agentes legados, base prompt sem monitoramento) está preparada, mas não foi aplicada porque há uma sessão ativa do Linus no projeto `servide-desk`. O projeto de validação `software-house-demo` está pausado (`pauseDispatch=true`) com as tarefas-filhas prontas. A validação final e a fase 2 do 3D permanecem pendentes. Não considerar a entrega concluída.
+
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`
   e recriar `office`. O estado em `software-house.json` e os históricos do OpenCode
