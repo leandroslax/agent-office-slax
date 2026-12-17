@@ -1,6 +1,6 @@
 # Architecture — Agent Office 3D
 
-**Audited:** 2026-12-17 · **Reference image:** `.59` · **Reference code:** `139742c` + `.58`/`.59` fixes · **Tests:** 527 passed / 2 skipped
+**Audited:** 2026-12-17 · **Reference image:** `.60` · **Reference code:** `139742c` + `.58`/`.59`/`.60` fixes · **Tests:** 529 passed / 2 skipped
 
 This document describes the implementation found in the source tree: the original hook-driven Agent Office 3D, the optional AI Software House layer, the OpenCode/NVIDIA runtime, persistence, real-time events, process management and the 3D visualisation. The Portuguese architecture of the 23-agent layer is in [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md); the generated agent catalog is [AGENTES.md](AGENTES.md).
 
@@ -124,7 +124,7 @@ OpenCode itself persists sessions and history under `/opt/agent-office-host/data
 - **Sessions:** the 23 employees have one persistent OpenCode session each (created by `ensureEmployeeSession` in `server/workbench.ts`); Alex's session is the owner chat. Subagents are native children of a root. The 7 legacy/central definitions have their own sessions; **different employee agents do not share a session**. Shared data is the task board/state/files, not LLM context.
 - **Tools:** OpenCode's native toolset (`bash`, `read`, edit/write, search, etc.) plus the 15-tool `softwarehouse` MCP. The native `task` tool is disabled for the Software House; the orchestrator assigns work. The base prompt and per-agent instructions are in `deploy/host-runner/software-house-base.md` and `shared/software-house.json`.
 - **Permissions/questions:** OpenCode asks; the Workbench proxies permission/question replies; the `.57` policy auto-approves/answers for full-access employees. The owner can still revoke.
-- **Concurrency:** Workbench limits non-employee work; Software House limits total in-progress tasks; the NVIDIA queue serialises inference (one request at a time).
+- **Concurrency:** Workbench limits non-employee work; Software House limits total in-progress tasks; the NVIDIA queue defaults to one request at a time (configurable concurrency; optional fallback).
 - **Failure handling:** provider errors/timeouts are recorded; retry/backoff; stale busy sessions are aborted/re-dispatched; the runner-maintenance marker blocks prompts during safe config updates. GitHub/Git is **not** a dedicated integration: agents use the shell and host credentials; there is no enforced branch/worktree/PR workflow. More: [OPENCODE.md](OPENCODE.md).
 
 ## 7. NVIDIA provider
@@ -153,7 +153,7 @@ flowchart LR
   W --> Data["/opt/agent-office-host/data/opencode"]
 ```
 
-The repository's `compose.ec2.yaml` now pins `.59`, matching the reference EC2 deployment (the previous `.57` drift from `.21` was fixed in `.58`). See [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings). Local mode uses `http://127.0.0.1:4317` (`scripts/lib/paths.mjs`), not the EC2 port.
+The repository's `compose.ec2.yaml` now pins `.60`, matching the reference EC2 deployment (the previous `.57` drift from `.21` was fixed in `.58`). See [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings). Local mode uses `http://127.0.0.1:4317` (`scripts/lib/paths.mjs`), not the EC2 port.
 
 ## 10. Security and limitations
 

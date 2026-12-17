@@ -1,8 +1,8 @@
 # Agent Office 3D — AI Software House
 
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green.svg)](LICENSE)
-[![Imagem](https://img.shields.io/badge/imagem%20de%20refer%C3%AAncia-.59-f6c177.svg)](deploy/DEPLOYMENT.md)
-[![Testes](https://img.shields.io/badge/testes-527%20aprovados%20%C2%B7%202%20ignorados-34d399.svg)](docs/TECHNICAL_AUDIT.md)
+[![Imagem](https://img.shields.io/badge/imagem%20de%20refer%C3%AAncia-.60-f6c177.svg)](deploy/DEPLOYMENT.md)
+[![Testes](https://img.shields.io/badge/testes-529%20aprovados%20%C2%B7%202%20ignorados-34d399.svg)](docs/TECHNICAL_AUDIT.md)
 
 O **Agent Office 3D** é um escritório 3D local-first para agentes de código, com um fork opcional **AI Software House** que o transforma em uma empresa virtual de 23 agentes. O escritório original movido a hooks do Claude Code continua disponível; o fork adiciona runtime OpenCode/NVIDIA, quadro de tarefas persistente, hierarquia, aprovações/auditoria, Workbench/Central e entrega web.
 
@@ -10,12 +10,12 @@ O **Agent Office 3D** é um escritório 3D local-first para agentes de código, 
 
 ## Estado atual (auditoria 17/12/2026)
 
-- **Imagem de referência:** `agent-office-3d:software-house-20261217.59`; base `139742c` + correções `.58`/`.59`.
-- **Testes:** `npm run check` → **527 aprovados, 2 ignorados** (41 arquivos; typecheck, lint, build).
+- **Imagem de referência:** `agent-office-3d:software-house-20261217.60`; base `139742c` + correções `.58`/`.59`/`.60`.
+- **Testes:** `npm run check` → **529 aprovados, 2 ignorados** (41 arquivos; typecheck, lint, build).
 - **AI Software House:** **23 agentes** em **6 departamentos** — não são 24. O `deploy/host-runner/opencode.json` tem **30 definições** = 23 da empresa + 7 legadas/centrais (`build`, `plan`, `projetos`, `frontend`, `backend`, `qa`, `devops`).
 - **Runtime:** OpenCode 1.19.6 no host; um modelo NVIDIA (`nvidia/nemotron-3-ultra-550b-a55b`, contexto/saída 262.144/16.384); fila local `:4097`; API OpenCode `:14522`; Office `:14521`; Nginx/Basic Auth.
 - **Autonomia (`.57`):** os 23 funcionários com Acesso total recebem permissões técnicas e perguntas técnicas automaticamente; o proprietário pode revogar. Decisões de negócio irreversíveis continuam com o proprietário.
-- **Correções de release (`.58`/`.59`):** a `.58` parou o loop de roteamento de especialistas; a `.59` corrige o auto-closeout que pegava o primeiro deploy (cancelado) em vez do concluído e coloca os agentes trabalhando primeiro nas listas filtradas/agrupadas e no Home Office. O `compose.ec2.yaml` fixa `.59` (a divergência `.57`/`.21` foi corrigida). Ver [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
+- **Correções de release (`.58`/`.59`/`.60`):** a `.58` parou o loop de roteamento; a `.59` corrige o auto-closeout e prioriza quem está trabalhando; a `.60` libera concorrência 1–8 no painel, `NVIDIA_QUEUE_CONCURRENCY` configurável (padrão 1) e `NVIDIA_FALLBACK_MODEL` opcional (padrão desligado). Os padrões seguem seguros; nenhum valor alto/fallback está ativado. O `compose.ec2.yaml` fixa `.60`. Ver [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
 
 ## Índice
 
@@ -81,7 +81,7 @@ Aprofundamento: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (EN) · OpenCode: [
 | Agentes | OpenCode 1.19.6; NVIDIA OpenAI-compatible; hooks Claude Code (legado); MCP stdio |
 | AI House | `server/software-house.ts`; `server/workbench.ts`; catálogo de 23 agentes; fases; estado JSON |
 | Persistência | JSON no host; diretório OpenCode; sem SQL/Redis no Agent Office |
-| Testes/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 41 arquivos / 527 pass / 2 skip |
+| Testes/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 41 arquivos / 529 pass / 2 skip |
 | Deploy | Docker, compose, systemd, Nginx, referência AWS EC2 |
 
 ## Sistema multiagente
@@ -104,12 +104,12 @@ flowchart TB
 - **Como interpretam/dividem:** o prompt da tarefa leva projeto, fase, aceite, dependências, filhas, evidências e protocolo; cada agente usa sua sessão OpenCode e registra checkpoint/evidências. Não há chat direto entre agentes; o estado compartilhado é quadro/arquivos/eventos.
 - **Modelo/ferramentas/permissões:** um modelo NVIDIA para todos; ferramentas nativas do OpenCode + 15 MCP `softwarehouse`; flags de escrita/shell/web; Acesso total/autonomia `.57`; decisões de negócio continuam com o proprietário. Sessões independentes; subagentes nativos dentro de uma raiz.
 - **Concorrência/dependências:** despacho por dependências; uma tarefa em execução por responsável; concorrência global padrão 2 (adaptativa); revisão/escalação; retry/backoff/checkpoint; watchdog de sessão presa; retomada pelo proprietário/gestor.
-- **Limites conhecidos:** sem modelo/fallback por agente, sem memória vetorial/compartilhada semântica, sem mensageria direta, sem sandbox/worktree/branch ou lock por tarefa.
+- **Limites conhecidos:** sem modelo por agente (só fallback opcional na fila), sem memória vetorial/compartilhada semântica, sem mensageria direta, sem sandbox/worktree/branch ou lock por tarefa.
 
 ## Integrações
 
 - **OpenCode:** runner no host (API 14522), sessões persistentes, ferramentas nativas, 30 definições, permissões/perguntas, SSE e Basic Auth; gateway Workbench. Detalhes: [docs/OPENCODE.md](docs/OPENCODE.md).
-- **NVIDIA:** provedor `nvidia`, modelo `nvidia/nemotron-3-ultra-550b-a55b`, contexto/saída 262.144/16.384, fila local `:4097`, pausa mínima 2 s, uma requisição por vez, timeout 300 s, retries; sem fallback de modelo. Detalhes: [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md).
+- **NVIDIA:** provedor `nvidia`, modelo `nvidia/nemotron-3-ultra-550b-a55b`, contexto/saída 262.144/16.384, fila local `:4097`, padrão **1 requisição por vez** (`NVIDIA_QUEUE_CONCURRENCY` 1–8, padrão 1), pausa mínima 2 s, timeout 300 s, retries, fallback opcional `NVIDIA_FALLBACK_MODEL` (padrão desligado). Detalhes: [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md).
 - **MCP:** `softwarehouse` com 15 ferramentas (estado, projeto/tarefa, aprovação, evidências, testes, artefatos, uso, workplace), instalado pelo instalador seguro.
 - **Workbench/Central:** projetos OpenCode e hub de planejamento de 6 papéis; separado dos 23 agentes e do canal oficial Alex.
 - **Claude Code:** escritório original por hooks e chat de observação; a AI House usa OpenCode/NVIDIA.
@@ -164,7 +164,7 @@ npm run software-house:config
 sudo python3 scripts/apply-team-when-idle.py
 ```
 
-Nenhuma credencial está no repositório. O `compose.ec2.yaml` do repositório fixa `.59` (sincronizado com a release de referência; a divergência `.57` foi corrigida nesta versão).
+Nenhuma credencial está no repositório. O `compose.ec2.yaml` do repositório fixa `.60` (sincronizado com a release de referência; a divergência `.57` foi corrigida nesta versão).
 
 ## Exemplos
 
@@ -189,7 +189,7 @@ A matriz completa e o cenário complexo (Postiz, MoneyPrinterTurbo, yt-dlp, Whis
 | Git clone/commit/push | Depende de configuração via shell; sem governança GitHub |
 | Múltiplos projetos | Parcial: host/agentes compartilhados, concorrência padrão 2 |
 | Monitoramento de produção, DB/Redis, fila durável | Não embutidos no Agent Office |
-| Modelo/fallback por agente | Não implementado |
+| Modelo por agente | Não implementado; fallback opcional ao nível da fila é configurável (padrão desligado) |
 
 Limitações principais: um modelo/fila NVIDIA e timeouts do provedor; sem sandbox por agente/projeto; sem locks/worktrees/branches; estado JSON (sem transações); sem GitHub/CI embutidos; sem observabilidade de produção; não existe roster de 24 agentes.
 
@@ -217,7 +217,7 @@ npm run check     # typecheck + lint + testes + build
 npm test          # Vitest
 ```
 
-Resultado mais recente: **527 aprovados, 2 ignorados**, 41 arquivos de teste (a auditoria `.57` tinha 524/40). Ver [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md).
+Resultado mais recente: **529 aprovados, 2 ignorados**, 41 arquivos de teste (a auditoria `.57` tinha 524/40). Ver [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md).
 
 ## Licença
 

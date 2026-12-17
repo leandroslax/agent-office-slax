@@ -1,8 +1,8 @@
 # Agent Office 3D — AI Software House
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Image](https://img.shields.io/badge/reference%20image-.59-f6c177.svg)](deploy/DEPLOYMENT.md)
-[![Tests](https://img.shields.io/badge/tests-527%20passed%20%C2%B7%202%20skipped-34d399.svg)](docs/TECHNICAL_AUDIT.md)
+[![Image](https://img.shields.io/badge/reference%20image-.60-f6c177.svg)](deploy/DEPLOYMENT.md)
+[![Tests](https://img.shields.io/badge/tests-529%20passed%20%C2%B7%202%20skipped-34d399.svg)](docs/TECHNICAL_AUDIT.md)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A520.19-339933.svg)](docs/installation.md)
 
 **Agent Office 3D** is a local-first 3D office for AI coding agents, with an optional **AI Software House** fork that turns it into a 23-agent virtual software company. The original hook-driven Claude Code office remains available; the fork adds an OpenCode/NVIDIA runtime, a persistent task board, hierarchy, approvals/audit, a Workbench/Central project hub, deployment flows and a 3D management experience.
@@ -11,12 +11,12 @@
 
 ## Current state (audited 2026-12-17)
 
-- **Reference image:** `agent-office-3d:software-house-20261217.59`; code base `139742c` plus the `.58`/`.59` fixes.
-- **Tests:** `npm run check` → **527 passed, 2 skipped** (41 files; typecheck, lint, build).
+- **Reference image:** `agent-office-3d:software-house-20261217.60`; code base `139742c` plus the `.58`/`.59`/`.60` fixes.
+- **Tests:** `npm run check` → **529 passed, 2 skipped** (41 files; typecheck, lint, build).
 - **AI Software House:** **23** company agents in **6 departments** — not 24. `deploy/host-runner/opencode.json` has **30** definitions = 23 company + 7 legacy/central (`build`, `plan`, `projetos`, `frontend`, `backend`, `qa`, `devops`).
 - **Runtime:** OpenCode 1.19.6 on the host, one NVIDIA model (`nvidia/nemotron-3-ultra-550b-a55b`, 262,144/16,384 context/output), local queue on `127.0.0.1:4097`, OpenCode API `14522`, Office `14521`, Nginx/Basic Auth public entry.
 - **Autonomy (`.57`):** the 23 full-access employees get technical permissions auto-approved and technical questions auto-answered; the owner can revoke. Irreversible business decisions remain with the owner.
-- **Release fixes (`.58`/`.59`):** `.58` stopped the specialist-routing loop; `.59` fixes auto-closeout selecting the first (cancelled) deploy instead of the completed one, and puts currently working agents first in filtered/grouped lists and Home Office. `compose.ec2.yaml` pins `.59` (the `.57`/`.21` drift was fixed). See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
+- **Release fixes (`.58`/`.59`/`.60`):** `.58` stopped the specialist-routing loop; `.59` fixes auto-closeout selecting the first (cancelled) deploy and puts currently working agents first in lists/Home Office; `.60` exposes Software House concurrency 1–8, adds configurable NVIDIA queue concurrency (`NVIDIA_QUEUE_CONCURRENCY`, default 1) and an optional fallback model (`NVIDIA_FALLBACK_MODEL`, default off). Defaults remain safe; no high value or fallback is activated. `compose.ec2.yaml` pins `.60`. See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
 
 ## Table of contents
 
@@ -92,7 +92,7 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · OpenCode: [docs/OPENC
 | Providers/agents | OpenCode 1.19.6 host runner; NVIDIA OpenAI-compatible provider; Claude Code hooks (legacy); MCP stdio bridge |
 | AI House | `server/software-house.ts`; `server/workbench.ts`; 23-agent catalog; phases; JSON state |
 | Persistence | JSON files on host; OpenCode data dir; no SQL/Redis in Agent Office |
-| Tests/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 41 test files / 527 pass / 2 skip |
+| Tests/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 41 test files / 529 pass / 2 skip |
 | Deployment | Docker (`Dockerfile`/`Dockerfile.runner`), compose, systemd, Nginx, AWS EC2 reference |
 
 ## Multi-agent system
@@ -115,12 +115,12 @@ flowchart TB
 - **How agents interpret/divide work:** each task prompt carries project, phase, acceptance, dependencies, children, evidence and the base protocol; agents act through their own OpenCode session and record checkpoints/evidence. There is no peer-to-peer chat; shared state is the board/files/events.
 - **Model/tools/permissions:** one configured NVIDIA model for all 23; OpenCode native tools + 15 `softwarehouse` MCP; role write/shell/web flags; `.57` full access/autonomy; business decisions stay with the owner. Sessions are independent; subagents are native within a root.
 - **Concurrency/dependencies:** dependency-gated dispatch, one in-progress task per assignee, global concurrency default 2 (adaptive), review/escalation, retries/backoff/checkpoint, stale-session watchdog and owner/manager unblock.
-- **Known limits:** no per-agent model/fallback, no vector/shared semantic memory, no direct peer messaging, no per-task sandbox/branch/file lock.
+- **Known limits:** no per-agent model (only an optional queue-level fallback), no vector/shared semantic memory, no direct peer messaging, no per-task sandbox/branch/file lock.
 
 ## Integrations
 
 - **OpenCode:** host runner (API 14522) with persistent sessions, native tools, 30 definitions, permissions/questions, SSE and basic auth; Workbench gateway. Details: [docs/OPENCODE.md](docs/OPENCODE.md).
-- **NVIDIA:** provider `nvidia`, model ID `nvidia/nemotron-3-ultra-550b-a55b`, context/output 262,144/16,384, local queue :4097, 2 s gap / one-at-a-time / timeout 300 s / retries, no fallback model. Details: [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md).
+- **NVIDIA:** provider `nvidia`, model ID `nvidia/nemotron-3-ultra-550b-a55b`, context/output 262,144/16,384, local queue :4097, default **1 request at a time** (`NVIDIA_QUEUE_CONCURRENCY` 1–8, default 1), 2 s gap, timeout 300 s, retries, optional `NVIDIA_FALLBACK_MODEL` (default off). Details: [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md).
 - **MCP:** the `softwarehouse` MCP (15 tools) is generated/installed by the safe prompt installer; task status, evidence, approvals, artifacts and usage flow through it.
 - **Workbench/Central:** OpenCode projects and 6-role planning sessions; separate from the 23-agent company and the owner/Alex channel.
 - **Claude Code:** original hook-driven office and read-only observation chat remain; the AI House uses OpenCode/NVIDIA.
@@ -176,7 +176,7 @@ npm run software-house:config
 sudo python3 scripts/apply-team-when-idle.py
 ```
 
-No credentials are included in this repository. The repository `compose.ec2.yaml` image pin is `.59` (synced with the reference release; the `.57` drift was fixed in this release).
+No credentials are included in this repository. The repository `compose.ec2.yaml` image pin is `.60` (synced with the reference release; the `.57` drift was fixed in this release).
 
 ## Usage examples
 
@@ -208,7 +208,7 @@ Highlights:
 | Git clone/commit/push | Configuration-dependent via shell; no GitHub governance |
 | Multiple projects | Partial: shared host/agents, default concurrency 2 |
 | Production monitoring, DB/Redis, durable queue | Not built into Agent Office |
-| Per-agent models/fallback | Not implemented |
+| Per-agent models | Not implemented; optional queue-level fallback is configurable (default off) |
 
 Key limitations: one NVIDIA model/queue and provider timeouts; no per-agent/pre-project sandbox; no file locks/worktrees/branches; JSON state (no DB transactions); no built-in GitHub/CI; no production observability; a 24-agent roster does not exist.
 
@@ -219,7 +219,7 @@ The original product roadmap is in [ROADMAP.md](ROADMAP.md). Recommended next st
 1. Reproducible release/deployment (sync compose pin; automated checks).
 2. Per-project/task isolation, least-privilege credentials and secret manager.
 3. Branch/worktree + PR/CI review and file locks; mandatory tests for delivered projects.
-4. Provider fallback/model options and per-agent quotas; observability and budget limits.
+4. Validate/activate a fallback model and per-agent quotas after a load test; observability and budget limits.
 5. Durable DB/queue/backups if the platform must run multiple projects/operators; media/worker/GPU and Postgres/Redis support before the complex scenario.
 6. Broader browser/load/security/migration/disaster-recovery tests.
 
@@ -235,7 +235,7 @@ The original product roadmap is in [ROADMAP.md](ROADMAP.md). Recommended next st
 - [docs/SECURITY.md](docs/SECURITY.md) — trust model, risks, concurrency, audit, mitigations.
 - [docs/CAPABILITIES.md](docs/CAPABILITIES.md) — capability matrix + complex scenario assessment.
 - [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md) — this audit: counts, evidence, findings, tests, recommendations.
-- [docs/STATUS.md](docs/STATUS.md) — current reference status (`.59`, tests, Arkanoid snapshot).
+- [docs/STATUS.md](docs/STATUS.md) — current reference status (`.60`, tests, Arkanoid snapshot).
 - [docs/original-architecture.md](docs/original-architecture.md) — original hook-driven architecture (preserved).
 - [docs/installation.md](docs/installation.md), [docs/agent-chat.md](docs/agent-chat.md), [docs/nvidia-opencode.md](docs/nvidia-opencode.md), [docs/team.md](docs/team.md), [docs/software-house.md](docs/software-house.md), [docs/software-house-report.md](docs/software-house-report.md), [docs/OPERATIONS.md](docs/OPERATIONS.md), [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md).
 
@@ -246,7 +246,7 @@ npm run check     # typecheck + lint + tests + build
 npm test          # Vitest
 ```
 
-Latest result: **527 passed, 2 skipped**, 41 test files (the `.57` audit baseline was 524/40). See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#3-test-result).
+Latest result: **529 passed, 2 skipped**, 41 test files (the `.57` audit baseline was 524/40). See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#3-test-result).
 
 ## Contributing
 

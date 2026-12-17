@@ -9,7 +9,7 @@ if (password.length < 24) throw new Error('Missing protected OpenCode server pas
 const nvidiaKey = fs.readFileSync('/home/ubuntu/.config/opencode/nvidia.key', 'utf8').trim();
 if (!nvidiaKey) throw new Error('Missing NVIDIA key');
 
-const queue = await createNvidiaQueue({ key: nvidiaKey });
+const queue = await createNvidiaQueue({ key: nvidiaKey, concurrency: Number(process.env.NVIDIA_QUEUE_CONCURRENCY || 1), fallbackModel: process.env.NVIDIA_FALLBACK_MODEL || '' });
 const child = spawn('/home/ubuntu/.opencode/bin/opencode', [
   'serve', '--hostname', '127.0.0.1', '--port', '14522', '--log-level', 'WARN',
 ], {

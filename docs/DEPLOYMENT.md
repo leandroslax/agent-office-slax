@@ -1,6 +1,6 @@
 # Deployment and installation
 
-**Reference:** image `agent-office-3d:software-house-20261217.59`; code `139742c` + `.58`/`.59` fixes; tests 527/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
+**Reference:** image `agent-office-3d:software-house-20261217.60`; code `139742c` + `.58`/`.59`/`.60` fixes; tests 529/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
 
 ## 1. Prerequisites
 
@@ -46,7 +46,7 @@ flowchart LR
 - Nginx serves the private Office at `office.slax.com.br` (Basic Auth; reference deployment 401 without credentials). Published project sites are separate Nginx vhosts (e.g. `coffee.slax.com.br`, `test.slax.com.br`); their DNS/TLS remains owned by the operator/owners.
 - The host runtime is `~/.agent-office-3d` on the host, mounted at `/app/runtime`; runtime files include `workbench.json`, `software-house.json`, `permissions.json`, `config.json`, `daily-ideas.json`, `agent-profiles.json`. Secrets (`nvidia.key`, OpenCode password) are read-only mounts/secrets; never commit them.
 
-> **Release pin:** the repository's `compose.ec2.yaml` now pins image `.59`, and the reference deployment is `.59`. The previous `.57` drift from `.21` was fixed in `.58`; see [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings).
+> **Release pin:** the repository's `compose.ec2.yaml` now pins image `.60`, and the reference deployment is `.60`. The previous `.57` drift from `.21` was fixed in `.58`; see [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings).
 
 ## 4. Environment variables
 
@@ -55,6 +55,8 @@ flowchart LR
 | `AGENT_OFFICE_HOME` | Runtime/data directory | Default `~/.agent-office-3d`; container `/app/runtime` |
 | `AGENT_OFFICE_PORT` | Local service port | Default 4317; container command uses 14521 |
 | `NVIDIA_MODEL` | Model selector for Workbench/direct chat | Fallback in Workbench: `nvidia/nemotron-3-ultra-550b-a55b`; host config is authoritative for OpenCode |
+| `NVIDIA_QUEUE_CONCURRENCY` | Bounded NVIDIA queue concurrency | Default **1** (host runner); 1–8; validate provider capacity before raising |
+| `NVIDIA_FALLBACK_MODEL` | Optional queue fallback model | Default **off**; must be accepted by the NVIDIA API; no fallback configured in reference |
 | `NVIDIA_API_KEY` / `NVIDIA_API_KEY_FILE` | NVIDIA credential for direct side chat/scripts | Never commit; host secret |
 | `OFFICE_WORKBENCH_URL` | OpenCode host runner URL | `http://127.0.0.1:14522` in the reference compose |
 | `OFFICE_WORKBENCH_PASSWORD_FILE` | OpenCode Basic Auth password file | File on host; never in git |

@@ -1,7 +1,7 @@
 # AI Software House — relatório técnico de entrega e validação
 
 **Data:** 17/12/2026 (UTC) — atualizado após autonomia permanente (`.57`)
-**Status geral:** AI Software House **operando** na imagem `.59` (`139742c` + correções `.58`/`.59`), com **23 agentes**, **6 departamentos**, **527 testes aprovados** (2 ignorados), Modo Autônomo ativo e os 23 agentes com Acesso total. O estado corrente, o catálogo dos agentes e a política vigente estão em [STATUS.md](STATUS.md), [AGENTES.md](AGENTES.md) e [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md).
+**Status geral:** AI Software House **operando** na imagem `.60` (`139742c` + correções `.58`/`.59`/`.60`), com **23 agentes**, **6 departamentos**, **529 testes aprovados** (2 ignorados), Modo Autônomo ativo e os 23 agentes com Acesso total. O estado corrente, o catálogo dos agentes e a política vigente estão em [STATUS.md](STATUS.md), [AGENTES.md](AGENTES.md) e [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md).
 **Pendências de sistema conhecidas:** nenhuma. Decisões de negócio irreversíveis continuam com o proprietário. O caso Arkanoid está **concluído** (entrega registrada, 0 tarefas abertas, site `test.slax.com.br`); os loops de roteamento (`.58`) e auto-closeout (`.59`) foram corrigidos.
 **Nota:** as seções abaixo preservam o histórico das imagens `.22`–`.57`; onde houver divergência, vale o estado corrente em [STATUS.md](STATUS.md).
 

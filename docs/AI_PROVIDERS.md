@@ -14,7 +14,7 @@
 | Workbench fallback | `nvidia/nemotron-3-ultra-550b-a55b` if `NVIDIA_MODEL` is unset | `server/workbench.ts` |
 | Side-chat model | `NVIDIA_MODEL` (no hard-coded fallback in `createNvidiaChat`) | `server/chat/nvidia.ts` |
 | Per-agent model | **Not implemented** | Workbench passes one `this.options.model` to every employee/session |
-| Fallback model/provider | **Not implemented** | no alternate model routing in the Workbench/Software House |
+| Fallback model | **Optional queue-level fallback** (`NVIDIA_FALLBACK_MODEL`); default off | `scripts/nvidia-queue.mjs`; no fallback is configured in the reference deployment |
 
 **No API key, token or password is documented here.** The host keeps the NVIDIA key outside git; the application reads `NVIDIA_API_KEY` or `NVIDIA_API_KEY_FILE` (direct side chat / scripts), and the host runner entrypoint reads the protected key file mounted at `/run/secrets/nvidia.key` in the reference compose. The host OpenCode config points at the **local queue**, not at the public NVIDIA endpoint, so the provider config contains only an internal queue placeholder.
 
@@ -25,10 +25,10 @@
 
 ## Queue, limits and retries
 
-- The local queue (`scripts/nvidia-queue.mjs`) serialises **one inference request at a time** (including OpenCode subagents), with a 2-second minimum gap, a pending-request cap of **16**, a **300-second** timeout, and retries (up to 4 attempts) for HTTP 429/502/503/504 with `Retry-After`/exponential backoff. A full queue returns 429.
+- The local queue (`scripts/nvidia-queue.mjs`) defaults to **one inference request at a time** (including OpenCode subagents). `NVIDIA_QUEUE_CONCURRENCY` (1–8, default 1) allows a bounded pool after capacity is validated. It keeps a 2-second minimum start gap, a pending-request cap of **16**, a **300-second** timeout, and retries (up to 4 attempts) for HTTP 429/502/503/504 with `Retry-After`/exponential backoff. A full queue returns 429.
 - The direct side chat uses a 180-second timeout, max 3 attempts, 429/502/503/504 retry with backoff, and `max_tokens: 1200`; it sets `chat_template_kwargs.enable_thinking=false` for `nvidia/nemotron-3-ultra*`.
-- The Agent Office task layer adds bounded retries, backoff, checkpoint resume and stale-session recovery. This is **not** a model fallback: the same model is retried; there is no secondary provider/model or automatic model switch.
-- The queue is one request at a time by design; this, plus the default 2-task concurrency, is the main throughput bottleneck. Observed provider timeouts/errors are surfaced in diagnostics and task `lastError`; they can delay a deploy for many minutes even when the task is ready.
+- The Agent Office task layer adds bounded retries, backoff, checkpoint resume and stale-session recovery. The optional `NVIDIA_FALLBACK_MODEL` (default off) is a queue-level fallback: after the primary model fails with 404/429/5xx or a connection error, the queue retries the configured fallback model. The Workbench still uses a single configured model per session; there is no per-agent model selection.
+- The queue defaults to one request at a time; this, plus the default 2-task concurrency, is the main throughput bottleneck. Raising `NVIDIA_QUEUE_CONCURRENCY` without provider capacity can increase 429s/timeouts; no real-provider load test has been run. Observed provider timeouts/errors are surfaced in diagnostics and task `lastError`; they can delay a deploy for many minutes even when the task is ready.
 
 ## API keys, tokens and usage
 
@@ -45,5 +45,5 @@
 
 ## Operational evidence and known risk
 
-- The reference `.59` deployment is configured with one large NVIDIA model; in the audited period the provider repeatedly returned `provider_error` / long response-header timeouts. A task could remain `in_progress` with zero tools until the stale watchdog aborted/restarted it. This is a **provider-throughput risk**, not a task-routing bug; the autonomy `.57` resolves permission waits, not model slowness.
-- To use a different model, change `NVIDIA_MODEL`/the host OpenCode config (and queue/provider capacity) and re-activate with the safe installer. Per-agent model selection would require a code/config change in the Workbench; it is not a current feature.
+- The reference `.60` deployment is configured with one large NVIDIA model; in the audited period the provider repeatedly returned `provider_error` / long response-header timeouts. A task could remain `in_progress` with zero tools until the stale watchdog aborted/restarted it. This is a **provider-throughput risk**, not a task-routing bug; the autonomy `.57` resolves permission waits, not model slowness.
+- To use a different primary model, change `NVIDIA_MODEL`/the host OpenCode config (and queue/provider capacity) and re-activate with the safe installer. The optional `NVIDIA_FALLBACK_MODEL` is passed by the host runner; it must be a model the NVIDIA API accepts. Per-agent model selection would require a code/config change in the Workbench; it is not a current feature.

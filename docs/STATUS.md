@@ -1,6 +1,6 @@
 # AI Software House — estado atual
 
-**Atualizado:** 17/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.59` · **Código:** `main` (`139742c` + correções `.58`/`.59`) · **Validação:** `npm run check` → **527 testes aprovados, 2 ignorados**
+**Atualizado:** 17/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.60` · **Código:** `main` (`139742c` + correções `.58`/`.59`/`.60`) · **Validação:** `npm run check` → **529 testes aprovados, 2 ignorados**
 
 ## O que está no ar
 
@@ -23,6 +23,7 @@
 
 | Imagem | Entrega |
 | --- | --- |
+| `.60` | Painel 1–8; fila NVIDIA `NVIDIA_QUEUE_CONCURRENCY` (padrão 1) e fallback `NVIDIA_FALLBACK_MODEL` opcional (padrão desligado). |
 | `.59` | Auto-closeout usa o deploy concluído (ignora tentativas canceladas); listas/filtros e Home Office priorizam quem está trabalhando. |
 | `.58` | Corrige o loop de roteamento de especialistas após filha concluída; o projeto volta a fechar e o auto-closeout consegue registrar a entrega. |
 | `.57` | Autonomia permanente dos agentes; perguntas técnicas auto-respondidas; permissões sensíveis técnicas autoaprovadas. |

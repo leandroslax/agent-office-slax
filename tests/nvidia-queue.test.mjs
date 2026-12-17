@@ -25,3 +25,30 @@ it('retries throttling without relaying provider error bodies', async () => {
   try { const response = await request(fail.port); expect(response.status).toBe(429); expect(await response.text()).not.toContain('SECRET'); }
   finally { await fail.close(); }
 });
+it('allows bounded parallel requests when concurrency is configured', async () => {
+  let active = 0, max = 0;
+  const proxy = await createNvidiaQueue({ key: 'test', port: 0, minGapMs: 0, concurrency: 2, fetchFn: async () => {
+    active++; max = Math.max(max, active);
+    await new Promise(resolve => setTimeout(resolve, 20)); active--;
+    return Response.json({ answer: 'ok' });
+  } });
+  try {
+    await Promise.all([1, 2, 3].map(async () => (await request(proxy.port)).text()));
+    expect(max).toBe(2);
+  } finally { await proxy.close(); }
+});
+it('falls back to the configured model after the primary provider fails', async () => {
+  const models = [];
+  const proxy = await createNvidiaQueue({ key: 'test', port: 0, minGapMs: 0, retryBaseMs: 1, maxRetryMs: 1, fallbackModel: 'fallback-model', fetchFn: async (_url, options) => {
+    const body = JSON.parse(options.body); models.push(body.model);
+    if (body.model === 'test') return new Response('SECRET', { status: 502 });
+    return Response.json({ answer: 'fallback-ok' });
+  } });
+  try {
+    const response = await request(proxy.port);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('fallback-ok');
+    expect(models[0]).toBe('test');
+    expect(models).toContain('fallback-model');
+  } finally { await proxy.close(); }
+});
