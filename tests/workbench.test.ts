@@ -330,6 +330,19 @@ describe('real OpenCode workbench gateway', () => {
     reloaded.close();
   });
 
+  it('surfaces sensitive pending permissions on full-access employees and allows localhost checks', async () => {
+    const employee = await work.ensureEmployeeSession('rafael');
+    await request(`/sessions/${employee.id}/access`, { enabled: true });
+    permissions = [{ id: 'perm_local', sessionID: employee.id, permission: 'bash', patterns: ['npm run dev -- --host 0.0.0.0 --port 5173', 'curl -s http://localhost:5173'] }];
+    const inspected = (await request(`/sessions/${employee.id}`)).json<{ permissions: { id: string; sensitivity?: string }[] }>();
+    expect(inspected.permissions.find((item) => item.id === 'perm_local')?.sensitivity).toBeUndefined();
+
+    permissions = [{ id: 'perm_external', sessionID: employee.id, permission: 'bash', patterns: ['curl -s https://example.com'] }];
+    const approvals = (await request('/approvals')).json<{ sessions: { session: { id: string }; permissions: { id: string; sensitivity?: string }[] }[] }>();
+    const row = approvals.sessions.find((item) => item.session.id === employee.id);
+    expect(row?.permissions.some((item) => item.id === 'perm_external' && item.sensitivity)).toBe(true);
+  });
+
   it('restricts the Software House grant to the 23 employees', async () => {
     const normal = await create();
     permissions = [{ id: 'perm_normal', sessionID: normal, permission: 'bash', patterns: ['npm test'] }];

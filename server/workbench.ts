@@ -107,7 +107,10 @@ export class Workbench {
     if (bash) {
       if (/(^|[\s;&|])(sudo|rm\s+-[rf]|rm\s+--force|mkfs|dd\s+if=|shutdown|reboot|halt|poweroff|fdisk|parted|truncate|chmod\s+-r|chown\s+-r|kill\s+-9|pkill|systemctl\s+(stop|disable|mask)|docker\s+(rm|system\s+prune|volume\s+rm)|git\s+push\s+--force)(\s|$)/.test(text)) return 'comando destrutivo ou de sistema';
       if (/(^|[\s;&|])(ssh|scp|rsync|nc|ncat|telnet)(\s|$)/.test(text)) return 'acesso externo/rede';
-      if (/(^|[\s;&|])(curl|wget)\s/.test(text)) return 'requisição externa';
+      if (/(^|[\s;&|])(curl|wget)\s/.test(text)) {
+        const urls = [...text.matchAll(/https?:\/\/[^\s'")]+/g)].map((match) => match[0]);
+        if (urls.some((url) => !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(url))) return 'requisição externa';
+      }
     }
     if (['edit', 'write', 'multiedit', 'read'].includes(tool) && /(^|[\s'"`])(\/etc|\/root|\/usr|\/bin|\/sbin|\/boot|\/var\/lib)(\/|$)/.test(text)) return 'diretório de sistema';
     return undefined;
@@ -503,11 +506,6 @@ export class Workbench {
       // Hidden Software House employees are always checked: their task state (planning/
       // testing/working) is not the OpenCode waiting state and must not hide an owner approval.
       if (!session.fullAccess && !waitingRoot && !session.employee) continue;
-      if (session.fullAccess && !waitingRoot) {
-        // Nothing is blocked, but the main screen still needs to show/revoke the full-access warning.
-        sessions.push({ session, permissions: [], questions: [] });
-        continue;
-      }
       try {
         const [permissions, questions] = await loadRequests(session.project);
         const ownedPermissions = (await this.ownedRequests(Array.isArray(permissions) ? permissions : [], session)).map(p => this.publicPermission(p));

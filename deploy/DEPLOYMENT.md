@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Permissões locais e visibilidade — 17/12/2026 (`.29`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.29`.
+- `curl`/`wget` para localhost/127.0.0.1/[::1] não é marcado como requisição externa; a verificação local do Vite volta a ser aprovada.
+- O atalho que escondia permissões de sessões full access foi removido: solicitações sensíveis realmente pendentes aparecem em `/api/workbench/approvals` e no cartão de aprovação.
+- **Validação:** 490 testes aprovados, 2 ignorados; imagem `.29` saudável.
+
 ## Retry aprovado destrava a tarefa-mãe — 17/12/2026 (`.28`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.28`.
