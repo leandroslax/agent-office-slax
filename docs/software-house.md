@@ -195,7 +195,7 @@ Fases canônicas:
 
 ### Fase 2 — Presença 3D e home office (implementada)
 
-- Escritório original de 10 mesas: **5 gestores sempre presentes** (Alex, Marina, Rafael, Sofia, Bruno) e **18 em home office por padrão**. Os não gestores decidem via `softwarehouse_set_workplace`; até 5 especialistas podem ocupar as vagas extras.
+- Escritório original de 10 mesas: **1 coordenador + 2 analistas sempre presentes** (configuráveis) e **20 em home office por padrão**. Os não gestores decidem via `softwarehouse_set_workplace`; até 5 especialistas podem ocupar as vagas extras.
 - Nomes reais, cargo, tarefa atual, departamento, cor e states operacionais no 3D.
 - Home office explícito na sidebar, topbar, detalhe e dashboard; os 13 não aparecem
   no piso. Sem cenário de home office e sem salas departamentais.

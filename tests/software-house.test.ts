@@ -28,6 +28,7 @@ const fakeWorkbench = {
     if (!session) {
       session = { id: `ses_${++next}`, project: 'software-house', title: agentId, createdAt: Date.now(), agent: agentId, employee: true, hidden: agentId !== 'alex' };
       sessions.set(agentId, session);
+      engine.ingest({ provider: 'opencode', kind: 'session.start', sessionId: session.id, ts: Date.now(), projectName: 'software-house' });
     }
     return session;
   },
@@ -66,6 +67,10 @@ type TaskLike = {
   reviewNudges?: number;
   reviewNudgeAt?: number;
   lastError?: string;
+  checkpoint?: string;
+  retryAt?: number;
+  attempt?: number;
+  assigneeId?: string;
   reviewerId?: string; id: string; status: string; parentId?: string; approvalId?: string; title: string };
 const makeProject = async () => (await mcp('create_project', { agent: 'alex', name: 'demo-web', title: 'Demo Web', brief: 'Projeto de validação.' })).result as { id: string; name: string };
 const makeTask = async (actor: string, assigneeId: string, projectId: string, extra: Record<string, unknown> = {}) =>
@@ -401,6 +406,107 @@ describe('Software House operations', () => {
     expect(state.agentStatuses.find((item) => item.agentId === 'rafael')?.workplace).toBe('office');
     expect(state.agentStatuses.find((item) => item.agentId === 'beatriz')?.workplace).toBe('office');
     expect(state.agentStatuses.find((item) => item.agentId === 'thiago')?.workplace).toBe('office');
+  });
+
+  it('prevents duplicate open tasks with the same project, parent, assignee, phase and title', async () => {
+    const project = await makeProject();
+    const first = await makeTask('alex', 'marina', project.id, { title: 'Entrega única', phase: 'scope' });
+    const second = await makeTask('alex', 'marina', project.id, { title: 'Entrega única', phase: 'scope' });
+    expect(second.id).toBe(first.id);
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[] } }>().state;
+    expect(state.tasks.filter((task) => task.title === 'Entrega única')).toHaveLength(1);
+  });
+
+  it('retries with exponential backoff, keeps a checkpoint and resumes from it after restart', async () => {
+    await owner('settings', { maxAttempts: 3 });
+    const project = await makeProject();
+    const task = await makeTask('alex', 'marina', project.id, { title: 'Execução longa', phase: 'build' });
+    await service.tick();
+    expect((await mcp('update_task', { agent: 'marina', taskId: task.id, checkpoint: 'Etapa 1 concluída; etapa 2 pendente.' })).status).toBe(200);
+    idle('marina');
+    await service.tick();
+    let state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[] } }>().state;
+    let current = state.tasks.find((item) => item.id === task.id)!;
+    expect(current.status).toBe('ready');
+    expect(current.checkpoint).toContain('Etapa 1');
+    expect((current.retryAt || 0) - Date.now()).toBeGreaterThan(25_000);
+    const firstDelay = (current.retryAt || 0) - Date.now();
+    expect(firstDelay).toBeLessThan(35_000);
+
+    const reloaded = new SoftwareHouse({ workbench: fakeWorkbench, engine, token: CHAT, mcpToken: MCP, file: path.join(root, 'state.json'), tickMs: 0 });
+    try {
+      await reloaded.tick();
+      current = (reloaded as unknown as { state: { tasks: TaskLike[] } }).state.tasks.find((item) => item.id === task.id)!;
+      expect(current.status).toBe('ready');
+      expect(current.checkpoint).toContain('Etapa 1');
+    } finally { reloaded.close(); }
+
+    (service as unknown as { state: { tasks: TaskLike[] } }).state.tasks.find((item) => item.id === task.id)!.retryAt = 0;
+    idle('marina');
+    await service.tick();
+    expect(prompts.some((prompt) => prompt.text.includes('Etapa 1 concluída'))).toBe(true);
+    idle('marina');
+    await service.tick();
+    state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[] } }>().state;
+    current = state.tasks.find((item) => item.id === task.id)!;
+    expect(current.status).toBe('ready');
+    expect((current.retryAt || 0) - Date.now()).toBeGreaterThan(50_000);
+  });
+
+  it('redistributes a ready task when its assignee is unavailable', async () => {
+    await service.tick();
+    const project = await makeProject();
+    const task = await makeTask('rafael', 'lucas', project.id, { title: 'Trabalho reatribuível', phase: 'build' });
+    engine.patchManaged(sessions.get('lucas')!.id, { state: 'error' });
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[]; events: { type: string }[] } }>().state;
+    expect(state.tasks.find((item) => item.id === task.id)?.assigneeId).toBe('victor');
+    expect(state.events.some((event) => event.type === 'task.reassigned')).toBe(true);
+  });
+
+  it('dispatches urgent work first and reduces concurrency while the provider is unstable', async () => {
+    const project = await makeProject();
+    const normal = await makeTask('alex', 'marina', project.id, { title: 'Normal', phase: 'scope', priority: 'normal' });
+    const urgent = await makeTask('marina', 'rafael', project.id, { title: 'Urgente', phase: 'build', priority: 'urgent' });
+    await service.tick();
+    expect(prompts[0]?.text).toContain(urgent.id);
+    expect(prompts[0]?.text).not.toContain(normal.id);
+
+    idle('marina'); idle('rafael');
+    const failedA = await makeTask('rafael', 'lucas', project.id, { title: 'Falha A', phase: 'build' });
+    const failedB = await makeTask('rafael', 'gabriel', project.id, { title: 'Falha B', phase: 'build' });
+    const internal = (service as unknown as { state: { tasks: TaskLike[] } }).state.tasks;
+    for (const failed of [failedA, failedB]) {
+      const task = internal.find((item) => item.id === failed.id)!;
+      const extra = task as unknown as { status: string; lastError?: string; updatedAt: number };
+      extra.status = 'done'; extra.lastError = 'Falha do provedor (provider_error).'; extra.updatedAt = Date.now();
+    }
+    const pending = [await makeTask('marina', 'sofia', project.id, { title: 'A', phase: 'build' }), await makeTask('marina', 'bruno', project.id, { title: 'B', phase: 'build' }), await makeTask('sofia', 'camila', project.id, { title: 'C', phase: 'build' })];
+    prompts = [];
+    await service.tick();
+    expect(prompts).toHaveLength(1);
+    expect(internal.filter((task) => task.status === 'in_progress').length).toBe(1);
+    expect(pending.every((task) => internal.some((item) => item.id === task.id))).toBe(true);
+  });
+
+  it('publishes a real delivery summary when the project is completed', async () => {
+    const project = await makeProject();
+    const task = await makeTask('alex', 'marina', project.id, { title: 'Entregar', phase: 'scope' });
+    await service.tick();
+    await mcp('complete_task', { agent: 'marina', taskId: task.id, summary: 'Entrega pronta e testada.', evidence: { tests: [{ summary: 'npm test', result: 'passed' }] } });
+    idle('alex');
+    await service.tick();
+    await mcp('approve_task', { agent: 'alex', taskId: task.id, decision: 'approve' });
+    expect((await mcp('update_project', { agent: 'alex', projectId: project.id, status: 'completed' })).status).toBe(200);
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { projects: { id: string; delivery?: { summary: string; agents: string[]; path: string; deployStatus: string; tests: unknown[] } }[] }; metrics: { running: number; inferenceQueue: number; retries: number; tokens: number } }>();
+    const delivered = state.state.projects.find((item) => item.id === project.id)?.delivery;
+    expect(delivered).toBeTruthy();
+    expect(delivered?.summary).toContain('Entrega pronta');
+    expect(delivered?.agents).toContain('Marina');
+    expect(delivered?.path).toBeTruthy();
+    expect(delivered?.deployStatus).toBe('not_deployed');
+    expect(Array.isArray(delivered?.tests)).toBe(true);
+    expect(state.metrics).toMatchObject({ running: 0, inferenceQueue: 0, retries: 0 });
   });
 
   it('dispatches a manager task, nudges the reviewer when it enters review, and persists the result', async () => {

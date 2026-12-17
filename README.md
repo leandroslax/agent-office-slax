@@ -59,11 +59,12 @@ This fork turns the office into a **virtual software company**. The original hoo
 
 ### Office, home office and 3D
 
-- Management stays in the office: **Alex, Marina, Rafael, Sofia and Bruno**. The other 18 start in **home office** and can choose the office with `softwarehouse_set_workplace`; the office has 10 desks (5 management + up to 5 optional extra desks).
-- The **Home Office** panel lists the 18. The 3D only draws agents that are active; idle/available agents remain in the sidebar and panel. The **status filter** (Available, Idle, Planning, Working, Meeting, Waiting, Reviewing, Testing, Blocked, Done, Error, Disconnected, Unknown, All) applies to the sidebar, 3D, top-bar counts and Home Office.
-- The 23 are tied to the **Software House** view: they are not mixed into the user's projects or the `Todos` view. The `Central de projetos` meta is also excluded from `Todos`.
+- **Permanent minimum team:** 1 coordinator + 2 configurable analysts (default Marina, Camila and Isabela) always stay in the office, even when idle or without projects. The other 20 start in **home office** and can choose the office with `softwarehouse_set_workplace`; the office has 10 desks. Unavailable members are substituted automatically from the same eligible pools.
+- **Location and state are independent:** the 3D draws only agents actually allocated to the office (the minimum team plus anyone who chose the office); home-office agents work normally without moving. Project/session/status/location filters only change the view and never change location or state.
+- The **Home Office** panel lists the 20. The **location filter** combines with the **status filter**; the `Todos` filter does not bring home-office agents into the 3D.
+- **Clickable left-panel indicators:** Total, Working, Idle, Waiting, Blocked, Available, In office and Home office, fed by real WebSocket data. Each expands name, role, department, location, state, project, task, time in state and wait/block reason; clicking a name opens the individual panel.
+- The 23 appear in the **Software House** view and in `Todos`; they stay out of specific user-project filters. The `Central de projetos` meta stays out of `Todos`; `Central de projetos` and `Software House` remain hidden from the created-projects list.
 - The **Avisos** button in the top bar holds the full-access notices with a counter; pending permission cards stay on screen because they require an immediate decision.
-- `Central de projetos` and `Software House` are internal meta. They are hidden from the created-projects list; the projects created by the company are listed separately. The 23-agent company is not itself a client project.
 
 ### Workflow, approvals and audit
 
@@ -73,11 +74,15 @@ This fork turns the office into a **virtual software company**. The original hoo
 - The only external directory allowed for a deploy is the publication target registered in the project (`repo`/`url`); all other directories remain blocked.
 - **Waiting reasons are real:** the generic `software-house.permission` label was replaced by blocked task, child tasks, pending/rejected approval, dependencies, review, or provider error. The reason appears in the detail panel, sidebar and Home Office.
 - The review handoff no longer aborts an active review turn (`.21`); the top reviewer (Alex) keeps receiving validation after the three-nudge cap so a review cannot stall forever.
+- **Persistent permissions and Autonomous Mode:** the permission card offers Allow once, Always allow this operation, All authorized operations of this project, All authorized operations of the Software House, Allow everything (legacy full access) and Deny. Persistent grants live in `permissions.json` on the host, survive restarts/new sessions, and can be revoked in the dashboard. Autonomous Mode auto-answers only what is covered by a persistent grant; destructive/sensitive operations (sudo, rm -rf, credentials, external access, system directories) are never covered by broad project/Software House grants. Legacy full access remains a separate, explicit authorization.
+- **Operational recovery:** exponential backoff (30s → 60s → 120s…, capped at 10 min), per-task checkpoint, resume in the same persistent session, recovery of interrupted tasks after restart, duplicate prevention, urgency/critical-path priority, adaptive concurrency (reduces on recent provider failures), redistribution to an available peer and handling of NVIDIA/OpenCode failures.
+- **Real monitoring:** inference queue, running/awaiting tasks, average runtime, retries, provider failures, interrupted sessions, block reasons, last activity and tokens by agent/project in the dashboard.
+- **Automatic delivery:** completing a project records summary, participating agents, absolute directory, repository, URL, ports, containers, tests, verified deploy status and pending items. The summary is available in the project panel and Alex's snapshot; a project can only be completed when all tasks are done/cancelled, never merely because sessions ended.
 - Audit events, decisions, approval decisions and token consumption are visible in the **Software House** dashboard. Tokens, credentials and operational state live only on the host, not in git.
 
 ### OpenCode and NVIDIA
 
-- The AI Software House uses the **OpenCode host runner** (`agent-office-runner.service`) with 23 custom agents and a **15-tool `softwarehouse` MCP**.
+- The AI Software House uses the **OpenCode host runner** (`agent-office-runner.service`) with 23 custom agents and a **15-tool `softwarehouse` MCP** (including `update_task.checkpoint`).
 - Native `task` delegation is disabled because OpenCode 1.19.6 does not support nested delegation; the orchestration layer assigns and dispatches tasks instead.
 - Inference uses the configured **NVIDIA** model (shared inference queue). The host runner config is generated by `npm run software-house:config`; the safe installer `scripts/apply-team-when-idle.py` applies it when prior work is idle.
 - The fork's private deployment is at [office.slax.com.br](https://office.slax.com.br) (behind Basic Auth). [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md) documents the EC2 deployment, images and rollback.
@@ -88,8 +93,8 @@ Projects worked in this fork include **Service Desk SLAX**, **Site Legal** and *
 
 ### Current state
 
-- Release: `agent-office-3d:software-house-20261217.21` (`.21`).
-- `npm run check`: **470 passing tests, 2 skipped** at the `.21` baseline, including dedicated tests for orchestration, approvals, deploy authorization, waiting reasons, review handoff, project separation and status filters.
+- Release: `agent-office-3d:software-house-20261217.22` (`.22`).
+- `npm run check`: **482 passing tests, 2 skipped** at the `.22` baseline, including dedicated tests for orchestration, permissions/autonomous mode, recovery/backoff/checkpoint, minimum team, location/state filters, clickable indicators, delivery and deploy authorization.
 - Known limits: the AI Software House needs the OpenCode/NVIDIA runner and host state; it is not a static browser demo. Deploy automation can be disabled by the owner; the deployment target must be registered per project. The fork is private.
 
 ## What's new in v0.2

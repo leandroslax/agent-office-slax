@@ -46,6 +46,7 @@ const tools = [
   tool('update_task', 'Atualiza o andamento de uma tarefa (bloqueio, foco etc.). Use status blocked com blockedReason. Não use para concluir: use complete_task; não use para aprovar: use approve_task.', {
     taskId: { type: 'string' }, status: { type: 'string', enum: ['backlog', 'ready', 'in_progress', 'waiting', 'blocked', 'cancelled'] },
     blockedReason: { type: 'string' }, focus: { type: 'string' },
+    checkpoint: { type: 'string', description: 'Estado consistente para retomada: o que já está pronto/verificado e o próximo passo. Use antes de pausar ou ao receber retry.' },
   }, ['taskId']),
   tool('complete_task', 'Envia sua tarefa para revisão com resumo e evidências verificáveis. Seu gestor valida; você não pode marcar done. Informe arquivos, comandos, testes, URLs ou artefatos.', {
     taskId: { type: 'string' }, summary: { type: 'string' }, evidence: {

@@ -118,6 +118,13 @@ export interface SHProject {
   priority: 'low' | 'normal' | 'high' | 'urgent'; path: string; createdAt: number; updatedAt: number;
   repo?: string; url?: string; containers?: string[]; ports?: string[]; start?: string; stop?: string; restart?: string;
   deliverables?: string[]; notes?: string; tests?: SHTestResult[];
+  /** Generated when the project is completed; real access/deploy/test summary. */
+  delivery?: SHProjectDelivery;
+}
+
+export interface SHProjectDelivery {
+  at: number; summary: string; agents: string[]; path: string; repo?: string; url?: string; ports?: string[]; containers?: string[];
+  tests: SHTestResult[]; deployStatus: 'published' | 'not_deployed' | 'unknown' | 'failed'; pending: string[];
 }
 
 export interface SHTestResult { command?: string; result: 'passed' | 'failed' | 'partial'; summary: string; at: number; taskId?: string; by?: string; }
@@ -128,7 +135,7 @@ export interface SHEvidence {
 export interface SHTask {
   id: string; projectId: string; parentId?: string; title: string; description: string; phase: SHPhase;
   assigneeId: string; createdBy: string; status: SHTaskStatus; priority: 'low' | 'normal' | 'high' | 'urgent';
-  acceptance: string[]; dependencies: string[]; blockedReason?: string; focus?: string;
+  acceptance: string[]; dependencies: string[]; blockedReason?: string; focus?: string; checkpoint?: string;
   requiresApproval?: boolean; approvalId?: string;
   attempt: number; maxAttempts: number; createdAt: number; updatedAt: number; startedAt?: number; completedAt?: number;
   result?: string; evidence?: SHEvidence; reviewerId?: string; reviewedAt?: number; reviewNote?: string;
@@ -176,9 +183,17 @@ export interface SHAgentStatus {
   lastError?: string;
 }
 
+export interface SHMetrics {
+  running: number; awaiting: number; inferenceQueue: number; avgTaskMs: number; retries: number; providerFailures: number; interruptedSessions: number;
+  blockedReasons: { reason: string; count: number }[]; lastActivityAt?: number; tokens: number;
+  usageByAgent: Record<string, { tokens: number; cost: number; updatedAt: number }>;
+  usageByProject: { projectId: string; name: string; tokens: number }[];
+}
+
 export interface SoftwareHouseView {
   state: SHState;
   agentStatuses: SHAgentStatus[];
+  metrics?: SHMetrics;
 }
 
 export const SH_QUEUE_TOOLS = [
@@ -222,7 +237,7 @@ export function alexStateContext(info: { state?: SHState; agentStatuses?: SHAgen
     `[SNAPSHOT OPERACIONAL — ${new Date(now).toISOString()}]`,
     'Fonte: API atual da AI Software House. Este snapshot é a verdade do estado agora. NÃO reutilize números, revisores ou status de mensagens anteriores. Se precisar de detalhe, chame softwarehouse_get_state nesta resposta; se não conseguir, diga que não consultou.',
     'Ambiente real: o runner OpenCode e os 23 agentes rodam na EC2 do proprietário (host Linux). O diretório /workspace/software-house é real deste host e os agentes executam comandos aqui. NÃO é workspace simulado. O .pem do Mac não é necessário nem acessível. Antes de afirmar que algo não está publicado, verifique hostname, docker ps, DNS e HTTP reais.',
-    `Projetos: ${state.projects.map((project) => `${project.name} (${project.status}${project.repo ? `; alvo de deploy: ${project.repo}` : ''}${project.url ? `; URL: ${project.url}` : ''})`).join(', ') || 'nenhum'}`,
+    `Projetos: ${state.projects.map((project) => `${project.name} (${project.status}${project.repo ? `; alvo de deploy: ${project.repo}` : ''}${project.url ? `; URL: ${project.url}` : ''}${project.delivery ? `; entrega: ${project.delivery.summary.slice(0, 240)}; deploy: ${project.delivery.deployStatus}; pendências: ${project.delivery.pending.join('; ') || 'nenhuma'}` : ''})`).join(', ') || 'nenhum'}`,
     `Deploy automático: ${state.settings?.autoDeploy ? 'ATIVADO — o proprietário autorizou publicar após os testes; a aprovação de publicação é registrada automaticamente; não peça nova confirmação e siga até o deploy.' : 'desativado — aplique a aprovação humana normal antes de publicar.'}`,
     `Tarefas abertas (${open.length}):`, tasks(open),
     `Últimas entregas concluídas:`, tasks(recent),

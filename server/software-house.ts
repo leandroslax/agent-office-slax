@@ -15,7 +15,7 @@ import {
   SH_STATUS_LABEL, SH_TASK_STATUSES,
   shAgent, shCanCreateFor, shCanValidate, shDepartment,
   type SHAgentState, type SHAgentStatus, type SHApproval, type SHDecision, type SHEvidence, type SHMcpTool, type SHPhase,
-  type SHProject, type SHState, type SHTask, type SHTaskStatus, type SHTestResult, type SoftwareHouseView,
+  type SHProject, type SHState, type SHTask, type SHTaskStatus, type SHTestResult, type SoftwareHouseView, type SHMetrics, type SHProjectDelivery,
   type SHSeedAgent,
 } from '../shared/software-house.ts';
 
@@ -154,6 +154,8 @@ export class SoftwareHouse {
 
   private view(projectId?: string): SoftwareHouseView {
     const state = { ...this.state, events: this.state.events.slice(-300) };
+    const agentStatuses = this.agentStatuses();
+    const metrics = this.metrics(agentStatuses);
     if (projectId) {
       const tasks = state.tasks.filter((task) => task.projectId === projectId);
       const ids = new Set(tasks.map((task) => task.id));
@@ -165,10 +167,45 @@ export class SoftwareHouse {
           decisions: state.decisions.filter((decision) => decision.projectId === projectId),
           approvals: state.approvals.filter((approval) => approval.projectId === projectId || (approval.taskId && ids.has(approval.taskId))),
         },
-        agentStatuses: this.agentStatuses(),
+        agentStatuses,
+        metrics,
       };
     }
-    return { state, agentStatuses: this.agentStatuses() };
+    return { state, agentStatuses, metrics };
+  }
+
+  private metrics(statuses: SHAgentStatus[]): SHMetrics {
+    const tasks = this.state.tasks;
+    const done = tasks.filter((task) => task.status === 'done' && task.startedAt && task.completedAt);
+    const waiting = tasks.filter((task) => task.status === 'waiting');
+    const blocked = tasks.filter((task) => task.status === 'blocked');
+    const reasons = new Map<string, number>();
+    for (const task of [...blocked, ...waiting]) {
+      const reason = task.blockedReason || task.lastError;
+      if (reason) reasons.set(reason, (reasons.get(reason) || 0) + 1);
+    }
+    const usageByProject = new Map<string, number>();
+    for (const [agentId, usage] of Object.entries(this.state.usageByAgent || {})) {
+      const latest = [...tasks].filter((task) => task.assigneeId === agentId).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      const project = latest ? this.state.projects.find((item) => item.id === latest.projectId) : undefined;
+      if (project) usageByProject.set(project.id, (usageByProject.get(project.id) || 0) + usage.tokens);
+    }
+    const lastActivityAt = Math.max(0, ...tasks.map((task) => task.updatedAt), ...this.state.events.slice(-50).map((event) => event.at));
+    return {
+      running: tasks.filter((task) => task.status === 'in_progress').length,
+      awaiting: tasks.filter((task) => task.status === 'ready').length + waiting.length,
+      inferenceQueue: tasks.filter((task) => ['in_progress', 'ready'].includes(task.status)).length,
+      avgTaskMs: done.length ? Math.round(done.reduce((sum, task) => sum + Math.max(0, (task.completedAt || 0) - (task.startedAt || 0)), 0) / done.length) : 0,
+      retries: tasks.filter((task) => task.attempt > 1).length,
+      providerFailures: statuses.filter((status) => /provedor|provider|rate limit|429/i.test(status.lastError || '')).length
+        + tasks.filter((task) => /provedor|provider|rate limit|429/i.test(task.lastError || '')).length,
+      interruptedSessions: tasks.filter((task) => /sessão|interromp/i.test(task.lastError || '')).length,
+      blockedReasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count).slice(0, 8),
+      lastActivityAt: lastActivityAt || undefined,
+      tokens: this.state.usage.tokens,
+      usageByAgent: this.state.usageByAgent,
+      usageByProject: [...usageByProject].map(([projectId, tokens]) => ({ projectId, name: this.state.projects.find((project) => project.id === projectId)?.name || projectId, tokens })),
+    };
   }
 
   /** Whether the provider reports a session as idle; undefined means "could not verify". */
@@ -326,6 +363,16 @@ export class SoftwareHouse {
           const value = Number(body.maxConcurrent);
           if (!Number.isFinite(value) || value < 1 || value > 8) throw new SHError(400, 'maxConcurrent deve ficar entre 1 e 8.');
           this.state.settings.maxConcurrent = Math.trunc(value);
+        }
+        if (body.maxAttempts !== undefined) {
+          const value = Number(body.maxAttempts);
+          if (!Number.isFinite(value) || value < 1 || value > 10) throw new SHError(400, 'maxAttempts deve ficar entre 1 e 10.');
+          this.state.settings.maxAttempts = Math.trunc(value);
+        }
+        if (body.taskTimeoutMs !== undefined) {
+          const value = Number(body.taskTimeoutMs);
+          if (!Number.isFinite(value) || value < 30_000 || value > 3_600_000) throw new SHError(400, 'taskTimeoutMs deve ficar entre 30 segundos e 60 minutos.');
+          this.state.settings.taskTimeoutMs = Math.trunc(value);
         }
         this.save();
         this.event('settings.updated', `${this.state.settings.pauseDispatch ? 'Despacho pausado pelo proprietário.' : 'Configuração operacional atualizada.'} Deploy automático: ${this.state.settings.autoDeploy ? 'ativado (autorização permanente de publicação)' : 'desativado'}. Equipe mínima: ${this.minimumTeamIds().map((id) => shAgent(id)?.name || id).join(', ')}.`);
@@ -565,9 +612,10 @@ export class SoftwareHouse {
       if (!timedOut && children.length === 0) {
         // fall through to an undelivered failure
       }
-      const failure = timedOut ? 'Tempo limite da tarefa excedido.' : 'A sessão terminou sem chamar complete_task.';
+      const providerFailure = timedOut ? undefined : this.providerFailureFor(task.assigneeId);
+      const failure = timedOut ? 'Tempo limite da tarefa excedido.' : providerFailure || 'A sessão terminou sem chamar complete_task.';
       if (this.state.settings.autoRetry && task.attempt < task.maxAttempts) {
-        task.status = 'ready'; task.lastError = failure; task.retryAt = now + 30_000; task.updatedAt = now;
+        task.status = 'ready'; task.lastError = failure; task.retryAt = now + this.retryDelay(task.attempt); task.updatedAt = now;
         this.event('task.retry', `${task.id} retornará à fila: ${failure}`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
       } else {
         task.status = 'blocked'; task.blockedReason = failure; task.lastError = failure; task.updatedAt = now;
@@ -674,13 +722,22 @@ export class SoftwareHouse {
 
   private async dispatchReady() {
     const now = this.now();
-    const active = this.state.tasks.filter((task) => task.status === 'in_progress').length;
-    if (active >= this.state.settings.maxConcurrent) return;
+    const limit = this.effectiveConcurrency();
+    if (this.state.tasks.filter((task) => task.status === 'in_progress').length >= limit) return;
     const candidates = this.state.tasks.filter((task) => task.status === 'ready' && (!task.retryAt || task.retryAt <= now)
       && this.approvalReady(task) && this.dependenciesDone(task));
-    candidates.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.createdAt - b.createdAt);
+    // Priority first; then tasks that unblock longer chains (critical path); then FIFO.
+    candidates.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
+      || this.taskCriticality(b) - this.taskCriticality(a) || a.createdAt - b.createdAt);
     for (const task of candidates) {
-      if (this.state.tasks.filter((item) => item.status === 'in_progress').length >= this.state.settings.maxConcurrent) break;
+      if (this.state.tasks.filter((item) => item.status === 'in_progress').length >= limit) break;
+      const substitute = this.substituteFor(task);
+      if (substitute) {
+        const previous = shAgent(task.assigneeId)?.name || task.assigneeId;
+        task.assigneeId = substitute; task.updatedAt = now;
+        this.event('task.reassigned', `${task.id} reatribuída de ${previous} (indisponível) para ${shAgent(substitute)?.name || substitute}.`, { agentId: substitute, projectId: task.projectId, taskId: task.id });
+        this.save();
+      }
       // Waiting for approval/dependencies or awaiting review does not occupy the agent.
       // Only a task actually running (in_progress) blocks another ready task for the same agent.
       const assigned = this.state.tasks.filter((item) => item.assigneeId === task.assigneeId && item.status === 'in_progress');
@@ -693,13 +750,54 @@ export class SoftwareHouse {
     }
   }
 
+  /** Adaptive concurrency: fewer parallel sessions while the provider is unstable. */
+  private effectiveConcurrency(): number {
+    const base = this.state.settings.maxConcurrent;
+    const since = this.now() - 10 * 60_000;
+    const failures = this.state.tasks.filter((task) => task.updatedAt >= since && /provedor|provider|rate limit|429|sessão/i.test(task.lastError || '')).length;
+    return failures >= 2 ? Math.max(1, base - 1) : base;
+  }
+
+  private taskCriticality(task: SHTask): number {
+    let score = 0;
+    let cursor: SHTask | undefined = task;
+    const seen = new Set<string>();
+    while (cursor?.parentId && !seen.has(cursor.parentId)) {
+      seen.add(cursor.parentId);
+      cursor = this.state.tasks.find((item) => item.id === cursor!.parentId);
+      if (!cursor || ['done', 'cancelled'].includes(cursor.status)) break;
+      score += 1;
+    }
+    return score;
+  }
+
+  private substituteFor(task: SHTask): string | undefined {
+    const current = shAgent(task.assigneeId);
+    if (!current || !this.agentTemporarilyUnavailable(current.id)) return undefined;
+    const candidates = SH_AGENTS.filter((agent) => agent.id !== current.id && agent.managerId === current.managerId
+      && shDepartment(agent.id) === shDepartment(current.id) && !this.agentTemporarilyUnavailable(agent.id));
+    return candidates[0]?.id;
+  }
+
+  private retryDelay(attempt: number, base = 30_000): number {
+    return Math.min(10 * 60_000, base * 2 ** Math.max(0, attempt - 1));
+  }
+
+  private providerFailureFor(agentId: string): string | undefined {
+    const session = this.options.workbench.findEmployeeSession(agentId);
+    if (!session) return undefined;
+    const agent = this.options.engine.snapshot().agents.find((item) => item.sessionId === session.id && item.kind === 'main');
+    const kind = agent?.lastError?.kind || '';
+    return /provider|rate|429|timeout/i.test(kind) ? `Falha do provedor (${kind}): a tarefa retornará com backoff exponencial.` : undefined;
+  }
+
   private async dispatchTask(task: SHTask, now: number) {
     const agent = shAgent(task.assigneeId);
     if (!agent) { task.status = 'blocked'; task.blockedReason = 'Agente responsável desconhecido.'; task.updatedAt = now; return; }
     let session: WorkSession;
     try { session = await this.ensureSession(agent.id); }
     catch {
-      task.retryAt = now + 30_000; task.lastError = 'Sessão do agente indisponível.'; task.updatedAt = now;
+      task.retryAt = now + this.retryDelay(Math.max(1, task.attempt)); task.lastError = 'Sessão do agente indisponível.'; task.updatedAt = now;
       this.event('task.dispatch_deferred', `${task.id} aguarda a sessão de ${agent.name}.`, { agentId: agent.id, projectId: task.projectId, taskId: task.id });
       this.save(); return;
     }
@@ -713,9 +811,37 @@ export class SoftwareHouse {
       this.event('task.dispatched', `${agent.name} assumiu ${task.id}.`, { agentId: agent.id, projectId: task.projectId, taskId: task.id });
       this.save();
     } catch {
-      task.status = 'ready'; task.retryAt = now + 20_000; task.lastError = 'Não foi possível despachar para o OpenCode.'; task.updatedAt = now;
+      task.status = 'ready'; task.retryAt = now + this.retryDelay(task.attempt, 20_000); task.lastError = 'Não foi possível despachar para o OpenCode.'; task.updatedAt = now;
       this.save();
     }
+  }
+
+  private async buildDelivery(project: SHProject): Promise<SHProjectDelivery> {
+    const tasks = this.state.tasks.filter((task) => task.projectId === project.id);
+    const done = tasks.filter((task) => task.status === 'done');
+    const deployTasks = tasks.filter((task) => task.phase === 'deploy' && task.status === 'done');
+    let deployStatus: SHProjectDelivery['deployStatus'] = 'not_deployed';
+    if (project.url) deployStatus = deployTasks.length ? (await this.verifyPublishedUrl(project.url) ? 'published' : 'unknown') : 'not_deployed';
+    else if (deployTasks.length) deployStatus = 'unknown';
+    const pending = [
+      ...(project.tests || []).filter((test) => test.result !== 'passed').map((test) => `Teste ${test.result}: ${test.summary}`),
+      ...tasks.filter((task) => task.status === 'cancelled').map((task) => `Tarefa cancelada: ${task.title}`),
+    ].slice(0, 20);
+    const summary = done.map((task) => task.result || task.title).filter(Boolean).join('\n').slice(0, 4000) || 'Projeto concluído.';
+    return {
+      at: this.now(), summary,
+      agents: [...new Set(done.map((task) => task.assigneeId))].map((agentId) => shAgent(agentId)?.name || agentId),
+      path: project.path, repo: project.repo, url: project.url, ports: project.ports, containers: project.containers,
+      tests: project.tests || [], deployStatus, pending,
+    };
+  }
+
+  private async verifyPublishedUrl(url: string): Promise<boolean> {
+    if (!/^https?:\/\//i.test(url)) return false;
+    try {
+      const response = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(4000) });
+      return response.status >= 200 && response.status < 400;
+    } catch { return false; }
   }
 
   private taskPrompt(task: SHTask, agent: SHSeedAgent): string {
@@ -742,6 +868,7 @@ export class SoftwareHouse {
       ...(task.parentId ? [`Tarefa-mãe: ${task.parentId}.`, ``] : []),
       ...(children.length ? [`## Tarefas-filhas`, ...children.map((item) => `- ${item.id}: ${item.title} (${item.status})`), ``] : []),
       ...(task.reviewNote ? [`## Revisão anterior`, task.reviewNote, `Corrija o que foi apontado antes de concluir.`, ``] : []),
+      ...(task.checkpoint ? [`## Checkpoint da execução`, task.checkpoint, `Continue do último ponto consistente; não reexecute o que já está comprovado. Atualize o checkpoint com softwarehouse_update_task se interromper.`, ``] : []),
       ...(task.attempt > 1 ? [`Esta é a tentativa ${task.attempt} de ${task.maxAttempts}. Se houver falha, registre o bloqueio com clareza.`, ``] : []),
       `## Ações obrigatórias`,
       `- Use as ferramentas softwarehouse_* com agent='${agent.id}'. Consulte o estado antes de decidir.`,
@@ -808,7 +935,7 @@ export class SoftwareHouse {
   private nowView(args: Obj): SoftwareHouseView {
     const projectId = str(args.projectId, 128) || undefined;
     const view = this.view(projectId);
-    return { state: { ...view.state, events: view.state.events.slice(-80) }, agentStatuses: view.agentStatuses };
+    return { state: { ...view.state, events: view.state.events.slice(-80) }, agentStatuses: view.agentStatuses, metrics: view.metrics };
   }
 
   private project(id: string) {
@@ -871,6 +998,10 @@ export class SoftwareHouse {
         if (args.priority !== undefined) project.priority = priorityOf(args.priority);
         for (const key of ['containers', 'ports', 'deliverables'] as const) if (args[key] !== undefined) project[key] = strList(args[key], 100, 1000);
         project.updatedAt = this.now();
+        if (status === 'completed') {
+          project.delivery = await this.buildDelivery(project);
+          this.event('project.delivery', `Projeto ${project.title} concluído com entrega registrada (deploy: ${project.delivery.deployStatus}).`, { agentId: actor.id, projectId: project.id });
+        }
         this.event('project.updated', `Projeto ${project.title} atualizado por ${actor.name}.`, { agentId: actor.id, projectId: project.id });
         this.save(); this.requestTick();
         return project;
@@ -899,6 +1030,10 @@ export class SoftwareHouse {
           }
           if (depth > this.state.settings.maxChildDepth) throw new SHError(409, 'Profundidade máxima de subtarefas atingida.');
         }
+        const duplicate = this.state.tasks.find((task) => task.projectId === project.id && task.title === title
+          && task.assigneeId === assigneeId && task.phase === phase && task.parentId === parent?.id
+          && !['done', 'cancelled'].includes(task.status));
+        if (duplicate) return duplicate;
         const dependencies = [...new Set(strList(args.dependencies, 50, 128))];
         for (const id of dependencies) {
           const dependency = this.task(id);
@@ -945,6 +1080,7 @@ export class SoftwareHouse {
         }
         if (args.blockedReason !== undefined) { if (task.status !== 'blocked') throw new SHError(400, 'Informe status blocked para registrar o motivo.'); task.blockedReason = str(args.blockedReason, 2000); }
         if (args.focus !== undefined) task.focus = str(args.focus, 2000);
+        if (args.checkpoint !== undefined) task.checkpoint = str(args.checkpoint, 8000) || undefined;
         task.updatedAt = this.now();
         this.event('task.updated', `${actor.name} atualizou ${task.id} para ${task.status}.`, { agentId: actor.id, projectId: task.projectId, taskId: task.id });
         this.save(); this.requestTick();

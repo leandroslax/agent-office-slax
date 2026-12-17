@@ -13,6 +13,7 @@ export interface SoftwareHouseInfo {
   enabled: boolean;
   state?: SoftwareHouseView['state'];
   agentStatuses?: SoftwareHouseView['agentStatuses'];
+  metrics?: SoftwareHouseView['metrics'];
 }
 
 export async function fetchSoftwareHouse(signal?: AbortSignal): Promise<SoftwareHouseInfo> {

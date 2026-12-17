@@ -298,7 +298,7 @@ describe('real OpenCode workbench gateway', () => {
     const permission = (id: string, patterns: string[]) => ({ id, sessionID: session, permission: 'bash', patterns });
     permissions = [permission('perm_project', ['npm test'])];
     expect((await request(`/sessions/${session}/permissions/perm_project`, { reply: 'once', grant: 'project' })).status).toBe(200);
-    let policy = (await request('/permissions')).json<{ permissions: { autonomous: boolean; grants: { id: string; scope: string; project?: string }[] } }>().permissions;
+    const policy = (await request('/permissions')).json<{ permissions: { autonomous: boolean; grants: { id: string; scope: string; project?: string }[] } }>().permissions;
     expect(policy.grants).toEqual(expect.arrayContaining([expect.objectContaining({ scope: 'project', project: 'demo' })]));
     const projectGrant = policy.grants.find((grant) => grant.scope === 'project')!;
 

@@ -106,6 +106,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
   const working = (info?.agentStatuses || []).filter((status) => ['working', 'planning', 'reviewing', 'testing', 'meeting'].includes(status.state)).length;
   const available = (info?.agentStatuses || []).filter((status) => status.state === 'available').length;
   const selected = selectedTask ? tasks.find((task) => task.id === selectedTask) : undefined;
+  const metrics = info?.metrics;
 
   const run = async (label: string, action: () => Promise<unknown>) => {
     setBusy(label); setError('');
@@ -175,6 +176,12 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
       {project.restart && <div>Reiniciar: <code className="text-brand-300">{project.restart}</code></div>}
     </div>
     {project.notes && <p className="mt-2 whitespace-pre-wrap text-ink-400">{project.notes}</p>}
+    {project.delivery && <div className="mt-3 rounded-lg border border-state-done/30 bg-state-done/5 p-2">
+      <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-state-done">Entrega registrada</strong><span className="font-mono text-[10px] text-ink-500">{when(project.delivery.at)}</span></div>
+      <p className="mt-1 whitespace-pre-wrap text-ink-300">{project.delivery.summary}</p>
+      <div className="mt-1 text-ink-400">Agentes: {project.delivery.agents.join(', ') || '—'} · Deploy: {project.delivery.deployStatus} · Testes: {project.delivery.tests.length} · Pendências: {project.delivery.pending.length ? project.delivery.pending.join('; ') : 'nenhuma'}</div>
+      <div className="mt-1 break-all font-mono text-[10px] text-ink-500">{project.delivery.path}{project.delivery.repo ? ` · ${project.delivery.repo}` : ''}{project.delivery.url ? ` · ${project.delivery.url}` : ''}</div>
+    </div>}
   </div>;
 
   const renderTaskCard = (task: SHTask) => {
@@ -273,6 +280,18 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
               <Stat label="Aprovações" value={pendingApprovals.length} hint="decisões do proprietário" tone={pendingApprovals.length ? 'text-state-waiting' : undefined} />
               <Stat label="Tokens" value={number(state.usage.tokens)} hint={state.usage.cost ? `US$ ${state.usage.cost.toFixed(2)}` : 'consumo da NVIDIA'} />
             </div>
+            <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3">
+              <div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold text-ink-100">Monitoramento operacional</h3><span className="text-[11px] text-ink-500">dados reais do WebSocket/orquestração</span></div>
+              <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                <Stat label="Fila de inferência" value={metrics?.inferenceQueue ?? 0} hint={`${metrics?.running ?? 0} em execução · ${metrics?.awaiting ?? 0} aguardando`} />
+                <Stat label="Tempo médio" value={`${Math.round((metrics?.avgTaskMs ?? 0) / 1000)}s`} hint="tarefas concluídas" />
+                <Stat label="Retries" value={metrics?.retries ?? 0} hint="tentativas repetidas" />
+                <Stat label="Falhas do provedor" value={metrics?.providerFailures ?? 0} hint="NVIDIA/OpenCode" tone={(metrics?.providerFailures ?? 0) ? 'text-state-error' : undefined} />
+                <Stat label="Sessões interrompidas" value={metrics?.interruptedSessions ?? 0} hint="retomadas por checkpoint" />
+                <Stat label="Última atividade" value={metrics?.lastActivityAt ? when(metrics.lastActivityAt) : '—'} hint="orquestração" />
+              </div>
+              {!!metrics?.blockedReasons.length && <div className="mt-2 flex flex-wrap gap-1.5">{metrics.blockedReasons.map((item) => <span key={item.reason} className="rounded border border-state-waiting/30 px-1.5 py-0.5 text-[10px] text-state-waiting">{item.reason} ({item.count})</span>)}</div>}
+            </section>
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
               <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3">
                 <div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold text-ink-100">Organograma</h3><span className="text-[11px] text-ink-500">gestor → subordinados diretos</span></div>
@@ -353,6 +372,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
               <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3"><h3 className="mb-2 text-sm font-semibold text-ink-100">Consumo NVIDIA</h3>
                 <div className="grid grid-cols-2 gap-2"><Stat label="Tokens" value={number(state.usage.tokens)} /><Stat label="Custo" value={state.usage.cost ? `US$ ${state.usage.cost.toFixed(2)}` : 'n/d'} /></div>
                 <div className="mt-3 space-y-1 text-xs">{Object.entries(state.usageByAgent).filter(([, value]) => value.tokens > 0).sort((a, b) => b[1].tokens - a[1].tokens).slice(0, 23).map(([agentId, value]) => <div key={agentId} className="flex items-center justify-between gap-2"><span className="text-ink-300">{shAgent(agentId)?.name || agentId}</span><span className="font-mono text-[11px] text-ink-500">{number(value.tokens)} tokens{value.cost ? ` · US$ ${value.cost.toFixed(2)}` : ''}</span></div>)}</div>
+                {!!metrics?.usageByProject.length && <div className="mt-3 border-t border-ink-700 pt-2"><div className="mb-1 text-[11px] uppercase tracking-wide text-ink-500">Tokens por projeto (atribuição pela tarefa mais recente)</div>{metrics.usageByProject.map((item) => <div key={item.projectId} className="flex items-center justify-between gap-2 text-xs"><span className="text-ink-300">{item.name}</span><span className="font-mono text-[11px] text-ink-500">{number(item.tokens)} tokens</span></div>)}</div>}
                 <p className="mt-3 text-[11px] text-ink-500">Custo em USD pode não estar preenchido pelo provedor; tokens são medidos quando a API os reporta.</p>
               </section>
               <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3">

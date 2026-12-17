@@ -1,7 +1,17 @@
 # AI Software House — relatório técnico de entrega e validação
 
-**Data:** 17/12/2026 (UTC) — atualizado após a política dinâmica de escritório/home office
-**Status geral:** AI Software House **entregue, publicada e validada**. A configuração `c213979` do runner foi aplicada. A única pendência externa é a publicação do projeto Service Desk SLAX, que depende de aprovação do proprietário.
+**Data:** 17/12/2026 (UTC) — atualizado após a otimização operacional e autonomia (`.22`)
+**Status geral:** AI Software House **entregue, publicada e validada**. A única pendência externa é a publicação do projeto Service Desk SLAX, que depende de aprovação do proprietário.
+
+## 0. Otimização operacional e autonomia — `.22`
+
+- **Equipe mínima permanente:** 1 coordenador + 2 analistas configuráveis (padrão Marina, Camila e Isabela); 3 no escritório, 20 em home office, limite de 10 mesas, substituição automática. Localização e estado operacional são independentes; filtros não movem agentes.
+- **Indicadores clicáveis:** Total, Trabalhando, Ociosos, Aguardando, Bloqueados, Disponíveis, No escritório, Home office, com lista expansível por agente (cargo, departamento, localização, estado, projeto, tarefa, tempo no estado, motivo).
+- **Permissões persistentes:** Permitir uma vez, Permitir sempre esta operação, Permitir todas as operações autorizadas deste projeto, Permitir todas as operações autorizadas da Software House, Permitir tudo (legado) e Negar. Auditoria em `permissions.json`, persistência entre reinícios/novas sessões, revogação, isolamento por projeto/empresa e Modo Autônomo. Operações destrutivas/sensíveis não são cobertas por autorizações amplas de projeto/Software House.
+- **Recuperação:** backoff exponencial (30/60/120… até 10 min), checkpoint por tarefa, retomada na mesma sessão persistente, recuperação de tarefas interrompidas após restart, prevenção de duplicadas, prioridade/caminho crítico, concorrência adaptativa, redistribuição para par disponível, tratamento de falhas NVIDIA/OpenCode.
+- **Monitoramento:** fila de inferência, tarefas em execução/aguardando, tempo médio, retries, falhas do provedor, sessões interrompidas, motivos de bloqueio, última atividade e tokens por agente/projeto.
+- **Entrega automática:** resumo, agentes, diretório absoluto, repositório, URL, portas, containers, testes, status verificado do deploy e pendências no painel do projeto e no snapshot do Alex; conclusão exige todas as tarefas done/cancelled.
+- **Validação:** `npm run check` com **482 testes aprovados e 2 ignorados**; 6 novos testes de recuperação/permissões/entrega e testes de UI dos indicadores.
 
 ## 1. Resumo
 
@@ -9,9 +19,8 @@ O Agent Office 3D foi transformado em uma **AI Software House** operando sobre o
 
 O proprietário decidiu, após a implementação, que **parte dos agentes ficaria em home office** e que não era necessário estruturar salas por departamento. O resultado final é:
 
-- **10 funcionários presenciais** nas 10 mesas originais do Agent Office 3D.
-- **5 gestores sempre no escritório** e **18 em home office por padrão**. Os não gestores decidem, usando `softwarehouse_set_workplace`, se vão ao escritório (até 5 vagas extras, total de 10 mesas) ou permanecem em home office.
-- A empresa inteira (23) aparece em qualquer filtro de projeto, inclusive no legado `servide-desk`, e os home office têm um **painel Home Office** explícito no 3D, com nome, estado e tarefa.
+- **Equipe mínima permanente:** 1 coordenador + 2 analistas sempre no escritório (3 agentes), com até 10 mesas; os demais 20 começam em home office e podem escolher o escritório com `softwarehouse_set_workplace`.
+- A empresa (23) aparece na visão **Software House** e em `Todos`; não é misturada em filtros de projetos específicos do usuário. A meta `Central de projetos` fica fora de `Todos`. Os home office têm um **painel Home Office** explícito, com nome, estado e tarefa.
 - **23 sessões persistentes** e 23 funcionários orquestrados, independentemente de estarem presenciais ou remotos.
 
 A validação de ponta a ponta foi feita com um projeto web simples real, criado pelo Alex via MCP, delegado e executado pelos agentes, validado por gestores e pelo proprietário no board.
@@ -40,7 +49,7 @@ Os demais funcionários permanecem no catálogo dos 23 e na operação da empres
 - **Governança**: aprovações individuais das sessões ocultas (Allow/Deny, sem full access), aprovação de publicação, interrupção de tarefa, pausa do despacho, decisões e auditoria. O proprietário decide; o Alex registra a decisão via `softwarehouse_decide_approval` somente após confirmação explícita, com nota e auditoria. Revisões com 3 avisos escalam para a gerência superior (Marina → Alex) em vez de ficar paradas.
 - **Prevenção de loops**: handoff de gestor com filhas abertas; guard de revisor preso; scheduler não considera `waiting`/`review` como ocupação.
 - **Persistência** de estado, tarefas, sessões e evidências em `~/.agent-office-3d/software-house.json`; sobrevive a reinícios do Office e do runner.
-- **3D**: 5 gestores nas mesas originais; até 5 especialistas que escolherem o escritório; cores por departamento, cargo, tarefa e estado; painel Home Office com os demais; 23 sessões persistentes.
+- **3D**: equipe mínima permanente (1 coordenador + 2 analistas) nas mesas; demais que escolherem o escritório; cores por departamento, cargo, tarefa e estado; painel Home Office com os demais; 23 sessões persistentes.
 - **Preservação**: Central de projetos, equipe de 6 papéis, Workbench, projetos legados e OpenCode/NVIDIA continuam operando.
 
 ## 4. Validação real
@@ -121,7 +130,7 @@ Backups: `/opt/agent-office-3d/backups/software-house-pre-20261217` e `/opt/agen
 
 1. **Service Desk SLAX** (projeto separado `servicedesk-slax`): backend/frontend em fila; a publicação aguarda aprovação do proprietário; há um comando amplo pendente (`node server.js` + `pkill -f "node server.js"`) que não foi aprovado automaticamente por poder atingir outros processos.
 2. **Worktrees/isolamento de edição** por tarefa: evolução futura; hoje os agentes compartilham o diretório do projeto.
-3. **3D por departamentos** foi substituído por decisão do proprietário por um escritório de 10 mesas **dinâmico**: 5 gestores sempre presentes e os demais escolhendo escritório/home office, sem salas/ala departamental.
+3. **3D por departamentos** foi substituído por decisão do proprietário por um escritório de 10 mesas **dinâmico**: equipe mínima permanente (1 coordenador + 2 analistas) sempre presente e os demais escolhendo escritório/home office, sem salas/ala departamental.
 
 ## 8. Limitações conhecidas
 
@@ -144,7 +153,7 @@ Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 t
 ## 11. Política dinâmica de escritório/home office (17/12/2026 00:20 UTC)
 
 - **Gestão no escritório:** Alex, Marina, Rafael, Sofia e Bruno permanecem sempre no escritório 3D.
-- **Demais 18:** começam em home office e decidem via `softwarehouse_set_workplace` (`office`/`home`). Há até 5 vagas extras (total de 10 mesas).
+- **Demais 20:** começam em home office e decidem via `softwarehouse_set_workplace` (`office`/`home`). Há até 5 vagas extras (total de 10 mesas).
 - **Visibilidade:** os 23 funcionários da empresa são sempre exibidos, inclusive sob o filtro legado `servide-desk`; o caso que mostrava apenas Ada/Linus foi corrigido.
 - **Home Office:** painel próprio no 3D com nome, estado e tarefa; sidebar/topbar/dashboard também mostram o status.
 - **Runner:** configuração aplicada com a ferramenta `set_workplace` nos 23, prompts atualizados e 30 agentes configurados (35 reportados).
