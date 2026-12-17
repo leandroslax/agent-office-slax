@@ -334,6 +334,26 @@ export class SoftwareHouse {
   }
 
   /**
+   * If the manager already delivered the same work through an approved retry task, the old
+   * blocked task is superseded: cancel it so the waiting parent can advance. Without this,
+   * a successful retry leaves the original timeout blocking the whole chain forever.
+   */
+  private resolveSupersededBlockedChildren(): void {
+    const baseTitle = (title: string) => title.replace(/^Retry:\s*/i, '').trim().toLowerCase();
+    for (const blocked of this.state.tasks.filter((task) => task.status === 'blocked')) {
+      const replacement = this.state.tasks.find((task) => task.id !== blocked.id && task.status === 'done'
+        && task.projectId === blocked.projectId && task.assigneeId === blocked.assigneeId
+        && baseTitle(task.title) === baseTitle(blocked.title));
+      if (!replacement) continue;
+      blocked.status = 'cancelled';
+      blocked.blockedReason = `Substituída pela tarefa concluída ${replacement.id} (${replacement.title}).`;
+      blocked.updatedAt = this.now();
+      this.event('task.superseded', `${blocked.id} foi cancelada porque a entrega foi concluída em ${replacement.id}.`, { agentId: blocked.assigneeId, projectId: blocked.projectId, taskId: blocked.id });
+      this.save();
+    }
+  }
+
+  /**
    * A blocked child must not leave the whole hierarchy silently waiting. Escalate to the
    * direct manager (parent's assignee) so they can reopen with a checkpoint, split the task,
    * cancel/recreate or redistribute. Rate-limited per child set to avoid prompt loops.
@@ -658,6 +678,7 @@ export class SoftwareHouse {
       await this.ensureRoster();
       await this.reconcileActive();
       if (!this.state.settings.pauseDispatch) {
+        this.resolveSupersededBlockedChildren();
         this.transitionWaiting();
         await this.escalateBlockedChildren();
         await this.nudgeReviews();

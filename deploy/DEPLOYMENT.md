@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Retry aprovado destrava a tarefa-mãe — 17/12/2026 (`.28`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.28`.
+- `resolveSupersededBlockedChildren()`: se existe retry concluído do mesmo responsável/projeto/título-base, a original bloqueada vira `cancelled` com motivo “Substituída…” e evento `task.superseded`; a mãe deixa de esperar para sempre.
+- **Validação:** 489 testes aprovados, 2 ignorados; imagem `.28` saudável.
+
 ## Limpeza de rótulos de espera antigos — 17/12/2026 (`.27`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.27`.
