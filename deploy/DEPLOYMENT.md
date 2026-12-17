@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Chat do proprietário com o gestor — 17/12/2026 (`.36`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.36`.
+- `nudgeReviews` retorna antes do bloco de status/abort quando não há tarefa elegível; revisão aguardando o proprietário não interrompe mais o chat do Alex/gestor.
+- **Validação:** 500 testes aprovados, 2 ignorados; imagem `.36` saudável.
+
 ## Time por projeto no escritório — 17/12/2026 (`.35`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.35`.

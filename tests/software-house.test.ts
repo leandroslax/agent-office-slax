@@ -383,6 +383,23 @@ describe('Software House operations', () => {
     expect(prompts.some((prompt) => prompt.text.includes('QA com sessão presa'))).toBe(true);
   });
 
+  it('does not abort the reviewer after the review moved to the owner', async () => {
+    const project = await makeProject();
+    const task = await makeTask('alex', 'marina', project.id, { phase: 'test', title: 'Revisão que vai ao proprietário' });
+    await mcp('update_task', { agent: 'marina', taskId: task.id, status: 'in_progress' });
+    await mcp('complete_task', { agent: 'marina', taskId: task.id, summary: 'Pronto.', evidence: { files: ['index.html'] } });
+    const internal = (service as unknown as { state: { tasks: (TaskLike & { ownerReviewApprovalId?: string })[] } }).state.tasks.find((item) => item.id === task.id)!;
+    internal.ownerReviewApprovalId = 'apr_owner';
+    internal.reviewNudges = 3; internal.reviewNudgeAt = Date.now() - 600_000; internal.lastError = 'Revisão do topo não concluída; decisão do proprietário pendente.';
+    statuses.set('alex', 'busy');
+    (service as unknown as { options: { reviewTurnMs?: number; managerHandoffMs?: number } }).options.reviewTurnMs = 1;
+    (service as unknown as { options: { reviewTurnMs?: number; managerHandoffMs?: number } }).options.managerHandoffMs = 1;
+    await service.tick();
+    expect(statuses.get('alex')).toBe('busy');
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { events: { type: string }[] } }>().state;
+    expect(state.events.some((event) => event.type === 'task.review_handoff')).toBe(false);
+  });
+
   it('does not let an unrelated waiting task block a ready task for the same specialist', async () => {
     const project = await makeProject();
     const deploy = await makeTask('marina', 'bruno', project.id, { phase: 'deploy', title: 'Deploy aguardando aprovação' });

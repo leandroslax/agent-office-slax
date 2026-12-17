@@ -931,6 +931,9 @@ export class SoftwareHouse {
       const eligible = all.filter((task) => !task.ownerReviewApprovalId
         && ((task.reviewNudges || 0) < 3 && (!task.reviewNudgeAt || now - task.reviewNudgeAt > 90_000))
         || (topReviewer && !task.ownerReviewApprovalId && (!task.reviewNudgeAt || now - task.reviewNudgeAt > (this.options.reviewTurnMs ?? 300_000))));
+      // No eligible review task = the review is paused (e.g. owner decision pending).
+      // Never abort the reviewer's session in that case: it may be answering the owner.
+      if (!eligible.length) continue;
       const status = await this.agentStatus(reviewer);
       if (status !== 'idle') {
         // Same loop-prevention rule as manager delegation: a reviewer can be stuck in a
@@ -953,7 +956,6 @@ export class SoftwareHouse {
         }
         continue;
       }
-      if (!eligible.length) continue;
       let session: WorkSession;
       try { session = await this.ensureSession(reviewer); } catch { continue; }
       const prompt = this.reviewPrompt(reviewer, all);
