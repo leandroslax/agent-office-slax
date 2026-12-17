@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentSnapshot, NormalizedEventKind } from '../../shared/protocol.ts';
 import { appMessages } from '../i18n/app.ts';
 import { commonMessages } from '../i18n/common.ts';
-import { activityText, formatAgo, formatClock, formatElapsed, labelFor, reasonLabel, secondsUntil, type Lookup, type TFn } from './format.ts';
+import { activityText, formatAgo, formatClock, formatElapsed, labelFor, reasonLabel, secondsUntil, sortAgentsByWorking, type Lookup, type TFn } from './format.ts';
 import { activityMatches, filterOptions, groupAgents } from './grouping.ts';
 import { matchesLocation, matchesStatus } from '../state/store.ts';
 import { indicatorAgents, indicatorCounts } from './indicators.ts';
@@ -237,11 +237,21 @@ describe('grouping', () => {
     expect(all.idle).toBe(2);
     expect(all.available).toBe(2);
     expect(indicatorAgents([officeWorking, officeWaiting, homeIdle, legacy, legacyActive], { project: null, session: null, status: 'working' }, 'total').map((a) => a.name)).toEqual(['Inês', 'Lia']);
-    expect(indicatorAgents([officeWorking, officeWaiting, homeIdle, legacy, legacyActive], { project: null, session: null, location: 'office' }, 'office').map((a) => a.name)).toEqual(['Inês', 'Rui', 'Lia']);
+    expect(indicatorAgents([officeWorking, officeWaiting, homeIdle, legacy, legacyActive], { project: null, session: null, location: 'office' }, 'office').map((a) => a.name)).toEqual(['Inês', 'Lia', 'Rui']);
     expect(matchesLocation(legacy, 'office')).toBe(true);
     expect(matchesLocation(homeIdle, 'office')).toBe(false);
     expect(officeWorking.workplace).toBe('office');
     expect(officeWorking.state).toBe('working');
+  });
+
+  it('prioritizes currently working agents in filtered lists, grouped lists and Home Office', () => {
+    const officeIdle = agent({ key: 'c:oi', sessionId: 'oi', name: 'Ana', state: 'available', workplace: 'office', managed: true, projectName: 'alpha' });
+    const officeReview = agent({ key: 'c:or', sessionId: 'or', name: 'Rita', state: 'reviewing', workplace: 'office', projectName: 'gamma' });
+    const homeWorking = agent({ key: 'c:hw', sessionId: 'hw', name: 'Zeca', state: 'working', workplace: 'home', projectName: 'beta' });
+    expect(sortAgentsByWorking([officeIdle, homeWorking, officeReview]).map((a) => a.name)).toEqual(['Rita', 'Zeca', 'Ana']);
+    expect(indicatorAgents([officeIdle, homeWorking, officeReview], { project: null, session: null, location: 'office' }, 'office').map((a) => a.name)).toEqual(['Rita', 'Ana']);
+    expect(indicatorAgents([officeIdle, homeWorking, officeReview], { project: null, session: null, location: 'home' }, 'home').map((a) => a.name)).toEqual(['Zeca']);
+    expect(groupAgents([officeIdle, officeReview, homeWorking], { project: null, session: null }).map((g) => g.project)).toEqual(['beta', 'gamma', 'alpha']);
   });
 
   it('builds filter options from present agents', () => {

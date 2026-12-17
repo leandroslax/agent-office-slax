@@ -1,6 +1,7 @@
 /** Pure helpers that organise agents for the sidebar (project → session → main + subagents). */
 import type { ActivityEntry, AgentSnapshot } from '../../shared/protocol.ts';
 import { matchesFilters, type Filters } from '../state/store.ts';
+import { isWorkingState } from './format.ts';
 
 export interface SessionGroup {
   sessionId: string;
@@ -18,6 +19,8 @@ export interface ProjectGroup {
 
 const byName = (a: AgentSnapshot, b: AgentSnapshot) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key);
 const byCreated = (a: AgentSnapshot, b: AgentSnapshot) => a.createdAt - b.createdAt || a.key.localeCompare(b.key);
+const sessionWorking = (session: SessionGroup) => Boolean(session.main && isWorkingState(session.main.state)) || session.subagents.some((agent) => isWorkingState(agent.state));
+const projectWorking = (group: ProjectGroup) => group.sessions.some(sessionWorking);
 
 export function groupAgents(agents: AgentSnapshot[], filters: Filters): ProjectGroup[] {
   const projects = new Map<string, Map<string, SessionGroup>>();
@@ -34,21 +37,16 @@ export function groupAgents(agents: AgentSnapshot[], filters: Filters): ProjectG
   const out: ProjectGroup[] = [];
   for (const [pk, sessions] of projects) {
     const list = [...sessions.values()];
-    for (const s of list) s.subagents.sort(byCreated);
-    list.sort((x, y) => {
-      if (x.main && y.main) return byName(x.main, y.main);
-      if (x.main) return -1;
-      if (y.main) return 1;
-      return x.sessionId.localeCompare(y.sessionId);
-    });
+    for (const s of list) s.subagents.sort((a, b) => Number(isWorkingState(b.state)) - Number(isWorkingState(a.state)) || byCreated(a, b));
+    list.sort((x, y) => Number(sessionWorking(y)) - Number(sessionWorking(x)) || (x.main && y.main ? byName(x.main, y.main) : x.main ? -1 : y.main ? 1 : x.sessionId.localeCompare(y.sessionId)));
     out.push({
       project: pk || null,
       sessions: list,
       agentCount: list.reduce((n, s) => n + (s.main ? 1 : 0) + s.subagents.length, 0),
     });
   }
-  // Named projects alphabetically, unknown project last.
-  out.sort((a, b) => (a.project === null ? 1 : b.project === null ? -1 : a.project.localeCompare(b.project)));
+  // Projects with agents working first; then named projects alphabetically, unknown project last.
+  out.sort((a, b) => Number(projectWorking(b)) - Number(projectWorking(a)) || (a.project === null ? 1 : b.project === null ? -1 : a.project.localeCompare(b.project)));
   return out;
 }
 

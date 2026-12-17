@@ -45,6 +45,17 @@ export function isActive(state: AgentState): boolean {
   return ['planning', 'working', 'meeting', 'waiting', 'reviewing', 'testing', 'blocked'].includes(state);
 }
 
+/** States shown as actively working (the "Trabalhando" indicator / top-bar counter). */
+export const WORKING_STATES: readonly AgentState[] = ['planning', 'working', 'meeting', 'reviewing', 'testing'];
+export function isWorkingState(state: AgentState): boolean {
+  return WORKING_STATES.includes(state);
+}
+
+/** Working agents first; name as the stable tiebreaker. Used by lists such as Home Office. */
+export function sortAgentsByWorking<T extends { state: AgentState; name: string }>(agents: T[]): T[] {
+  return [...agents].sort((a, b) => Number(isWorkingState(b.state)) - Number(isWorkingState(a.state)) || a.name.localeCompare(b.name));
+}
+
 /** Human label for an engine stateReason ("tool.start", "notification.permission_prompt", ...). */
 export function reasonLabel(t: TFn, lookup: Lookup, reason: string | undefined): string | null {
   if (!reason) return null;

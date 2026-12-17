@@ -1,6 +1,6 @@
 import type { AgentSnapshot } from '../../shared/protocol.ts';
 import { matchesFilters, matchesLocation, matchesStatus, type Filters } from '../state/store.ts';
-import { isActive } from './format.ts';
+import { isActive, isWorkingState } from './format.ts';
 
 export const INDICATOR_KEYS = ['total', 'working', 'idle', 'waiting', 'blocked', 'available', 'office', 'home'] as const;
 export type IndicatorKey = (typeof INDICATOR_KEYS)[number];
@@ -9,7 +9,7 @@ export type IndicatorKey = (typeof INDICATOR_KEYS)[number];
 export function matchesIndicator(agent: AgentSnapshot, key: IndicatorKey): boolean {
   switch (key) {
     case 'total': return true;
-    case 'working': return ['working', 'planning', 'meeting', 'reviewing', 'testing'].includes(agent.state);
+    case 'working': return isWorkingState(agent.state);
     case 'idle': return matchesStatus(agent, 'idle');
     case 'waiting': return agent.state === 'waiting';
     case 'blocked': return agent.state === 'blocked';
@@ -20,7 +20,9 @@ export function matchesIndicator(agent: AgentSnapshot, key: IndicatorKey): boole
 }
 
 export function indicatorAgents(agents: AgentSnapshot[], filters: Filters, key: IndicatorKey): AgentSnapshot[] {
-  return agents.filter((agent) => matchesFilters(agent, filters) && matchesIndicator(agent, key));
+  return agents
+    .filter((agent) => matchesFilters(agent, filters) && matchesIndicator(agent, key))
+    .sort((a, b) => Number(isWorkingState(b.state)) - Number(isWorkingState(a.state)));
 }
 
 export function indicatorCounts(agents: AgentSnapshot[], filters: Filters): Record<IndicatorKey, number> {

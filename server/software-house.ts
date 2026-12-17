@@ -1403,9 +1403,15 @@ export class SoftwareHouse {
       if (!tasks.length) continue;
       const open = tasks.filter((task) => !['done', 'cancelled'].includes(task.status));
       if (open.length) continue;
-      const deploy = tasks.find((task) => task.phase === 'deploy');
-      if (!deploy) { this.createAutoDeployTask(project); continue; }
-      if (deploy.status !== 'done') continue;
+      // A project can accumulate several deploy attempts (cancelled duplicates plus the
+      // final one). Pick a completed deploy; taking the first deploy in creation order
+      // could select a cancelled attempt and permanently block auto-closeout.
+      const deploys = tasks.filter((task) => task.phase === 'deploy');
+      const deploy = deploys.find((task) => task.status === 'done');
+      if (!deploy) {
+        if (!deploys.length) this.createAutoDeployTask(project);
+        continue;
+      }
       const delivery = await this.buildDelivery(project);
       if (delivery.deployStatus === 'published') {
         project.status = 'completed'; project.delivery = delivery; project.updatedAt = this.now();

@@ -587,6 +587,24 @@ describe('Software House operations', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it('auto-closes a web project when an earlier deploy was cancelled but a later deploy is done', async () => {
+    const project = await makeProject();
+    const internal = (service as unknown as { state: { projects: (Record<string, unknown> & { id: string; url?: string })[]; tasks: (TaskLike & { id: string; projectId?: string; phase?: string; status: string; title?: string })[] } }).state;
+    const projectState = internal.projects.find((item) => item.id === project.id)!;
+    projectState.url = 'https://coffee.test/';
+    for (const task of internal.tasks.filter((item) => item.projectId === project.id)) task.status = 'cancelled';
+    internal.tasks.push({ ...internal.tasks[0], id: 'tsk_cancelled_deploy', projectId: project.id, phase: 'deploy', status: 'cancelled', title: 'Publicar (tentativa cancelada)' });
+    internal.tasks.push({ ...internal.tasks[0], id: 'tsk_done_deploy', projectId: project.id, phase: 'deploy', status: 'done', title: 'Publicar (concluída)' });
+    const original = (service as unknown as { buildDelivery: (project: unknown) => Promise<{ deployStatus: string }> }).buildDelivery;
+    (service as unknown as { buildDelivery: (project: unknown) => Promise<{ deployStatus: string }> }).buildDelivery = async () => ({ deployStatus: 'published' });
+    try {
+      await (service as unknown as { ensureWebPipeline: () => Promise<void> }).ensureWebPipeline();
+      expect(internal.projects.find((item) => item.id === project.id)?.status).toBe('completed');
+    } finally {
+      (service as unknown as { buildDelivery: (project: unknown) => Promise<{ deployStatus: string }> }).buildDelivery = original;
+    }
+  });
+
   it('lets the owner retry a blocked task with one extra attempt and clears the block', async () => {
     const project = await makeProject();
     const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA bloqueado para retomar' });
