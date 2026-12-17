@@ -62,7 +62,10 @@ const owner = async (route: string, body: Record<string, unknown>, token = CHAT)
   headers: { 'content-type': 'application/json', 'x-agent-office-chat': token },
   body: JSON.stringify(body),
 });
-type TaskLike = { id: string; status: string; parentId?: string; approvalId?: string; title: string };
+type TaskLike = {
+  reviewNudges?: number;
+  lastError?: string;
+  reviewerId?: string; id: string; status: string; parentId?: string; approvalId?: string; title: string };
 const makeProject = async () => (await mcp('create_project', { agent: 'alex', name: 'demo-web', title: 'Demo Web', brief: 'Projeto de validação.' })).result as { id: string; name: string };
 const makeTask = async (actor: string, assigneeId: string, projectId: string, extra: Record<string, unknown> = {}) =>
   (await mcp('create_task', { agent: actor, projectId, title: 'Tarefa de teste', description: 'Descrição', phase: 'build', assigneeId, acceptance: ['Critério verificável'], ...extra })).result as TaskLike;
