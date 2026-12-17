@@ -209,6 +209,7 @@ export function alexStateContext(info: { state?: SHState; agentStatuses?: SHAgen
   return [
     `[SNAPSHOT OPERACIONAL — ${new Date(now).toISOString()}]`,
     'Fonte: API atual da AI Software House. Este snapshot é a verdade do estado agora. NÃO reutilize números, revisores ou status de mensagens anteriores. Se precisar de detalhe, chame softwarehouse_get_state nesta resposta; se não conseguir, diga que não consultou.',
+    'Ambiente real: o runner OpenCode e os 23 agentes rodam na EC2 do proprietário (host Linux). O diretório /workspace/software-house é real deste host e os agentes executam comandos aqui. NÃO é workspace simulado. O .pem do Mac não é necessário nem acessível. Antes de afirmar que algo não está publicado, verifique hostname, docker ps, DNS e HTTP reais.',
     `Projetos: ${state.projects.map((project) => `${project.name} (${project.status})`).join(', ') || 'nenhum'}`,
     `Tarefas abertas (${open.length}):`, tasks(open),
     `Últimas entregas concluídas:`, tasks(recent),

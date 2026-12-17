@@ -43,7 +43,7 @@
   funcionários presenciais. Os outros 13 são home office, marcados na sidebar,
   topbar, detalhe e dashboard; não são desenhados no piso 3D. A hierarquia é
   operacionalmente garantida pela orquestração, não por delegação nativa aninhada.
-- **Status em 17/12/2026 01:30 UTC:** Office `.16` publicado. O snapshot operacional do Alex agora é injetado **também no servidor** se o cliente não enviar, então mesmo um navegador antigo/cache recebe o estado atual e não repete revisões antigas. Runner já está com `decide_approval` + snapshot (23 ocorrências). Service Desk: `54d885` em review pela Marina, `512cab` aguardando; sem permissões pendentes; 5 agentes com acesso total.
+- **Status em 17/12/2026 02:25 UTC:** Office `.17` publicado. Novo **filtro de status** na sidebar (Disponível, Ocioso, Planejando, Trabalhando, Em reunião, Aguardando, Revisando, Testando, Bloqueado, Finalizado, Erro, Desconectado, Desconhecido), aplicado à sidebar, ao 3D, ao contador do topo e ao painel Home Office; “Ocioso” = disponível sem tarefa. Service Desk novo confirmado público em `sd.slax.com.br` após cutover do vhost (05:17 UTC), sem login. Contexto de ambiente do Alex (roda na EC2, workspace real, .pem do Mac desnecessário) incluído no runner.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`

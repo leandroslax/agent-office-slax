@@ -4,6 +4,7 @@ import { appMessages } from '../i18n/app.ts';
 import { commonMessages } from '../i18n/common.ts';
 import { activityText, formatAgo, formatClock, formatElapsed, labelFor, reasonLabel, secondsUntil, type Lookup, type TFn } from './format.ts';
 import { activityMatches, filterOptions, groupAgents } from './grouping.ts';
+import { matchesStatus } from '../state/store.ts';
 import { shortcutFor } from './useKeyboardShortcuts.ts';
 
 type Locale = 'en' | 'pt-BR';
@@ -178,6 +179,22 @@ describe('grouping', () => {
     expect(groups.map((group) => group.project)).toEqual(['servide-desk', 'software-house']);
     expect(groups.find((group) => group.project === 'software-house')?.agentCount).toBe(1);
     expect(groups.find((group) => group.project === 'servide-desk')?.agentCount).toBe(1);
+  });
+
+  it('filters agents by lifecycle state and by derived idle', () => {
+    const idleAvailable = agent({ key: 'c:idle', sessionId: 's5', state: 'available' });
+    const availableWithTask = agent({ key: 'c:task', sessionId: 's6', state: 'available', currentTask: 'Revisar entrega' });
+    const working = agent({ key: 'c:work', sessionId: 's7', state: 'working', currentTask: 'Implementar' });
+    expect(matchesStatus(idleAvailable, 'idle')).toBe(true);
+    expect(matchesStatus(availableWithTask, 'idle')).toBe(false);
+    expect(matchesStatus(working, 'working')).toBe(true);
+    expect(matchesStatus(idleAvailable, 'available')).toBe(true);
+    const groups = groupAgents([idleAvailable, availableWithTask, working], { project: null, session: null, status: 'idle' });
+    expect(groups).toHaveLength(1);
+    expect(groups[0].agentCount).toBe(1);
+    expect(groups[0].sessions[0].main?.name).toBe('Ada');
+    expect(groupAgents([idleAvailable, availableWithTask, working], { project: null, session: null, status: 'available' })[0].agentCount).toBe(2);
+    expect(groupAgents([idleAvailable, availableWithTask, working], { project: null, session: null, status: 'working' })[0].agentCount).toBe(1);
   });
 
   it('builds filter options from present agents', () => {

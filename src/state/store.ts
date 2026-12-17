@@ -5,7 +5,7 @@
  *  - the app shell (src/app/*): reads everything, dispatches UI actions
  */
 import { create } from 'zustand';
-import type { ActivityEntry, AgentSnapshot, OfficeSnapshot, ProviderId } from '../../shared/protocol.ts';
+import type { ActivityEntry, AgentSnapshot, AgentState, OfficeSnapshot, ProviderId } from '../../shared/protocol.ts';
 
 export type DataMode = 'live' | 'demo';
 export type ConnectionStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'offline';
@@ -35,9 +35,13 @@ export interface Settings {
   sidebarOpen: boolean;
 }
 
+export type AgentStatusFilter = AgentState | 'idle';
+
 export interface Filters {
   project: string | null;
   session: string | null;
+  /** Agent lifecycle state, plus derived 'idle' (available with no current task). */
+  status?: AgentStatusFilter | null;
 }
 
 export type CameraCommandType =
@@ -215,7 +219,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   selectedKey: null,
   followKey: null,
   hoveredKey: null,
-  filters: { project: null, session: null },
+  filters: { project: null, session: null, status: null },
   archivedProjects: [],
   settings: typeof window === 'undefined' ? DEFAULT_SETTINGS : loadSettings(),
   cameraCommand: null,
@@ -290,7 +294,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
       chats: {},
       chatBubbles: {},
       viewMode: s.viewMode === 'agentView' ? 'firstPerson' : s.viewMode,
-      filters: { project: null, session: null },
+      filters: { project: null, session: null, status: null },
     })),
 
   select: (key) => set({ selectedKey: key }),
@@ -346,8 +350,16 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
     set((s) => ({ chatBubbles: { ...s.chatBubbles, [key]: messages.slice(-60) } })),
 }));
 
+/** Agent state filter (also used by the Home Office panel and the 3D visibility check). */
+export function matchesStatus(agent: Pick<AgentSnapshot, 'state' | 'currentTask'>, status?: AgentStatusFilter | null): boolean {
+  if (!status) return true;
+  if (status === 'idle') return agent.state === 'available' && !agent.currentTask;
+  return agent.state === status;
+}
+
 /** True when an agent passes the current project/session filters. */
 export function matchesFilters(agent: AgentSnapshot, filters: Filters): boolean {
+  if (!matchesStatus(agent, filters.status)) return false;
   // The 23 AI Software House employees are company-level and stay visible under every
   // project filter; only legacy project agents are filtered by project.
   if (filters.project && agent.projectName !== filters.project && !agent.managed) return false;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AgentSnapshot } from '../../shared/protocol.ts';
 import { useT } from '../i18n/index.ts';
-import { useOfficeStore, type DataMode } from '../state/store.ts';
+import { useOfficeStore, type AgentStatusFilter, type DataMode } from '../state/store.ts';
 import { activityText, formatAgo, formatClock, shortSession } from './format.ts';
 import { activityMatches, filterOptions, groupAgents } from './grouping.ts';
 import { trapTabKey, useNow, useRestoreFocus, useStaleLive } from './hooks.ts';
@@ -10,6 +10,8 @@ import { IconClose, IconList, IconUsers } from './icons.tsx';
 import { Avatar, CommandLine, cx, StaleHint, StateBadge, Tag } from './ui.tsx';
 
 type Tab = 'agents' | 'activity';
+
+const STATUS_OPTIONS: AgentStatusFilter[] = ['available', 'idle', 'planning', 'working', 'meeting', 'waiting', 'reviewing', 'testing', 'blocked', 'done', 'error', 'disconnected', 'unknown'];
 
 /** Drawer mode: delay before closing after a click, so a double click (follow) can still land. */
 const DOUBLE_CLICK_MS = 300;
@@ -131,7 +133,7 @@ function Filters() {
   const filters = useOfficeStore((s) => s.filters);
   const setFilters = useOfficeStore((s) => s.setFilters);
   const { projects, sessions } = useMemo(() => filterOptions(Object.values(agentsMap).filter(a => !archived.includes(a.projectName || '')), filters), [agentsMap, filters, archived]);
-  const active = !!(filters.project || filters.session);
+  const active = !!(filters.project || filters.session || filters.status);
   const select =
     'w-full min-w-0 truncate rounded-md border border-ink-700 bg-ink-850 px-2 py-1.5 font-mono text-xs text-ink-100 hover:border-ink-500';
 
@@ -163,10 +165,25 @@ function Filters() {
           ))}
         </select>
       </label>
+      <label className="col-span-2 min-w-0">
+        <span className="mb-1 block font-mono text-[10px] tracking-wide text-ink-400 uppercase">{t('app.filters.status')}</span>
+        <select
+          className={select}
+          value={filters.status ?? ''}
+          onChange={(e) => setFilters({ status: (e.target.value || null) as AgentStatusFilter | null })}
+        >
+          <option value="">{t('app.filters.all')}</option>
+          {STATUS_OPTIONS.map((value) => (
+            <option key={value} value={value}>
+              {value === 'idle' ? t('app.filters.idle') : t(`state.${value}`)}
+            </option>
+          ))}
+        </select>
+      </label>
       {active && (
         <button
           type="button"
-          onClick={() => setFilters({ project: null, session: null })}
+          onClick={() => setFilters({ project: null, session: null, status: null })}
           className="col-span-2 justify-self-start font-mono text-[11px] text-brand hover:underline"
         >
           {t('app.filters.clear')}

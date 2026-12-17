@@ -182,3 +182,10 @@ Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 t
 - O snapshot operacional do canal executivo passou para o servidor: se o cliente não enviar `system`, o Workbench monta o snapshot atual com o estado da Software House antes de chamar o OpenCode. Assim um navegador antigo/cache não faz o Alex repetir revisões já concluídas.
 - O app continua enviando o mesmo snapshot; o servidor usa como fallback e valida o tamanho.
 - Teste adicionado: sessão Alex recebe snapshot do servidor sem contexto do cliente.
+
+## 17. Filtro de status do agente e correções de ambiente (17/12/2026 02:25 UTC)
+
+- **Filtro de status** na sidebar: Disponível, Ocioso (disponível sem tarefa), Planejando, Trabalhando, Em reunião, Aguardando, Revisando, Testando, Bloqueado, Finalizado, Erro, Desconectado e Desconhecido. Aplica-se à lista, ao 3D, ao contador do topo e ao painel Home Office; “Limpar filtros” também limpa o status.
+- **Service Desk:** o vhost público `sd.slax.com.br` ainda apontava para o app legado com login; o cutover para o novo proxy em 8443 foi feito às 05:17 UTC, com backup, `nginx -t` e reload. Verificado HTTP 200, título “Service Desk SLAX”, sem login, `/health` 200 e 18 chamados em `/api/tickets`.
+- **Alex:** contexto de ambiente adicionado (runner/agentes na EC2, workspace real, `.pem` do Mac desnecessário, verificar `hostname`/`docker ps`/DNS/HTTP antes de afirmar que algo não está publicado).
+- **Testes:** cobertura do filtro por estado e do derivado “Ocioso”.
