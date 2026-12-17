@@ -171,7 +171,7 @@ export interface SoftwareHouseView {
 
 export const SH_QUEUE_TOOLS = [
   'get_state', 'get_project', 'create_project', 'update_project', 'create_task', 'update_task', 'complete_task', 'approve_task',
-  'request_approval', 'record_decision', 'record_test', 'record_artifact', 'get_usage', 'set_workplace',
+  'request_approval', 'decide_approval', 'record_decision', 'record_test', 'record_artifact', 'get_usage', 'set_workplace',
 ] as const;
 export type SHMcpTool = typeof SH_QUEUE_TOOLS[number];
 

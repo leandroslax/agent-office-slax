@@ -512,9 +512,18 @@ export class SoftwareHouse {
     }
     for (const [reviewer, all] of groups) {
       const eligible = all.filter((task) => (task.reviewNudges || 0) < 3 && (!task.reviewNudgeAt || now - task.reviewNudgeAt > 90_000));
-      for (const task of all) if ((task.reviewNudges || 0) >= 3 && !task.lastError) {
-        task.lastError = 'Aguardando validação do gestor após três avisos.'; task.updatedAt = now;
-        this.event('task.review_stalled', `${task.id} aguarda validação do gestor.`, { agentId: reviewer, projectId: task.projectId, taskId: task.id });
+      for (const task of all) if ((task.reviewNudges || 0) >= 3) {
+        // Escalation instead of abandoning a review forever: after three nudges the
+        // reviewer's manager becomes the reviewer. Marina -> Alex -> owner.
+        const manager = shAgent(reviewer)?.managerId;
+        if (manager && manager !== reviewer && shAgent(manager)) {
+          task.reviewerId = manager; task.reviewNudges = 0; delete task.reviewNudgeAt; delete task.lastError; task.updatedAt = now;
+          this.event('task.review_escalated', `${task.id} escalado de ${shAgent(reviewer)?.name || reviewer} para ${shAgent(manager)?.name || manager} após três avisos.`, { agentId: manager, projectId: task.projectId, taskId: task.id });
+          this.save();
+        } else if (!task.lastError) {
+          task.lastError = 'Aguardando validação do gestor após três avisos.'; task.updatedAt = now;
+          this.event('task.review_stalled', `${task.id} aguarda validação do gestor.`, { agentId: reviewer, projectId: task.projectId, taskId: task.id });
+        }
       }
       const status = await this.agentStatus(reviewer);
       if (status !== 'idle') {
@@ -862,6 +871,17 @@ export class SoftwareHouse {
         }
         this.save(); this.requestTick();
         return task;
+      }
+      case 'decide_approval': {
+        const actor = this.actor(args);
+        if (actor.id !== 'alex') throw new SHError(403, 'Somente Alex registra a decisão do proprietário.');
+        const approvalId = str(args.approvalId, 128);
+        const decision = String(args.decision);
+        if (!approvalId) throw new SHError(400, 'Informe approvalId.');
+        if (!['approved', 'rejected'].includes(decision)) throw new SHError(400, 'Informe approved ou rejected.');
+        const confirmation = str(args.ownerConfirmation, 1000);
+        if (!confirmation.trim()) throw new SHError(400, 'Informe a confirmação explícita do proprietário.');
+        return this.decideApproval(approvalId, decision as 'approved' | 'rejected', `${str(args.note, 2000)}${str(args.note, 2000) ? ' — ' : ''}Confirmação do proprietário: ${confirmation}`);
       }
       case 'request_approval': {
         const actor = this.actor(args);

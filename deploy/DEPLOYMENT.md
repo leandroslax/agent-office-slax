@@ -23,7 +23,7 @@
   sessão do responsável. O gestor direto valida; especialistas nunca marcam
   `done`; deploy exige aprovação humana no quadro.
 - **MCP:** `deploy/host-runner/software-house-mcp.mjs` (stdio, Node do host) expõe
-  14 ferramentas `softwarehouse_*`, disponíveis apenas aos 23 agentes da empresa
+  15 ferramentas `softwarehouse_*`, disponíveis apenas aos 23 agentes da empresa
   (permissão global `softwarehouse_*: deny`; os legados build/plan/team não veem).
   O token local fica em
   `~/.agent-office-3d/software-house-token` (0600). O endpoint interno é
@@ -43,7 +43,7 @@
   funcionários presenciais. Os outros 13 são home office, marcados na sidebar,
   topbar, detalhe e dashboard; não são desenhados no piso 3D. A hierarquia é
   operacionalmente garantida pela orquestração, não por delegação nativa aninhada.
-- **Status em 17/12/2026 00:2x UTC:** Office `.11` publicado com a política dinâmica: **5 gestores sempre no escritório** (Alex, Marina, Rafael, Sofia, Bruno) e **18 em home office por padrão**. Os não gestores podem ir ao escritório via `softwarehouse_set_workplace` (até 5 vagas extras, total de 10 mesas). A empresa inteira fica visível em qualquer filtro de projeto, inclusive no filtro legado `servide-desk`, e os home office aparecem em painel próprio no 3D. Runner com `c213979` + ferramenta/prompt novos aplicados na janela ociosa. Projeto `software-house-demo` validado. Pendência externa: publicação do Service Desk SLAX.
+- **Status em 17/12/2026 00:40 UTC:** Office `.12` publicado. Correções de governança: (1) o Alex agora registra a aprovação do proprietário via `softwarehouse_decide_approval`, somente após confirmação explícita, com auditoria; a aprovação `apr_mxqw9p3z_12286b` do Service Desk foi finalmente gravada como `approved` (o Alex havia afirmado gravar sem gravar); (2) revisões paradas após 3 avisos escalam para a gestora acima (Marina) em vez de ficar em `lastError`, e depois para Alex. A distribuição 5 gestores no escritório / 18 em home office e o painel Home Office continuam ativos. Pendente: revisão do frontend e deploy do Service Desk.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`

@@ -235,6 +235,31 @@ describe('Software House operations', () => {
     expect(prompts.some((prompt) => prompt.text.includes(String(child.id)))).toBe(true);
   });
 
+  it('lets only Alex record the owner decision and audits it as owner', async () => {
+    const project = await makeProject();
+    const task = await makeTask('marina', 'bruno', project.id, { title: 'Publicar serviço' });
+    const approval = (await mcp('request_approval', { agent: 'marina', action: 'Publicar', reason: 'Publicação autorizada', projectId: project.id, taskId: task.id })).result as { id: string };
+    expect((await mcp('decide_approval', { agent: 'marina', approvalId: approval.id, decision: 'approved', ownerConfirmation: 'aprovado' })).status).toBe(403);
+    expect((await mcp('decide_approval', { agent: 'alex', approvalId: approval.id, decision: 'approved', ownerConfirmation: 'aprovado no chat' })).status).toBe(200);
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { approvals: { id: string; status: string; decidedBy?: string }[] } }>().state;
+    const decided = state.approvals.find((item) => item.id === approval.id);
+    expect(decided?.status).toBe('approved');
+    expect(decided?.decidedBy).toBe('owner');
+  });
+
+  it('escalates a review to the reviewer manager after three failed nudges', async () => {
+    const project = await makeProject();
+    const task = await makeTask('rafael', 'lucas', project.id, { phase: 'test', title: 'Front-end para revisão' });
+    expect((await mcp('update_task', { agent: 'lucas', taskId: task.id, status: 'in_progress' })).status).toBe(200);
+    expect((await mcp('complete_task', { agent: 'lucas', taskId: task.id, summary: 'Pronto.', evidence: { files: ['index.html'] } })).status).toBe(200);
+    const internal = (service as unknown as { state: { tasks: TaskLike[] } }).state.tasks.find((item) => item.id === task.id)!;
+    internal.reviewNudges = 3; internal.lastError = 'Aguardando validação do gestor após três avisos.';
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[]; events: { type: string }[] } }>().state;
+    expect(state.tasks.find((item) => item.id === task.id)?.reviewerId).toBe('marina');
+    expect(state.events.some((event) => event.type === 'task.review_escalated')).toBe(true);
+  });
+
   it('interrupts a stuck reviewer turn and re-sends the validation prompt', async () => {
     const project = await makeProject();
     const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'Teste para revisão' });

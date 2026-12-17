@@ -34,10 +34,10 @@ Os demais funcionários permanecem no catálogo dos 23 e na operação da empres
 - **23 agentes nomeados** com papel, responsabilidades, competências, limites, instruções, gestor direto e permissões individuais.
 - Hierarquia: Alex → Marina → Rafael/Sofia/Bruno → especialistas.
 - **Orquestração própria** sobre sessões OpenCode persistentes: fila, dependências, concorrência configurável, timeout, tentativas, evidências, validação pelo gestor, aprovação do proprietário e auditoria.
-- **MCP `softwarehouse`** com 14 ferramentas operacionais (incluindo `set_workplace`), usado pelos 23 agentes; `task` nativo negado.
+- **MCP `softwarehouse`** com 15 ferramentas operacionais (incluindo `set_workplace`), usado pelos 23 agentes; `task` nativo negado.
 - **Dashboard Software House**: organograma, projetos, Kanban, agentes, atividades, decisões, erros/bloqueios, aprovações, consumo, entregas e chat com Alex.
 - **Alex** como canal oficial do proprietário; botão **Perguntar ao Alex** no topo, no aviso dos workers e no chat de agente ocupado. Os 22 funcionários não têm chat direto por desenho.
-- **Governança**: aprovações individuais das sessões ocultas (Allow/Deny, sem full access), aprovação de publicação, interrupção de tarefa, pausa do despacho, decisões e auditoria.
+- **Governança**: aprovações individuais das sessões ocultas (Allow/Deny, sem full access), aprovação de publicação, interrupção de tarefa, pausa do despacho, decisões e auditoria. O proprietário decide; o Alex registra a decisão via `softwarehouse_decide_approval` somente após confirmação explícita, com nota e auditoria. Revisões com 3 avisos escalam para a gerência superior (Marina → Alex) em vez de ficar paradas.
 - **Prevenção de loops**: handoff de gestor com filhas abertas; guard de revisor preso; scheduler não considera `waiting`/`review` como ocupação.
 - **Persistência** de estado, tarefas, sessões e evidências em `~/.agent-office-3d/software-house.json`; sobrevive a reinícios do Office e do runner.
 - **3D**: 5 gestores nas mesas originais; até 5 especialistas que escolherem o escritório; cores por departamento, cargo, tarefa e estado; painel Home Office com os demais; 23 sessões persistentes.
@@ -149,3 +149,10 @@ Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 t
 - **Home Office:** painel próprio no 3D com nome, estado e tarefa; sidebar/topbar/dashboard também mostram o status.
 - **Runner:** configuração aplicada com a ferramenta `set_workplace` nos 23, prompts atualizados e 30 agentes configurados (35 reportados).
 - **Testes:** 460 aprovados, 2 ignorados; imagem `software-house-20261217.11` saudável.
+
+## 12. Correção de aprovação e escalonamento de revisão (17/12/2026 00:40 UTC)
+
+- **Falha observada:** o Alex afirmou ter registrado a aprovação de publicação do proprietário, mas `apr_mxqw9p3z_12286b` continuava `pending`. A aprovação explícita dada no chat em 00:29 foi registrada pela operação com nota de auditoria.
+- **Correção:** nova ferramenta `softwarehouse_decide_approval`, exclusiva do Alex, exige a confirmação explícita do proprietário e grava a decisão com `decidedBy: owner`; o prompt proíbe afirmar registro sem chamar a ferramenta e conferir o estado.
+- **Revisão parada:** após 3 avisos sem decisão, o revisor da tarefa passa automaticamente para o gestor do revisor (Rafael → Marina → Alex), com `task.review_escalated`; o sistema não abandona mais a revisão em `lastError`.
+- **Testes:** 15 testes no módulo Software House; cobertura de aprovação (Marina bloqueada, Alex autorizado) e escalonamento Rafael → Marina.

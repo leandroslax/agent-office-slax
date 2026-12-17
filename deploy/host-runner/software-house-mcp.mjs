@@ -63,6 +63,7 @@ const tools = [
   tool('request_approval', 'Solicita aprovação humana do proprietário para publicação, ação destrutiva ou alteração externa. Não execute a ação antes de aprovada.', {
     action: { type: 'string' }, reason: { type: 'string' }, projectId: { type: 'string' }, taskId: { type: 'string' },
   }, ['action', 'reason']),
+  tool('decide_approval', 'Registra a decisão do proprietário sobre uma aprovação pendente. Só Alex, e somente depois de o proprietário confirmar explicitamente no chat. Nunca chame antes da confirmação; após chamar, confira o resultado com get_state antes de afirmar que registrou.', { approvalId: { type: 'string' }, decision: { type: 'string', enum: ['approved', 'rejected'] }, ownerConfirmation: { type: 'string' }, note: { type: 'string' } }, ['approvalId', 'decision', 'ownerConfirmation']),
   tool('record_decision', 'Registra uma decisão técnica ou de produto relevante.', {
     projectId: { type: 'string' }, taskId: { type: 'string' }, title: { type: 'string' }, rationale: { type: 'string' },
   }, ['title', 'rationale']),
