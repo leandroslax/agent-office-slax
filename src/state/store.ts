@@ -36,12 +36,15 @@ export interface Settings {
 }
 
 export type AgentStatusFilter = AgentState | 'idle';
+export type AgentLocationFilter = 'office' | 'home';
 
 export interface Filters {
   project: string | null;
   session: string | null;
   /** Agent lifecycle state, plus derived 'idle' (available with no current task). */
   status?: AgentStatusFilter | null;
+  /** Office/home location filter. This is a view filter; it never changes an agent's workplace or state. */
+  location?: AgentLocationFilter | null;
 }
 
 export type CameraCommandType =
@@ -219,7 +222,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   selectedKey: null,
   followKey: null,
   hoveredKey: null,
-  filters: { project: null, session: null, status: null },
+  filters: { project: null, session: null, status: null, location: null },
   archivedProjects: [],
   settings: typeof window === 'undefined' ? DEFAULT_SETTINGS : loadSettings(),
   cameraCommand: null,
@@ -294,7 +297,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
       chats: {},
       chatBubbles: {},
       viewMode: s.viewMode === 'agentView' ? 'firstPerson' : s.viewMode,
-      filters: { project: null, session: null, status: null },
+      filters: { project: null, session: null, status: null, location: null },
     })),
 
   select: (key) => set({ selectedKey: key }),
@@ -304,7 +307,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
     const hidden = (key: string | null) => !!key && names.includes(s.agents[key]?.projectName || '');
     return {
       archivedProjects: JSON.stringify(names) === JSON.stringify(s.archivedProjects) ? s.archivedProjects : names,
-      ...(s.filters.project && names.includes(s.filters.project) ? { filters: { project: null, session: null } } : {}),
+      ...(s.filters.project && names.includes(s.filters.project) ? { filters: { project: null, session: null, status: null, location: null } } : {}),
       ...(hidden(s.selectedKey) ? { selectedKey: null } : {}),
       ...(hidden(s.chatKey) ? { chatKey: null } : {}),
       ...(hidden(s.followKey) ? { followKey: null } : {}),
@@ -357,16 +360,21 @@ export function matchesStatus(agent: Pick<AgentSnapshot, 'state' | 'currentTask'
   return agent.state === status;
 }
 
+/** True when an agent passes the office/home location filter. Legacy agents (no workplace) are in the office. */
+export function matchesLocation(agent: AgentSnapshot, location: AgentLocationFilter | null | undefined): boolean {
+  if (!location) return true;
+  if (agent.workplace === 'office' || agent.workplace === 'home') return agent.workplace === location;
+  return location === 'office';
+}
+
 /** True when an agent passes the current project/session filters. */
 export function matchesFilters(agent: AgentSnapshot, filters: Filters): boolean {
   if (!matchesStatus(agent, filters.status)) return false;
-  // The company (23 employees) is its own view: it appears only under the explicit
-  // software-house project, never mixed into the user's projects or the 'Todos' filter.
-  if (agent.managed) return filters.project === 'software-house';
   // The Central de projetos is a meta workspace, not a created project; it is reached
   // through the Central button and is excluded from the 'Todos' overview.
   if (agent.projectName === 'central-projetos' && !filters.project) return false;
   if (filters.project && agent.projectName !== filters.project) return false;
   if (filters.session && agent.sessionId !== filters.session) return false;
+  if (filters.location && !matchesLocation(agent, filters.location)) return false;
   return true;
 }

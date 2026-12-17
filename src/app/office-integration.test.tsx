@@ -14,6 +14,7 @@ import { resetWorkbenchInfo } from '../data/workbench.ts';
 import { useOfficeStore } from '../state/store.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { OfficeApprovals } from './OfficeApprovals.tsx';
+import { OfficeIndicators } from './OfficeIndicators.tsx';
 import { OfficeWarnings } from './OfficeWarnings.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -222,6 +223,24 @@ describe('OpenCode integration in the UI', () => {
     expect(button('Deny')).toBeTruthy();
     expect([...container.querySelectorAll('button')].some((element) => element.textContent?.trim() === 'Allow everything')).toBe(true);
     expect(container.textContent).not.toContain('Open chat');
+  });
+
+  it('expands a clickable indicator list and opens the agent detail', async () => {
+    const store = useOfficeStore.getState();
+    store.select(null);
+    store.setFilters({ project: null, session: null, status: null, location: null });
+    store.upsertAgent(agent({ key: 'c:in', sessionId: 'in', shortId: 'in', name: 'Inês', state: 'working', currentTask: 'Construir', managed: true, workplace: 'office' }));
+    store.upsertAgent(agent({ key: 'c:out', sessionId: 'out', shortId: 'out', name: 'Otávio', state: 'available', managed: true, workplace: 'home' }));
+    await render(<OfficeIndicators />);
+    const total = container.querySelector<HTMLButtonElement>('button[data-indicator="total"]');
+    expect(total?.textContent).toContain('3');
+    const working = container.querySelector<HTMLButtonElement>('button[data-indicator="working"]');
+    expect(working?.textContent).toContain('1');
+    await act(async () => { working?.click(); });
+    await waitForText('Inês');
+    expect(container.textContent).not.toContain('Otávio');
+    await act(async () => { button('Inês').click(); });
+    expect(useOfficeStore.getState().selectedKey).toBe('c:in');
   });
 
   it('keeps full access in the top-bar warnings area and revokes it there', async () => {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { AgentSnapshot } from '../../shared/protocol.ts';
 import { useT } from '../i18n/index.ts';
-import { matchesFilters, useOfficeStore } from '../state/store.ts';
+import { matchesLocation, matchesStatus, useOfficeStore } from '../state/store.ts';
 import { Avatar, cx, StateBadge } from './ui.tsx';
 
 /**
@@ -16,7 +16,7 @@ export function HomeOfficePanel() {
   const filters = useOfficeStore((s) => s.filters);
   const [open, setOpen] = useState(true);
   const home = useMemo(
-    () => Object.values(agents).filter((a) => a.workplace === 'home' && matchesFilters(a, filters)).sort((a, b) => a.name.localeCompare(b.name)),
+    () => Object.values(agents).filter((a) => a.workplace === 'home' && matchesLocation(a, filters.location) && matchesStatus(a, filters.status)).sort((a, b) => a.name.localeCompare(b.name)),
     [agents, filters],
   );
   if (!home.length) return null;

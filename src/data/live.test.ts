@@ -252,7 +252,7 @@ describe('LiveConnection', () => {
     const s = useOfficeStore.getState();
     s.setFilters({ project: 'demo-shop', session: 'demo-frontend' });
     s.clearAll();
-    expect(useOfficeStore.getState().filters).toEqual({ project: null, session: null, status: null });
+    expect(useOfficeStore.getState().filters).toEqual({ project: null, session: null, status: null, location: null });
   });
 });
 

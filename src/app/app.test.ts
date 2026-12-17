@@ -4,7 +4,8 @@ import { appMessages } from '../i18n/app.ts';
 import { commonMessages } from '../i18n/common.ts';
 import { activityText, formatAgo, formatClock, formatElapsed, labelFor, reasonLabel, secondsUntil, type Lookup, type TFn } from './format.ts';
 import { activityMatches, filterOptions, groupAgents } from './grouping.ts';
-import { matchesStatus } from '../state/store.ts';
+import { matchesLocation, matchesStatus } from '../state/store.ts';
+import { indicatorAgents, indicatorCounts } from './indicators.ts';
 import { shortcutFor } from './useKeyboardShortcuts.ts';
 
 type Locale = 'en' | 'pt-BR';
@@ -172,7 +173,7 @@ describe('grouping', () => {
     expect(groupAgents(agents, { project: 'nope', session: null })).toEqual([]);
   });
 
-  it('shows the 23 company employees only in the software-house view, never mixed into user projects or Todos', () => {
+  it('shows the 23 company employees in the company view and Todos, but not mixed into user project filters', () => {
     const company = agent({ key: 'c:sw', sessionId: 'sw', name: 'Lucas', projectName: 'software-house', managed: true });
     const legacy = agent({ key: 'c:legacy', sessionId: 'legacy', name: 'Ada', projectName: 'servide-desk' });
     const underLegacy = groupAgents([company, legacy], { project: 'servide-desk', session: null });
@@ -182,8 +183,8 @@ describe('grouping', () => {
     expect(underCompany.map((group) => group.project)).toEqual(['software-house']);
     expect(underCompany[0].agentCount).toBe(1);
     const all = groupAgents([company, legacy], { project: null, session: null });
-    expect(all.map((group) => group.project)).toEqual(['servide-desk']);
-    expect(all[0].agentCount).toBe(1);
+    expect(all.map((group) => group.project)).toEqual(['servide-desk', 'software-house']);
+    expect(all.find((group) => group.project === 'software-house')?.agentCount).toBe(1);
   });
 
   it('filters agents by lifecycle state and by derived idle', () => {
@@ -200,6 +201,27 @@ describe('grouping', () => {
     expect(groups[0].sessions[0].main?.name).toBe('Ada');
     expect(groupAgents([idleAvailable, availableWithTask, working], { project: null, session: null, status: 'available' })[0].agentCount).toBe(2);
     expect(groupAgents([idleAvailable, availableWithTask, working], { project: null, session: null, status: 'working' })[0].agentCount).toBe(1);
+  });
+
+  it('computes real indicator counts and combines location/state filters', () => {
+    const officeWorking = agent({ key: 'c:ow', sessionId: 'ow', name: 'Inês', state: 'working', workplace: 'office', managed: true, projectName: 'software-house' });
+    const officeWaiting = agent({ key: 'c:owt', sessionId: 'owt', name: 'Rui', state: 'waiting', workplace: 'office', managed: true, projectName: 'software-house' });
+    const homeIdle = agent({ key: 'c:hi', sessionId: 'hi', name: 'Otávio', state: 'available', workplace: 'home', managed: true, projectName: 'software-house' });
+    const legacy = agent({ key: 'c:legacy', sessionId: 'legacy', name: 'Ada', state: 'available', projectName: 'servide-desk' });
+    const all = indicatorCounts([officeWorking, officeWaiting, homeIdle, legacy], { project: null, session: null });
+    expect(all.total).toBe(4);
+    expect(all.office).toBe(3);
+    expect(all.home).toBe(1);
+    expect(all.working).toBe(1);
+    expect(all.waiting).toBe(1);
+    expect(all.idle).toBe(2);
+    expect(all.available).toBe(2);
+    expect(indicatorAgents([officeWorking, officeWaiting, homeIdle, legacy], { project: null, session: null, status: 'working' }, 'total').map((a) => a.name)).toEqual(['Inês']);
+    expect(indicatorAgents([officeWorking, officeWaiting, homeIdle, legacy], { project: null, session: null, location: 'office' }, 'total').map((a) => a.name)).toEqual(['Inês', 'Rui', 'Ada']);
+    expect(matchesLocation(legacy, 'office')).toBe(true);
+    expect(matchesLocation(homeIdle, 'office')).toBe(false);
+    expect(officeWorking.workplace).toBe('office');
+    expect(officeWorking.state).toBe('working');
   });
 
   it('builds filter options from present agents', () => {

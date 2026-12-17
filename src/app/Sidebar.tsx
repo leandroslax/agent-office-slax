@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AgentSnapshot } from '../../shared/protocol.ts';
 import { useT } from '../i18n/index.ts';
-import { useOfficeStore, type AgentStatusFilter, type DataMode } from '../state/store.ts';
+import { useOfficeStore, type AgentLocationFilter, type AgentStatusFilter, type DataMode } from '../state/store.ts';
 import { activityText, formatAgo, formatClock, shortSession } from './format.ts';
+import { OfficeIndicators } from './OfficeIndicators.tsx';
 import { activityMatches, filterOptions, groupAgents } from './grouping.ts';
 import { trapTabKey, useNow, useRestoreFocus, useStaleLive } from './hooks.ts';
 import { lookupMessage } from './messages.ts';
@@ -73,6 +74,7 @@ export function Sidebar({ mode, open, docked, onClose }: SidebarProps) {
         )}
       </div>
       {stale && <StaleHint className="border-b border-state-error/30 px-3 py-2" />}
+      <OfficeIndicators onPicked={docked ? undefined : onClose} />
       <Filters />
       {mode === 'live' && <p className="border-b border-ink-800 px-3 py-2 text-[10px] text-ink-400">Agentes ociosos podem descansar ou sair. As conversas ficam salvas.</p>}
       <div
@@ -133,7 +135,7 @@ function Filters() {
   const filters = useOfficeStore((s) => s.filters);
   const setFilters = useOfficeStore((s) => s.setFilters);
   const { projects, sessions } = useMemo(() => filterOptions(Object.values(agentsMap).filter(a => !archived.includes(a.projectName || '')), filters), [agentsMap, filters, archived]);
-  const active = !!(filters.project || filters.session || filters.status);
+  const active = !!(filters.project || filters.session || filters.status || filters.location);
   const select =
     'w-full min-w-0 truncate rounded-md border border-ink-700 bg-ink-850 px-2 py-1.5 font-mono text-xs text-ink-100 hover:border-ink-500';
 
@@ -165,7 +167,7 @@ function Filters() {
           ))}
         </select>
       </label>
-      <label className="col-span-2 min-w-0">
+      <label className="min-w-0">
         <span className="mb-1 block font-mono text-[10px] tracking-wide text-ink-400 uppercase">{t('app.filters.status')}</span>
         <select
           className={select}
@@ -180,10 +182,22 @@ function Filters() {
           ))}
         </select>
       </label>
+      <label className="min-w-0">
+        <span className="mb-1 block font-mono text-[10px] tracking-wide text-ink-400 uppercase">{t('app.filters.location')}</span>
+        <select
+          className={select}
+          value={filters.location ?? ''}
+          onChange={(e) => setFilters({ location: (e.target.value || null) as AgentLocationFilter | null })}
+        >
+          <option value="">{t('app.filters.all')}</option>
+          <option value="office">{t('app.filters.office')}</option>
+          <option value="home">{t('app.filters.home')}</option>
+        </select>
+      </label>
       {active && (
         <button
           type="button"
-          onClick={() => setFilters({ project: null, session: null, status: null })}
+          onClick={() => setFilters({ project: null, session: null, status: null, location: null })}
           className="col-span-2 justify-self-start font-mono text-[11px] text-brand hover:underline"
         >
           {t('app.filters.clear')}
@@ -212,7 +226,7 @@ function AgentsTab({ mode, onPicked }: { mode: DataMode; onPicked?: () => void }
         <p>{t('app.agents.noMatch')}</p>
         <button
           type="button"
-          onClick={() => setFilters({ project: null, session: null })}
+          onClick={() => setFilters({ project: null, session: null, status: null, location: null })}
           className="mt-2 font-mono text-xs text-brand hover:underline"
         >
           {t('app.filters.clear')}

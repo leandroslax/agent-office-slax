@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  SH_AGENTS, SH_AGENT_STATE_LABEL, SH_DEPARTMENTS, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_STATUS_LABEL, SH_TASK_STATUSES,
+  SH_AGENTS, SH_AGENT_STATE_LABEL, SH_DEFAULT_SETTINGS, SH_DEPARTMENTS, SH_MINIMUM_ANALYST_IDS, SH_MINIMUM_COORDINATOR_IDS, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_STATUS_LABEL, SH_TASK_STATUSES,
   shDepartment, shReports, shAgent,
   type SHAgentState, type SHAgentStatus, type SHDecision, type SHEvent, type SHProject, type SHState, type SHTask, type SHTaskStatus,
 } from '../../shared/software-house.ts';
@@ -351,6 +351,24 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
                 <div className="grid grid-cols-2 gap-2"><Stat label="Tokens" value={number(state.usage.tokens)} /><Stat label="Custo" value={state.usage.cost ? `US$ ${state.usage.cost.toFixed(2)}` : 'n/d'} /></div>
                 <div className="mt-3 space-y-1 text-xs">{Object.entries(state.usageByAgent).filter(([, value]) => value.tokens > 0).sort((a, b) => b[1].tokens - a[1].tokens).slice(0, 23).map(([agentId, value]) => <div key={agentId} className="flex items-center justify-between gap-2"><span className="text-ink-300">{shAgent(agentId)?.name || agentId}</span><span className="font-mono text-[11px] text-ink-500">{number(value.tokens)} tokens{value.cost ? ` · US$ ${value.cost.toFixed(2)}` : ''}</span></div>)}</div>
                 <p className="mt-3 text-[11px] text-ink-500">Custo em USD pode não estar preenchido pelo provedor; tokens são medidos quando a API os reporta.</p>
+              </section>
+              <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3">
+                <h3 className="mb-2 text-sm font-semibold text-ink-100">Equipe mínima permanente</h3>
+                <p className="mb-2 text-[11px] text-ink-500">1 coordenador + 2 analistas ficam sempre no escritório (10 mesas). Os demais começam em home office e executam normalmente; membros indisponíveis são substituídos automaticamente.</p>
+                <div className="space-y-2">
+                  {[
+                    { label: 'Coordenador', value: (state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam).coordinatorId, options: SH_MINIMUM_COORDINATOR_IDS, set: (value: string) => ({ ...(state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam), coordinatorId: value }) },
+                    ...[0, 1].map((index) => ({ label: `Analista ${index + 1}`, value: (state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam).analystIds[index] || '', options: SH_MINIMUM_ANALYST_IDS, set: (value: string) => { const current = [...(state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam).analystIds]; current[index] = value; return { ...(state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam), analystIds: current }; } })),
+                  ].map((field) => (
+                    <label key={field.label} className="flex items-center gap-2 text-xs text-ink-400">
+                      <span className="w-24 shrink-0">{field.label}</span>
+                      <select value={field.value} disabled={!!busy} onChange={(event) => { void run('minimumTeam', async () => { await updateSoftwareHouseSettings({ minimumTeam: field.set(event.target.value) }); }); }} className="min-w-0 flex-1 rounded border border-ink-600 bg-ink-900 px-2 py-1 text-ink-100">
+                        {field.options.map((id) => <option key={id} value={id}>{shAgent(id)?.name || id} — {shAgent(id)?.role || id}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] text-ink-500">Equipe em exercício: {(info?.agentStatuses || []).filter((agent) => agent.workplace === 'office').slice(0, 3).map((agent) => shAgent(agent.agentId)?.name || agent.agentId).join(', ') || '—'}. Os demais 20 permanecem em home office salvo escolha própria.</p>
               </section>
               <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3"><h3 className="mb-2 text-sm font-semibold text-ink-100">Controle do despacho</h3>
                 <div className="flex flex-wrap items-center gap-2"><button type="button" disabled={!!busy} onClick={() => { void run('pause', async () => { await updateSoftwareHouseSettings({ pauseDispatch: !state.settings.pauseDispatch }); }); }} className="rounded-lg border border-ink-600 px-3 py-2 text-xs text-ink-200 disabled:opacity-40">{state.settings.pauseDispatch ? 'Retomar despacho' : 'Pausar despacho'}</button>

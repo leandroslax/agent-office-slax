@@ -11,9 +11,9 @@ import { readBody } from './core/body.ts';
 import { headerValue, tokensEqual } from './core/security.ts';
 import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
 import {
-  SH_AGENTS, SH_DEFAULT_SETTINGS, SH_MCP_TOKEN_HEADER, SH_PHASES, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_QUEUE_TOOLS,
+  SH_AGENTS, SH_DEFAULT_SETTINGS, SH_MCP_TOKEN_HEADER, SH_MINIMUM_ANALYST_IDS, SH_MINIMUM_COORDINATOR_IDS, SH_PHASES, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_QUEUE_TOOLS,
   SH_STATUS_LABEL, SH_TASK_STATUSES,
-  SH_OFFICE_DESK_BY_AGENT, shAgent, shCanCreateFor, shCanValidate, shDepartment, shIsManagement,
+  shAgent, shCanCreateFor, shCanValidate, shDepartment,
   type SHAgentState, type SHAgentStatus, type SHApproval, type SHDecision, type SHEvidence, type SHMcpTool, type SHPhase,
   type SHProject, type SHState, type SHTask, type SHTaskStatus, type SHTestResult, type SoftwareHouseView,
   type SHSeedAgent,
@@ -85,6 +85,7 @@ export class SoftwareHouse {
   private statusCache = new Map<string, TickStatus>();
   private lastPromptAt = new Map<string, number>();
   private reviewPromptAt = new Map<string, number>();
+  private lastMinimumTeam = '';
   private lastUsageAt = 0;
 
   constructor(private readonly options: SoftwareHouseOptions) {
@@ -312,13 +313,22 @@ export class SoftwareHouse {
         if (typeof body.pauseDispatch === 'boolean') this.state.settings.pauseDispatch = body.pauseDispatch;
         if (typeof body.enabled === 'boolean') this.state.settings.enabled = body.enabled;
         if (typeof body.autoDeploy === 'boolean') this.state.settings.autoDeploy = body.autoDeploy;
+        if (body.minimumTeam !== undefined) {
+          const raw = obj(body.minimumTeam);
+          const coordinatorId = str(raw.coordinatorId, 64);
+          const analystIds = Array.isArray(raw.analystIds) ? [...new Set(raw.analystIds.map((id) => str(id, 64)))] : [];
+          if (!SH_MINIMUM_COORDINATOR_IDS.includes(coordinatorId)) throw new SHError(400, 'O coordenador da equipe mínima deve ser um gestor elegível.');
+          if (analystIds.length !== 2 || analystIds.some((id) => id === coordinatorId || !SH_MINIMUM_ANALYST_IDS.includes(id))) throw new SHError(400, 'A equipe mínima exige exatamente 2 analistas elegíveis e distintos.');
+          this.state.settings.minimumTeam = { coordinatorId, analystIds };
+          this.event('minimum_team.updated', 'Equipe mínima configurada pelo proprietário: ' + [coordinatorId, ...analystIds].map((id) => shAgent(id)?.name || id).join(', ') + '.', {});
+        }
         if (body.maxConcurrent !== undefined) {
           const value = Number(body.maxConcurrent);
           if (!Number.isFinite(value) || value < 1 || value > 8) throw new SHError(400, 'maxConcurrent deve ficar entre 1 e 8.');
           this.state.settings.maxConcurrent = Math.trunc(value);
         }
         this.save();
-        this.event('settings.updated', `${this.state.settings.pauseDispatch ? 'Despacho pausado pelo proprietário.' : 'Configuração operacional atualizada.'} Deploy automático: ${this.state.settings.autoDeploy ? 'ativado (autorização permanente de publicação)' : 'desativado'}.`);
+        this.event('settings.updated', `${this.state.settings.pauseDispatch ? 'Despacho pausado pelo proprietário.' : 'Configuração operacional atualizada.'} Deploy automático: ${this.state.settings.autoDeploy ? 'ativado (autorização permanente de publicação)' : 'desativado'}. Equipe mínima: ${this.minimumTeamIds().map((id) => shAgent(id)?.name || id).join(', ')}.`);
         this.requestTick();
         json(res, 200, { settings: this.state.settings }); return;
       }
@@ -364,16 +374,51 @@ export class SoftwareHouse {
     this.save();
   }
 
+  /** An employee is temporarily unavailable for the minimum team when its session is gone. */
+  private agentTemporarilyUnavailable(agentId: string): boolean {
+    const session = this.options.workbench.findEmployeeSession(agentId);
+    if (!session) return true;
+    const state = this.options.engine.snapshot().agents.find((agent) => agent.sessionId === session.id)?.state;
+    return state === 'error' || state === 'disconnected' || state === 'unknown';
+  }
+
   /**
-   * Workplace policy: management stays in the office; every other employee starts in
-   * home office and decides through softwarehouse_set_workplace when a desk is free.
+   * Permanent on-site minimum team: 1 coordinator + 2 analysts. Configured by the owner;
+   * unavailable members are substituted automatically from the same eligible pools.
+   */
+  private minimumTeamIds(): string[] {
+    const config = this.state.settings.minimumTeam || SH_DEFAULT_SETTINGS.minimumTeam;
+    const available = (id: string) => Boolean(shAgent(id)) && !this.agentTemporarilyUnavailable(id);
+    const coordinator = available(config.coordinatorId)
+      ? config.coordinatorId
+      : (SH_MINIMUM_COORDINATOR_IDS.find(available) || config.coordinatorId);
+    const analysts: string[] = [];
+    for (const id of config.analystIds) if (id !== coordinator && available(id) && !analysts.includes(id)) analysts.push(id);
+    for (const id of SH_MINIMUM_ANALYST_IDS) {
+      if (analysts.length >= 2) break;
+      if (id !== coordinator && available(id) && !analysts.includes(id)) analysts.push(id);
+    }
+    const team = [coordinator, ...analysts].slice(0, 3);
+    const signature = team.join(',');
+    if (this.lastMinimumTeam && signature !== this.lastMinimumTeam) {
+      this.event('minimum_team.updated', `Equipe mínima em exercício: ${team.map((id) => shAgent(id)?.name || id).join(', ')}.`, {});
+      this.save();
+    }
+    this.lastMinimumTeam = signature;
+    return team;
+  }
+
+  /**
+   * Workplace policy: the permanent minimum team stays on site; everyone else defaults to
+   * home office and may choose the office (up to the 10 desks) through set_workplace.
+   * Location is independent from the operational state.
    */
   private workplaceOf(agentId: string): 'office' | 'home' {
     const agent = shAgent(agentId);
     if (!agent) return 'home';
-    if (shIsManagement(agentId)) return 'office';
+    if (this.minimumTeamIds().includes(agentId)) return 'office';
     const chosen = this.state.workplaces?.[agentId];
-    return chosen === 'office' || chosen === 'home' ? chosen : agent.workplace;
+    return chosen === 'office' || chosen === 'home' ? chosen : 'home';
   }
 
   private officeAgents(): SHSeedAgent[] {
@@ -381,11 +426,11 @@ export class SoftwareHouse {
   }
 
   private deskFor(agentId: string): number {
+    const team = this.minimumTeamIds();
     const office = this.officeAgents();
-    const management = office.filter((agent) => shIsManagement(agent.id));
-    if (management.some((agent) => agent.id === agentId)) return SH_OFFICE_DESK_BY_AGENT[agentId] ?? 0;
-    const index = office.filter((agent) => !shIsManagement(agent.id)).findIndex((agent) => agent.id === agentId);
-    return index >= 0 ? management.length + index : -1;
+    const ordered = [...team, ...office.map((agent) => agent.id).filter((id) => !team.includes(id))];
+    const index = ordered.indexOf(agentId);
+    return index >= 0 && index < DESK_COUNT ? index : -1;
   }
 
   /** Ensure all 23 company employees have a persistent Workbench/OpenCode session. */
@@ -704,7 +749,7 @@ export class SoftwareHouse {
         ? `- Como gestor, se precisar de trabalho de especialistas, crie tarefas-filhas para seus subordinados diretos (${reports.join(', ')}) usando softwarehouse_create_task com parentId='${task.id}'. Não use o tool task nativo. Depois de criar as tarefas-filhas necessárias, encerre este turno imediatamente: não aguarde, não monitore e não chame get_state/update_task repetidamente. A orquestração reativará sua sessão quando as tarefas-filhas terminarem; só então revise as evidências e conclua a tarefa-mãe.`
         : `- Você não tem subordinados diretos. Execute o trabalho dentro do escopo ou registre o bloqueio; não crie tarefas para outras pessoas.`,
       `- Mantenha o trabalho no diretório do projeto indicado. O alvo de publicação registrado no projeto (repo/url) pode ser acessado somente em tarefa de deploy autorizada; outros diretórios externos, credenciais e segredos continuam proibidos.`,
-      `- Local de trabalho: ${shIsManagement(agent.id) ? 'você é agente de gestão e permanece no escritório 3D.' : 'seu local de trabalho é uma decisão sua. Use softwarehouse_set_workplace com office ou home; a gestão permanece no escritório e há até 5 vagas extras de escritório além dos gestores.'}`,
+      `- Local de trabalho: a equipe mínima permanente (1 coordenador + 2 analistas) fica no escritório 3D; os demais começam em home office e podem usar softwarehouse_set_workplace com office ou home (até 10 mesas). Localização e estado operacional são independentes: home office executa normalmente.`,
       `- Ao terminar, chame softwarehouse_complete_task com taskId='${task.id}', um resumo e evidências reais (arquivos, comandos, testes, links). O seu gestor valida; você não pode marcar a tarefa como done.`,
       `- Se estiver bloqueado, use softwarehouse_update_task com status='blocked' e blockedReason.`,
       `- Tarefas de publicação, ação destrutiva ou externa exigem softwarehouse_request_approval antes. Se o deploy automático estiver ativo (autorização permanente do proprietário), a aprovação de publicação é registrada automaticamente e você deve prosseguir até o deploy após os testes; não peça nova confirmação.`,
@@ -1041,8 +1086,8 @@ export class SoftwareHouse {
         const actor = this.actor(args);
         const workplace = str(args.workplace, 10);
         if (workplace !== 'office' && workplace !== 'home') throw new SHError(400, "Informe workplace 'office' ou 'home'.");
-        if (shIsManagement(actor.id)) {
-          if (workplace === 'home') throw new SHError(400, 'Agentes de gestão permanecem no escritório.');
+        if (this.minimumTeamIds().includes(actor.id)) {
+          if (workplace === 'home') throw new SHError(400, 'A equipe mínima permanente (1 coordenador + 2 analistas) permanece no escritório.');
           return { agent: actor.id, workplace: 'office', office: this.officeAgents().length, capacity: DESK_COUNT };
         }
         if (workplace === 'office' && this.workplaceOf(actor.id) !== 'office' && this.officeAgents().length >= DESK_COUNT) {

@@ -42,6 +42,10 @@ export const SH_MANAGEMENT_IDS = SH_AGENTS.filter((agent) => SH_AGENTS.some((ite
 export const shIsManagement = (id: string | undefined): boolean => Boolean(id && SH_MANAGEMENT_IDS.includes(id));
 export const SH_OFFICE_AGENT_IDS = SH_AGENTS.filter((agent) => agent.workplace === 'office').map((agent) => agent.id);
 export const SH_HOME_AGENT_IDS = SH_AGENTS.filter((agent) => agent.workplace === 'home').map((agent) => agent.id);
+/** Eligible coordinators for the permanent on-site minimum team (management, excluding the owner channel Alex). */
+export const SH_MINIMUM_COORDINATOR_IDS = SH_AGENTS.filter((agent) => shIsManagement(agent.id) && agent.id !== 'alex').map((agent) => agent.id);
+/** Eligible analysts for the permanent on-site minimum team (product/design and quality specialists). */
+export const SH_MINIMUM_ANALYST_IDS = SH_AGENTS.filter((agent) => !shIsManagement(agent.id) && ['product-design', 'quality-security'].includes(agent.department)).map((agent) => agent.id);
 export const shIsHomeOffice = (id: string | undefined): boolean => Boolean(shAgent(id)?.workplace === 'home');
 
 /** The ten on-site employees own the ten desks of the original office; home-office agents work remotely. */
@@ -141,6 +145,8 @@ export interface SHSettings {
   maxChildDepth: number; autoRetry: boolean; pauseDispatch: boolean;
   /** Standing owner authorization: publication approvals are recorded automatically. */
   autoDeploy: boolean;
+  /** Permanent on-site team: 1 coordinator + 2 analysts; others default to home office. */
+  minimumTeam: { coordinatorId: string; analystIds: string[] };
 }
 
 export interface SHState {
@@ -155,6 +161,7 @@ export interface SHState {
 export const SH_DEFAULT_SETTINGS: SHSettings = {
   enabled: true, maxConcurrent: 2, maxAttempts: 2, taskTimeoutMs: 15 * 60 * 1000, maxTasksPerProject: 500,
   maxChildDepth: 6, autoRetry: true, pauseDispatch: false, autoDeploy: true,
+  minimumTeam: { coordinatorId: 'marina', analystIds: ['camila', 'isabela'] },
 };
 
 export interface SHAgentStatus {
