@@ -435,6 +435,19 @@ describe('Software House operations', () => {
     expect(state.tasks.find((item) => item.id === task.id)?.progress).toBe(100);
   });
 
+  it('lets the owner conclude the project, cancelling open tasks and recording the pending QA', async () => {
+    const project = await makeProject();
+    const qa = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA amplo do proprietário' });
+    const response = await owner(`projects/${project.id}/deliver`, {});
+    expect(response.status).toBe(200);
+    const body = response.json<{ status: string; delivery?: { deployStatus: string; pending: string[] } }>();
+    expect(body.status).toBe('completed');
+    expect(body.delivery?.pending.some((item) => item.includes('QA amplo do proprietário'))).toBe(true);
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[]; events: { type: string }[] } }>().state;
+    expect(state.tasks.find((item) => item.id === qa.id)?.status).toBe('cancelled');
+    expect(state.events.some((event) => event.type === 'project.delivery')).toBe(true);
+  });
+
   it('lets the owner retry a blocked task with one extra attempt and clears the block', async () => {
     const project = await makeProject();
     const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA bloqueado para retomar' });

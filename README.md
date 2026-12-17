@@ -78,6 +78,7 @@ This fork turns the office into a **virtual software company**. The original hoo
 - **Persistent permissions and Autonomous Mode:** the permission card offers Allow once, Always allow this operation, All authorized operations of this project, All authorized operations of the Software House, Allow everything (legacy full access) and Deny. Persistent grants live in `permissions.json` on the host, survive restarts/new sessions, and can be revoked in the dashboard. Autonomous Mode auto-answers only what is covered by a persistent grant; destructive/sensitive operations (sudo, rm -rf, credentials, external access, system directories) are never covered by broad project/Software House grants. Legacy full access remains a separate, explicit authorization, but it no longer covers destructive/sensitive operations except an authorized deploy task.
 - **Operational recovery:** exponential backoff (30s → 60s → 120s…, capped at 10 min), per-task checkpoint, resume in the same persistent session, recovery of interrupted tasks after restart, duplicate prevention, urgency/critical-path priority, adaptive concurrency (reduces on recent provider failures), redistribution to an available peer and handling of NVIDIA/OpenCode failures.
 - **Blocked-child escalation (`.26`):** when a child task is blocked (e.g. timeout after using all attempts), the system prompts the direct manager with the task, reason and options (reopen with checkpoint, split, cancel/recreate or redistribute) instead of leaving the whole chain parked. The owner can tune **Attempts** and **Timeout** in Software House → Resources; very large tasks should be split.
+- **Owner delivery and proportional QA (`.42`):** “Concluir entrega” closes the project, cancels open tasks, verifies the URL and records QA as pending; QA guidance is now proportional (build/assets/URL/acceptance, no Playwright/screenshots/accessibility beyond the request).
 - **Real progress (`.41`):** agents report 0–100 via `update_task` (progress); without a report, leaves use a state estimate: in progress 50%, review 90%, done 100%. A running QA no longer stays at 0%.
 - **Card progress (`.40`):** each task shows a progress bar and percentage; parents use completed children (e.g. 1/4 → 25%) and leaves use 100% done / 0% in progress.
 - **More attempts (`.39`):** the Attempts selector goes from 1 to 10; resuming a blocked task sets its limit to the highest of task limit, attempt+1 and the configured value (previously it only added +1).
@@ -111,8 +112,8 @@ Projects worked in this fork include **Service Desk SLAX**, **Site Legal** and *
 
 ### Current state
 
-- Release: `agent-office-3d:software-house-20261217.41` (`.22`).
-- `npm run check`: **508 passing tests, 2 skipped** at the `.41` baseline, including dedicated tests for orchestration, permissions/autonomous mode, recovery/backoff/checkpoint, minimum team, location/state filters, clickable indicators, delivery and deploy authorization.
+- Release: `agent-office-3d:software-house-20261217.42` (`.22`).
+- `npm run check`: **509 passing tests, 2 skipped** at the `.42` baseline, including dedicated tests for orchestration, permissions/autonomous mode, recovery/backoff/checkpoint, minimum team, location/state filters, clickable indicators, delivery and deploy authorization.
 - Known limits: the AI Software House needs the OpenCode/NVIDIA runner and host state; it is not a static browser demo. Deploy automation can be disabled by the owner; the deployment target must be registered per project. The fork is private.
 
 ## What's new in v0.2

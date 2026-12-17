@@ -5,7 +5,7 @@ import {
   type SHAgentState, type SHAgentStatus, type SHDecision, type SHEvent, type SHProject, type SHState, type SHTask, type SHTaskStatus,
 } from '../../shared/software-house.ts';
 import {
-  abortSoftwareHouseTask, decideSoftwareHouseApproval, fetchSoftwareHouse, openAlexChat, retrySoftwareHouseTask, updateSoftwareHouseSettings,
+  abortSoftwareHouseTask, decideSoftwareHouseApproval, deliverSoftwareHouseProject, fetchSoftwareHouse, openAlexChat, retrySoftwareHouseTask, updateSoftwareHouseSettings,
   type SoftwareHouseInfo,
 } from '../data/software-house.ts';
 import { getWorkbenchInfo, getWorkbenchPermissions, updateWorkbenchPermissions } from '../data/workbench.ts';
@@ -178,6 +178,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
       {project.restart && <div>Reiniciar: <code className="text-brand-300">{project.restart}</code></div>}
     </div>
     {project.notes && <p className="mt-2 whitespace-pre-wrap text-ink-400">{project.notes}</p>}
+    {(project.status === 'active' || project.status === 'paused') && <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-ink-700 bg-ink-900/40 p-2"><span className="text-[11px] text-ink-400">Encerrar agora, cancelar tarefas abertas e registrar a entrega?</span><button type="button" disabled={!!busy} onClick={() => { if (window.confirm('Concluir a entrega agora? As tarefas abertas serão canceladas e o QA pendente ficará registrado.')) { void run('deliver', async () => { await deliverSoftwareHouseProject(project.id); }); } }} className="shrink-0 rounded-lg border border-state-done/60 px-3 py-1.5 text-[11px] text-state-done disabled:opacity-40">{busy === 'deliver' ? 'Concluindo…' : 'Concluir entrega'}</button></div>}
     {project.delivery && <div className="mt-3 rounded-lg border border-state-done/30 bg-state-done/5 p-2">
       <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-state-done">Entrega registrada</strong><span className="font-mono text-[10px] text-ink-500">{when(project.delivery.at)}</span></div>
       <p className="mt-1 whitespace-pre-wrap text-ink-300">{project.delivery.summary}</p>

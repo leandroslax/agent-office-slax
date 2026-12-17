@@ -1,5 +1,13 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Entrega pelo proprietário e QA proporcional — 17/12/2026 (`.42`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.42`.
+- Botão “Concluir entrega” no projeto: cancela tarefas abertas, aborta sessões em execução, marca `completed`, verifica a URL e registra `delivery` com pendências/QA.
+- `buildDelivery` verifica a URL mesmo sem tarefa de deploy; `published` se responder 2xx/3xx.
+- QA proporcional no prompt: build/assets/URL/critérios; sem Playwright/screenshots/acessibilidade/meta além do pedido.
+- **Validação:** 509 testes aprovados, 2 ignorados; imagem `.42` saudável.
+
 ## Progresso real — 17/12/2026 (`.41`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.41`.

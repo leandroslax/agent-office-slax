@@ -504,6 +504,10 @@ export class SoftwareHouse {
       if (retryRoute) {
         json(res, 200, this.resumeTask(retryRoute[1])); return;
       }
+      const deliverRoute = /^\/api\/software-house\/projects\/([A-Za-z0-9_-]+)\/deliver$/.exec(pathname);
+      if (deliverRoute) {
+        json(res, 200, await this.deliverProjectOwner(deliverRoute[1])); return;
+      }
       if (pathname === '/api/software-house/settings') {
         if (typeof body.pauseDispatch === 'boolean') this.state.settings.pauseDispatch = body.pauseDispatch;
         if (typeof body.enabled === 'boolean') this.state.settings.enabled = body.enabled;
@@ -608,6 +612,30 @@ export class SoftwareHouse {
     this.event('task.owner_retry', `${task.title} retomada pelo proprietário (limite de ${task.maxAttempts} tentativas).`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
     this.save(); this.requestTick();
     return task;
+  }
+
+  /**
+   * Owner-authorized delivery: close the project now, cancelling every open task and
+   * recording the real deploy/QA status. The owner decides when QA is no longer a gate.
+   */
+  private async deliverProjectOwner(projectId: string): Promise<SHProject> {
+    const project = this.project(projectId);
+    if (project.status === 'archived') throw new SHError(409, 'Restaure o projeto antes de entregar.');
+    const open = this.state.tasks.filter((task) => task.projectId === project.id && !['done', 'cancelled'].includes(task.status));
+    for (const task of open) {
+      if (task.status === 'in_progress') {
+        const session = this.options.workbench.findEmployeeSession(task.assigneeId);
+        if (session) { try { await this.options.workbench.abortEmployee(session.id); } catch { /* already idle */ } }
+      }
+      task.status = 'cancelled';
+      task.blockedReason = 'Encerrada pela entrega autorizada pelo proprietário.';
+      task.updatedAt = this.now();
+    }
+    project.status = 'completed'; project.updatedAt = this.now();
+    project.delivery = await this.buildDelivery(project);
+    this.event('project.delivery', `Projeto ${project.title} entregue pelo proprietário; site: ${project.url || 'não informado'} (deploy: ${project.delivery.deployStatus}); tarefas abertas encerradas.`, { projectId: project.id, data: { approval: 'owner', openTasks: open.length } });
+    this.save(); this.requestTick();
+    return project;
   }
 
   private async abortTask(taskId: string) {
@@ -1138,7 +1166,7 @@ export class SoftwareHouse {
     const done = tasks.filter((task) => task.status === 'done');
     const deployTasks = tasks.filter((task) => task.phase === 'deploy' && task.status === 'done');
     let deployStatus: SHProjectDelivery['deployStatus'] = 'not_deployed';
-    if (project.url) deployStatus = deployTasks.length ? (await this.verifyPublishedUrl(project.url) ? 'published' : 'unknown') : 'not_deployed';
+    if (project.url) deployStatus = await this.verifyPublishedUrl(project.url) ? 'published' : deployTasks.length ? 'unknown' : 'not_deployed';
     else if (deployTasks.length) deployStatus = 'unknown';
     const pending = [
       ...(project.tests || []).filter((test) => test.result !== 'passed').map((test) => `Teste ${test.result}: ${test.summary}`),
@@ -1198,6 +1226,7 @@ export class SoftwareHouse {
       `- Ao terminar, chame softwarehouse_complete_task com taskId='${task.id}', um resumo e evidências reais (arquivos, comandos, testes, links). O seu gestor valida; você não pode marcar a tarefa como done.`,
       `- Se estiver bloqueado, use softwarehouse_update_task com status='blocked' e blockedReason.`,
       `- Informe seu progresso real (0-100) com softwarehouse_update_task (progress) a cada marco; complete_task implica 100. Sem informe confiável, use o checkpoint.`,
+      `- QA proporcional: valide build, assets/arquivos, URL publicada e critérios de aceite. Não exija Playwright, screenshots, acessibilidade ou meta tags além do que o projeto pediu. Se o QA for grande, divida desde o início e cancele a tarefa original.`,
       `- Tarefas de publicação, ação destrutiva ou externa exigem softwarehouse_request_approval antes. Se o deploy automático estiver ativo (autorização permanente do proprietário), a aprovação de publicação é registrada automaticamente e você deve prosseguir até o deploy após os testes; não peça nova confirmação.`,
       `- Responda em português do Brasil, de forma breve e verificável.`,
     ];
