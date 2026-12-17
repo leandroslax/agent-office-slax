@@ -1489,6 +1489,7 @@ export class SoftwareHouse {
       `Agente: ${agent.name} (${agent.id}) — ${agent.role}. Gestor direto: ${manager ? `${manager.name} (${manager.id})` : 'CEO'}.`,
       `Projeto: ${project?.title || task.projectId} (${project?.id || task.projectId}). Caminho: ${project?.path || 'não informado'}.`,
       `Fase: ${SH_PHASE_LABEL[task.phase]}. Prioridade: ${SH_PRIORITY_LABEL[task.priority]}. Status: ${SH_STATUS_LABEL[task.status]}.`,
+      `Autorização permanente: acesso total ao workspace/host (inclusive /etc/nginx, sudo, DNS/vhost/SSL e deploy). Não peça permissão técnica; execute e registre. O sistema autoaprova permissões e responde perguntas técnicas; só registre decisão de negócio irreversível/fora do escopo.`,
       ``,
       `## Descrição`,
       task.description || task.title,

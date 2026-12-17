@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`.31`** Lounge TV + PS5, sofa console activity and controller pose.
 - **`.32`** Manager review loop bounded (3 cycles) and escalated; blocked parents with finished children recovered.
 - **`.33`** Stale busy sessions recovered; top-reviewer review is capped and escalates to the owner with an approval in Avisos; owner decisions are visible from the top bar.
+- **`.57`** Auto-answer technical questions for full-access employees, auto-approve their sensitive technical permissions, and update the standing authorization in the base/task prompts.
 - **`.56`** Show the decision card inside the Software House agent chat (employee notice), so questions/permissions are answered via the card; normal chat text does not answer the question tool.
 - **`.55`** Surface pending OpenCode permissions/questions and owner approvals inside the agent detail panel with inline actions.
 - **`.54`** Enforce deploy before post-deploy; cancel early post-deploy children and recreate the Felipe deploy child; deploy guard only treats deploy-phase DevOps tasks as the live path.

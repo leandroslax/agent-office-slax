@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Autonomia permanente dos agentes — 17/12/2026 (`.57`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.57`.
+- Workbench: para sessões `employee` com `fullAccess`, perguntas técnicas são respondidas automaticamente (opção afirmativa ou “Sim, pode prosseguir”) e permissões sensíveis técnicas são autoaprovadas; a auditoria registra `QuestionAutoAnswered`.
+- Prompt-base e `taskPrompt`: acesso total/autorização permanente; não pedir permissão técnica; não usar `question` para isso.
+- **Validação:** 524 testes aprovados, 2 ignorados; imagem `.57` saudável.
+
 ## Decisão também no chat do agente — 17/12/2026 (`.56`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.56`.

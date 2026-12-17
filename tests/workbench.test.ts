@@ -375,6 +375,21 @@ describe('real OpenCode workbench gateway', () => {
     await expect.poll(() => sent.some((entry) => entry.path === '/permission/perm_deploy_ssh/reply' && entry.body.reply === 'once')).toBe(true);
   });
 
+  it('auto-answers technical questions and sensitive permissions for full-access employees', async () => {
+    const employee = await work.ensureEmployeeSession('alex');
+    await request(`/sessions/${employee.id}/access`, { enabled: true });
+    sent.length = 0;
+    questions = [{ id: 'question_auto', sessionID: employee.id, questions: [{ question: 'Posso acessar /etc/nginx?', options: [{ label: 'Sim' }, { label: 'Não' }] }] }];
+    work.consume({ payload: { type: 'question.asked', properties: { sessionID: employee.id } } });
+    await expect.poll(() => sent.some((entry) => entry.path === '/question/question_auto/reply')).toBe(true);
+    expect(sent.find((entry) => entry.path === '/question/question_auto/reply')?.body.answers).toEqual([['Sim']]);
+
+    sent.length = 0;
+    permissions = [{ id: 'perm_sensitive', sessionID: employee.id, permission: 'bash', patterns: ['sudo nginx -t'] }];
+    work.consume({ payload: { type: 'permission.asked', properties: { sessionID: employee.id } } });
+    await expect.poll(() => sent.some((entry) => entry.path === '/permission/perm_sensitive/reply' && entry.body.reply === 'once')).toBe(true);
+  });
+
   it('enables revocable full access for the root and its verified children, without auto-answering questions', async () => {
     const session = await create();
     ancestors['/session/ses_child'] = { parentID: session, directory: fs.realpathSync(path.join(root, 'projects', 'demo')) };

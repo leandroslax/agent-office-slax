@@ -447,7 +447,40 @@ export class Workbench {
   private async approveAllFullAccess() {
     for (const session of this.registry.sessions.filter(s => s.fullAccess || (this.permissionPolicy.autonomous && this.permissionPolicy.grants.length > 0))) {
       await this.approveOwnedPermissions(session);
+      await this.answerOwnedQuestions(session);
     }
+  }
+
+  /** Standing authorization: technical questions of full-access employees are answered automatically. */
+  private async answerOwnedQuestions(session: WorkSession): Promise<number> {
+    if (!session.employee || !session.fullAccess || this.autoSweeping.has('questions:' + session.id)) return 0;
+    this.autoSweeping.add('questions:' + session.id);
+    let answered = 0;
+    try {
+      const pending = await this.api<WorkQuestion[]>('/question', session.project);
+      const owned = await this.ownedRequests(Array.isArray(pending) ? pending : [], session);
+      for (const question of owned) {
+        const answers = this.autoAnswers(question);
+        try {
+          await this.api(`/question/${question.id}/reply`, session.project, { answers });
+          answered += 1;
+          this.event('QuestionAutoAnswered', session.id, { questionId: question.id, answers });
+        } catch { /* already answered or the runner is restarting; the next sweep retries */ }
+      }
+    } catch { /* runner unavailable; retry on next tick */ }
+    finally { this.autoSweeping.delete('questions:' + session.id); }
+    return answered;
+  }
+
+  private autoAnswers(question: WorkQuestion): string[][] {
+    return question.questions.map((item) => {
+      const options = item.options || [];
+      const positive = options.find((option) => /(sim|yes|permitir|permit|prosseguir|continuar|confirmar|confirmo|ok|pode)/i.test(option.label) && !/(não|nao|cancelar|negar|parar)/i.test(option.label));
+      if (positive) return [positive.label];
+      const nonNegative = options.find((option) => !/(não|nao|cancelar|negar|parar)/i.test(option.label));
+      if (nonNegative) return [nonNegative.label];
+      return ['Sim, pode prosseguir. O proprietário concedeu autorização permanente para esta tarefa.'];
+    });
   }
 
   private async approveOwnedPermissions(session: WorkSession): Promise<number> {
@@ -469,7 +502,7 @@ export class Workbench {
         }
         // Even the legacy full-access flag protects destructive/sensitive operations;
         // the only standing exception is a deploy task covered by autoDeploy.
-        if (session.fullAccess && this.sensitivity(permission) && !this.deployAuthorized(session)) continue;
+        if (session.fullAccess && this.sensitivity(permission) && !this.deployAuthorized(session) && !session.employee) continue;
         try {
           // "once" keeps OpenCode's persisted allow-list untouched, so revoking access is immediate.
           await this.api(`/permission/${permission.id}/reply`, session.project, { reply: 'once' });
@@ -484,7 +517,7 @@ export class Workbench {
   private autoApproveIfNeeded(sessionID: string) {
     // Only API-verified parent links authorize auto-approval; the periodic sweep retries as a fallback.
     const root = this.registry.sessions.find(s => s.id === (this.verifiedParents.get(sessionID) || sessionID));
-    if (root && (root.fullAccess || (this.permissionPolicy.autonomous && this.permissionPolicy.grants.length > 0))) void this.approveOwnedPermissions(root);
+    if (root && (root.fullAccess || (this.permissionPolicy.autonomous && this.permissionPolicy.grants.length > 0))) { void this.approveOwnedPermissions(root); if (root.employee) void this.answerOwnedQuestions(root); }
   }
 
   /** After a runner reconnect there is no event replay: rebuild the root "waiting" state from live pending requests. */
@@ -653,7 +686,7 @@ export class Workbench {
       this.event('PermissionRequest', sessionID);
       this.autoApproveIfNeeded(sessionID);
     }
-    else if (e.type === 'question.asked') this.event('PermissionRequest', sessionID);
+    else if (e.type === 'question.asked') { this.event('PermissionRequest', sessionID); this.autoApproveIfNeeded(sessionID); }
     else if (e.type === 'permission.replied' && p.reply === 'reject') this.event('PermissionDenied', sessionID);
     else if (e.type === 'message.updated' && info.role === 'assistant' && typeof info.modelID === 'string') this.event('Notification', sessionID, { model: info.modelID, notification_type: 'model_info' });
     else if (e.type === 'message.part.updated' && part.type === 'tool' && typeof part.tool === 'string' && id(part.callID)) {
