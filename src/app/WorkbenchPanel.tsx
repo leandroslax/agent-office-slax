@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import type { WorkbenchInfo, WorkConversation, WorkSession } from '../../shared/workbench.ts';
 import { subscribeWorkbenchSession, workbenchRequest } from '../data/workbench.ts';
 import { TEAM } from '../../shared/team.ts';
+import { SOFTWARE_HOUSE_PROJECT } from '../../shared/software-house.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore, type ChatMessage } from '../state/store.ts';
 import { IconClose, IconPlus, IconSidebar } from './icons.tsx';
@@ -66,6 +67,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
   const pt = useOfficeStore((s) => s.settings.locale === 'pt-BR');
   const t = useT();
   const label = (a: string, b: string) => pt ? a : b;
+  const projectTitle = (name: string) => name === SOFTWARE_HOUSE_PROJECT ? 'AI Software House' : name;
   const [info, setInfo] = useState<WorkbenchInfo>({ enabled: true });
   const [project, setProject] = useState('');
   const [selected, setSelected] = useState('');
@@ -106,7 +108,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
       setInfo(value);
       let saved = '';
       try { saved = localStorage.getItem('office-workbench-session') || ''; } catch { /* private mode */ }
-      const sorted = [...(value.sessions || [])].filter(s => !value.projects?.find(p => p.name === s.project)?.archivedAt || s.id === initialSessionId).sort((a, b) => b.createdAt - a.createdAt);
+      const sorted = [...(value.sessions || [])].filter(s => !s.hidden && (!value.projects?.find(p => p.name === s.project)?.archivedAt || s.id === initialSessionId)).sort((a, b) => b.createdAt - a.createdAt);
       const target = (initialSessionId && sorted.find((s) => s.id === initialSessionId))
         || (saved ? sorted.find((s) => s.id === saved) : undefined)
         || sorted[0];
@@ -232,7 +234,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
     });
   }
   const projectSessions = useMemo(
-    () => [...(info.sessions || [])].filter((s) => s.project === project).sort((a, b) => b.createdAt - a.createdAt),
+    () => [...(info.sessions || [])].filter((s) => s.project === project && !s.hidden).sort((a, b) => b.createdAt - a.createdAt),
     [info.sessions, project],
   );
   const sessions = useMemo(() => {
@@ -240,6 +242,8 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
     return query ? projectSessions.filter((s) => s.title.toLowerCase().includes(query)) : projectSessions;
   }, [projectSessions, sessionQuery]);
   const currentSession = info.sessions?.find((s) => s.id === selected);
+  const houseProject = project === SOFTWARE_HOUSE_PROJECT;
+  const isExecutive = conversation?.session.employee === true;
 
   const pendingPermissions = conversation?.permissions ?? [];
   const pendingQuestions = conversation?.questions ?? [];
@@ -304,7 +308,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
   function send(event?: FormEvent) {
     event?.preventDefault();
     const message = draft.trim();
-    if (archived || !message || !project || !info.token || sending || working || (!!selected && !conversation)) return;
+    if (archived || !message || !project || !info.token || sending || working || (houseProject && !selected) || (!!selected && !conversation)) return;
     void perform(async () => {
       const sessionID = selected || (await createSession()).id;
       await api(`/sessions/${sessionID}/messages`, info.token, { message, agent });
@@ -366,7 +370,11 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
     });
   };
 
-  const suggestions = [
+  const suggestions = isExecutive ? [
+    label('Qual é o estado real dos projetos, tarefas e agentes?', 'What is the real state of projects, tasks and agents?'),
+    label('Quais são os bloqueios e as aprovações pendentes?', 'What are the blockers and pending approvals?'),
+    label('Quais decisões, testes e entregas foram registrados?', 'Which decisions, tests and deliverables were recorded?'),
+  ] : houseProject ? [] : [
     label('Criar uma página inicial simples e explicar como testar.', 'Build a simple homepage and explain how to test it.'),
     label('Analisar os arquivos deste projeto e apontar melhorias.', 'Review this project’s files and point out improvements.'),
     label('Rodar os testes e corrigir os erros.', 'Run the tests and fix failing checks.'),
@@ -384,7 +392,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
     messageNodes.push(<WorkMessageView key={message.id} message={message} agentName="OpenCode" />);
   }
 
-  const canSend = !archived && !!project && !!info.token && !!draft.trim() && !sending && !working && (!selected || !!conversation);
+  const canSend = !archived && !!project && !!info.token && !!draft.trim() && !sending && !working && !(houseProject && !selected) && (!selected || !!conversation);
   const runStatus = (value: string) => value === 'retry' ? label('Aguardando NVIDIA', 'Waiting for NVIDIA') : value === 'busy' ? label('Trabalhando', 'Working') : label('Ocioso', 'Idle');
 
   return (
@@ -401,7 +409,8 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
             <h2 id="workbench-title" className="truncate font-semibold text-ink-100">{currentSession?.title || label('Chat de trabalho', 'Work chat')}</h2>
             <p className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-xs text-ink-400">
               <span>OpenCode</span><span className="text-ink-500">·</span><span>NVIDIA</span>
-              {project && <><span className="text-ink-500">·</span><span className="truncate">{project}</span></>}
+              {project && <><span className="text-ink-500">·</span><span className="truncate">{projectTitle(project)}</span></>}
+              {isExecutive && <><span className="text-ink-500">·</span><span className="text-brand-300">Diretoria</span></>}
             </p>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-ink-300 transition-colors hover:bg-ink-700 hover:text-ink-100" aria-label={label('Fechar', 'Close')} title={label('Fechar (Esc)', 'Close (Esc)')}>
@@ -430,19 +439,23 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
               </button>
             </div>
 
-            <details className="mb-3 rounded-lg border border-ink-700 p-2 text-xs"><summary className="cursor-pointer text-brand-300">{label('Como a equipe está organizada', 'How the team is organized')}</summary><p className="my-2 text-ink-300">{label('Use a Central de projetos no topo para prioridades e escopo. Cada projeto tem sua coordenação técnica; especialistas aparecem quando acionados.', 'Use the Projects hub above for scope and priorities. Each project has technical coordination; specialists appear when needed.')}</p><ul className="space-y-2">{TEAM.map(role => <li key={role.id}><strong>{role.title}</strong><p className="text-ink-400">{role.description}</p></li>)}</ul></details>
+            {isExecutive ? (
+              <details className="mb-3 rounded-lg border border-brand-400/30 bg-brand-400/5 p-2 text-xs"><summary className="cursor-pointer text-brand-200">{label('Você está falando com Alex', 'You are talking to Alex')}</summary><p className="my-2 text-ink-300">{label('Alex é o Diretor Executivo e o único canal oficial do proprietário com a AI Software House. Ele consulta o estado real pelo MCP, recebe solicitações e encaminha o trabalho para Marina e os coordenadores.', 'Alex is the executive director and the owner’s only official channel to the AI Software House. Alex reads real state through MCP, receives requests and routes work to Marina and the coordinators.')}</p><p className="text-ink-400">{label('O quadro completo de 23 agentes, projetos, tarefas, decisões, aprovações e entregas fica no painel Software House no topo.', 'The full board of 23 agents, projects, tasks, decisions, approvals and deliverables is in the Software House panel above.')}</p></details>
+            ) : (
+              <details className="mb-3 rounded-lg border border-ink-700 p-2 text-xs"><summary className="cursor-pointer text-brand-300">{label('Como a equipe está organizada', 'How the team is organized')}</summary><p className="my-2 text-ink-300">{label('Use a Central de projetos no topo para produto, escopo e prioridades. A empresa completa (23 agentes, backlog, aprovações e entregas) fica no Software House. Cada projeto também tem sua coordenação técnica; especialistas aparecem quando acionados.', 'Use Central de projetos above for product, scope and priorities. The full company (23 agents, backlog, approvals and deliverables) is in Software House. Each project also has technical coordination; specialists appear when needed.')}</p><ul className="space-y-2">{TEAM.map(role => <li key={role.id}><strong>{role.title}</strong><p className="text-ink-400">{role.description}</p></li>)}</ul></details>
+            )}
             <label htmlFor="work-project" className="text-[11px] text-ink-400">{label('Projeto', 'Project')}</label>
             <select id="work-project" value={project} className={field} disabled={sending} onChange={(event) => selectProject(event.target.value)}>
               <option value="">{label('Selecione um projeto', 'Select a project')}</option>
-              {info.projects?.filter(p => showArchived || !p.archivedAt || p.name === project).map((p) => <option key={p.name} value={p.name}>{p.name}{p.archivedAt ? ' (arquivado)' : ''}</option>)}
+              {info.projects?.filter(p => showArchived || !p.archivedAt || p.name === project).map((p) => <option key={p.name} value={p.name}>{projectTitle(p.name)}{p.archivedAt ? ' (arquivado)' : ''}</option>)}
             </select>
 
             <label className="mt-2 flex gap-2 text-xs text-ink-300"><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} />{label('Mostrar arquivados', 'Show archived')}</label>
-            {project && <button type="button" className={button + ' mt-2 w-full'} disabled={sending} onClick={() => { void archiveProject(); }}>{archived ? label('Restaurar projeto', 'Restore project') : label('Arquivar projeto concluído', 'Archive completed project')}</button>}
+            {project && !houseProject && <button type="button" className={button + ' mt-2 w-full'} disabled={sending} onClick={() => { void archiveProject(); }}>{archived ? label('Restaurar projeto', 'Restore project') : label('Arquivar projeto concluído', 'Archive completed project')}</button>}
             {archived && <p className="mt-2 text-xs text-ink-300">{label('Histórico preservado. Restaure para enviar novos pedidos.', 'History preserved. Restore to send new requests.')}</p>}
-            <button type="button" className={button + ' mt-2 flex w-full items-center justify-center gap-1.5'} disabled={!project || archived || sending} onClick={newConversation}>
+            {!houseProject && <button type="button" className={button + ' mt-2 flex w-full items-center justify-center gap-1.5'} disabled={!project || archived || sending} onClick={newConversation}>
               <IconPlus size={14} />{label('Nova conversa', 'New conversation')}
-            </button>
+            </button>}
 
             {projectSessions.length > 0 && (
               <input
@@ -552,8 +565,8 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
 
                   {project && (!selected || conversation) && !hasMessages && !loadingConversation && (
                     <div className="mx-auto max-w-lg py-8 text-center">
-                      <p className="text-base font-medium text-ink-100">{label('O que vamos construir?', 'What shall we build?')}</p>
-                      <p className="mt-2 text-sm leading-relaxed text-ink-400">{label('Descreva o pedido. Use Planejar para discutir ou Executar para alterar arquivos e rodar ferramentas.', 'Describe the task. Use Plan to discuss or Build to change files and run tools.')}</p>
+                      <p className="text-base font-medium text-ink-100">{isExecutive ? label('Pergunte a Alex', 'Ask Alex') : houseProject ? label('Canal executivo com Alex', 'Executive channel with Alex') : label('O que vamos construir?', 'What shall we build?')}</p>
+                      <p className="mt-2 text-sm leading-relaxed text-ink-400">{isExecutive ? label('Alex consulta o estado real da Software House antes de responder. Peça status, prioridades, decisões, custos, links ou uma nova entrega.', 'Alex reads the real Software House state before answering. Ask for status, priorities, decisions, costs, links or a new delivery.') : houseProject ? label('A conversa de Alex está sendo preparada. Abra o chat pelo painel Software House no topo ou selecione a conversa de Alex na lista lateral.', 'Alex’s conversation is being prepared. Open the chat from the Software House panel above or select Alex’s conversation in the side list.') : label('Descreva o pedido. Use Planejar para discutir ou Executar para alterar arquivos e rodar ferramentas.', 'Describe the task. Use Plan to discuss or Build to change files and run tools.')}</p>
                       <div className="mt-5 space-y-2 text-left">
                         {suggestions.map((suggestion) => (
                           <button
@@ -628,26 +641,30 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
                     onChange={(event) => setDraft(event.target.value.slice(0, 16000))}
                     onKeyDown={onDraftKeyDown}
                     maxLength={16000}
-                    disabled={!project || archived || sending}
-                    placeholder={project ? label('Mensagem para o OpenCode…', 'Message OpenCode…') : label('Crie ou selecione um projeto primeiro.', 'Create or select a project first.')}
-                    aria-label={label('Mensagem para o OpenCode', 'Message for OpenCode')}
+                    disabled={!project || archived || sending || (houseProject && !selected)}
+                    placeholder={isExecutive ? label('Pergunte a Alex…', 'Ask Alex…') : houseProject ? label('Selecione a conversa de Alex…', 'Select Alex’s conversation…') : project ? label('Mensagem para o OpenCode…', 'Message OpenCode…') : label('Crie ou selecione um projeto primeiro.', 'Create or select a project first.')}
+                    aria-label={isExecutive ? label('Mensagem para Alex', 'Message for Alex') : label('Mensagem para o OpenCode', 'Message for OpenCode')}
                     className="max-h-56 min-h-[44px] w-full resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm leading-relaxed text-ink-100 outline-none placeholder:text-ink-500 disabled:opacity-50"
                   />
                   <div className="flex flex-wrap items-center gap-2 px-1 pt-1.5">
-                    <div className="inline-flex rounded-lg border border-ink-700 bg-ink-900 p-0.5" role="group" aria-label={t('chat.mode.label')}>
-                      {(['build', 'plan'] as const).map((value) => (
-                        <button
-                          key={value}
-                          type="button"
-                          aria-pressed={agent === value}
-                          disabled={!project || sending || working}
-                          onClick={() => setAgent(value)}
-                          className={cx('rounded-md px-2.5 py-1 text-xs transition-colors disabled:opacity-40', agent === value ? 'bg-brand-400/20 text-brand-200' : 'text-ink-400 hover:text-ink-200')}
-                        >
-                          {value === 'build' && conversation?.session.agent === 'projetos' ? label('Analisar com Projetos', 'Analyze with Projects') : t(`chat.mode.${value}`)}
-                        </button>
-                      ))}
-                    </div>
+                    {isExecutive ? (
+                      <span className="rounded-md border border-brand-400/40 bg-brand-400/10 px-2.5 py-1 text-xs font-semibold text-brand-200">{label('Alex · Diretoria', 'Alex · Executive')}</span>
+                    ) : (
+                      <div className="inline-flex rounded-lg border border-ink-700 bg-ink-900 p-0.5" role="group" aria-label={t('chat.mode.label')}>
+                        {(['build', 'plan'] as const).map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            aria-pressed={agent === value}
+                            disabled={!project || sending || working}
+                            onClick={() => setAgent(value)}
+                            className={cx('rounded-md px-2.5 py-1 text-xs transition-colors disabled:opacity-40', agent === value ? 'bg-brand-400/20 text-brand-200' : 'text-ink-400 hover:text-ink-200')}
+                          >
+                            {value === 'build' && conversation?.session.agent === 'projetos' ? label('Analisar com Projetos', 'Analyze with Projects') : t(`chat.mode.${value}`)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <span className="hidden min-w-0 flex-1 truncate text-[11px] text-ink-500 md:inline">{label('Enter envia · Shift+Enter quebra linha', 'Enter sends · Shift+Enter new line')}</span>
                     <button type="submit" disabled={!canSend} className="rounded-lg bg-brand-400 px-4 py-2 text-sm font-semibold text-ink-950 transition-opacity disabled:opacity-40">
                       {sending ? t('chat.sending') : t('chat.send')}

@@ -1,0 +1,878 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { OfficeEngine } from '../shared/engine.ts';
+import type { WorkSession } from '../shared/workbench.ts';
+import type { Workbench } from './workbench.ts';
+import { readBody } from './core/body.ts';
+import { headerValue, tokensEqual } from './core/security.ts';
+import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
+import {
+  SH_AGENTS, SH_DEFAULT_SETTINGS, SH_MCP_TOKEN_HEADER, SH_PHASES, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_QUEUE_TOOLS,
+  SH_STATUS_LABEL, SH_TASK_STATUSES,
+  shAgent, shCanCreateFor, shCanValidate,
+  type SHAgentState, type SHAgentStatus, type SHApproval, type SHDecision, type SHEvidence, type SHMcpTool, type SHPhase,
+  type SHProject, type SHState, type SHTask, type SHTaskStatus, type SHTestResult, type SoftwareHouseView,
+  type SHSeedAgent,
+} from '../shared/software-house.ts';
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {};
+const cleanText = (v: unknown, limit = 4000) => typeof v === 'string'
+  ? v.replace(/nvapi-[A-Za-z0-9_-]+/g, '[chave protegida]').slice(0, limit) : '';
+const str = (v: unknown, limit = 500) => cleanText(v, limit).trim();
+const strList = (v: unknown, max = 50, limit = 1000) => Array.isArray(v)
+  ? v.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).slice(0, max).map((item) => cleanText(item, limit).trim())
+  : [];
+const slug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'projeto';
+const phaseOf = (value: unknown): SHPhase | undefined => SH_PHASES.find((phase) => phase.id === value)?.id;
+const priorityOf = (value: unknown): SHTask['priority'] => ['low', 'normal', 'high', 'urgent'].includes(String(value)) ? value as SHTask['priority'] : 'normal';
+const statusOf = (value: unknown): SHTaskStatus | undefined => SH_TASK_STATUSES.includes(value as SHTaskStatus) ? value as SHTaskStatus : undefined;
+const PRIORITY_RANK: Record<SHTask['priority'], number> = { urgent: 0, high: 1, normal: 2, low: 3 };
+
+const json = (res: ServerResponse, status: number, data: unknown) => {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(data));
+};
+class SHError extends Error { constructor(readonly status: number, message: string) { super(message); } }
+
+const EMPTY_EVIDENCE = (v: unknown): SHEvidence => {
+  const input = obj(v);
+  return {
+    ...(strList(input.files, 100, 1000).length ? { files: strList(input.files, 100, 1000) } : {}),
+    ...(strList(input.artifacts, 100, 1000).length ? { artifacts: strList(input.artifacts, 100, 1000) } : {}),
+    ...(strList(input.urls, 30, 2000).length ? { urls: strList(input.urls, 30, 2000) } : {}),
+    ...(strList(input.commands, 50, 2000).length ? { commands: strList(input.commands, 50, 2000) } : {}),
+    ...(Array.isArray(input.tests) ? { tests: input.tests.filter((item) => item && typeof item === 'object').slice(0, 100).map((item) => {
+      const test = obj(item);
+      const result = ['passed', 'failed', 'partial'].includes(String(test.result)) ? test.result as SHTestResult['result'] : 'partial';
+      return { ...(str(test.command, 1000) ? { command: str(test.command, 1000) } : {}), result, summary: str(test.summary, 2000) || 'Teste informado pelo agente', at: Date.now() };
+    }) } : {}),
+    ...(str(input.notes, 4000) ? { notes: str(input.notes, 4000) } : {}),
+  };
+};
+const evidencePresent = (evidence: SHEvidence | undefined) => Boolean(evidence && (
+  evidence.files?.length || evidence.artifacts?.length || evidence.urls?.length || evidence.commands?.length || evidence.tests?.length || evidence.notes
+));
+
+export interface SoftwareHouseOptions {
+  workbench: Workbench;
+  engine: OfficeEngine;
+  token: string;
+  mcpToken: string;
+  file: string;
+  now?: () => number;
+  tickMs?: number;
+}
+
+interface TickStatus { at: number; status: string }
+
+/** Persistent operations + dispatch layer for the 23-agent AI Software House. */
+export class SoftwareHouse {
+  private state: SHState;
+  private readonly now: () => number;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private queuedTick: ReturnType<typeof setTimeout> | undefined;
+  private ticking = false;
+  private closed = false;
+  private statusCache = new Map<string, TickStatus>();
+  private lastPromptAt = new Map<string, number>();
+  private lastUsageAt = 0;
+
+  constructor(private readonly options: SoftwareHouseOptions) {
+    this.now = options.now || (() => Date.now());
+    fs.mkdirSync(path.dirname(options.file), { recursive: true });
+    this.state = this.load();
+    this.save();
+    if ((options.tickMs ?? 2500) !== 0) {
+      this.timer = setInterval(() => { void this.tick(); }, options.tickMs ?? 2500);
+      this.timer.unref?.();
+      const initial = setTimeout(() => { void this.tick(); }, 1200);
+      initial.unref?.();
+    }
+  }
+
+  close() {
+    this.closed = true;
+    if (this.timer) { clearInterval(this.timer); this.timer = undefined; }
+    if (this.queuedTick) { clearTimeout(this.queuedTick); this.queuedTick = undefined; }
+  }
+
+  private baseState(): SHState {
+    return {
+      version: 1, createdAt: this.now(), projects: [], tasks: [], decisions: [], approvals: [], events: [], sessions: [],
+      settings: { ...SH_DEFAULT_SETTINGS }, usage: { tokens: 0, updatedAt: 0 }, usageByAgent: {},
+    };
+  }
+
+  private load(): SHState {
+    if (!fs.existsSync(this.options.file)) return this.baseState();
+    let parsed: Partial<SHState>;
+    try { parsed = JSON.parse(fs.readFileSync(this.options.file, 'utf8')) as Partial<SHState>; }
+    catch { throw new Error('Invalid software-house state file'); }
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.projects) || !Array.isArray(parsed.tasks)
+      || !Array.isArray(parsed.decisions) || !Array.isArray(parsed.approvals) || !Array.isArray(parsed.events) || !Array.isArray(parsed.sessions)) {
+      throw new Error('Invalid software-house state shape');
+    }
+    return {
+      ...this.baseState(),
+      ...parsed,
+      version: 1,
+      settings: { ...SH_DEFAULT_SETTINGS, ...(parsed.settings || {}) },
+      usage: { tokens: 0, updatedAt: 0, ...(parsed.usage || {}) },
+      usageByAgent: obj(parsed.usageByAgent) as SHState['usageByAgent'],
+    };
+  }
+
+  private save() {
+    if (this.state.events.length > 4000) this.state.events = this.state.events.slice(-4000);
+    const tmp = `${this.options.file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, this.options.file);
+  }
+
+  private newId(prefix: string) {
+    return `${prefix}_${this.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+  }
+
+  private event(type: string, message: string, extra: { agentId?: string; projectId?: string; taskId?: string; data?: Obj } = {}) {
+    this.state.events.push({ id: this.newId('evt'), at: this.now(), type, message: cleanText(message, 1000), ...extra });
+  }
+
+  private view(projectId?: string): SoftwareHouseView {
+    const state = { ...this.state, events: this.state.events.slice(-300) };
+    if (projectId) {
+      const tasks = state.tasks.filter((task) => task.projectId === projectId);
+      const ids = new Set(tasks.map((task) => task.id));
+      return {
+        state: {
+          ...state,
+          projects: state.projects.filter((project) => project.id === projectId),
+          tasks,
+          decisions: state.decisions.filter((decision) => decision.projectId === projectId),
+          approvals: state.approvals.filter((approval) => approval.projectId === projectId || (approval.taskId && ids.has(approval.taskId))),
+        },
+        agentStatuses: this.agentStatuses(),
+      };
+    }
+    return { state, agentStatuses: this.agentStatuses() };
+  }
+
+  /** Whether the provider reports a session as idle; undefined means "could not verify". */
+  private async agentStatus(agentId: string): Promise<string | undefined> {
+    const cached = this.statusCache.get(agentId);
+    if (cached && this.now() - cached.at < 8000) return cached.status;
+    const session = this.options.workbench.findEmployeeSession(agentId);
+    if (!session) {
+      const value = 'idle';
+      this.statusCache.set(agentId, { at: this.now(), status: value });
+      return value;
+    }
+    try {
+      const status = await this.options.workbench.employeeStatus(session.id);
+      this.statusCache.set(agentId, { at: this.now(), status });
+      return status;
+    } catch { return undefined; }
+  }
+
+  private agentStatuses(): SHAgentStatus[] {
+    const office = new Map<string, string>();
+    for (const agent of this.options.engine.snapshot().agents) if (agent.provider === 'opencode') office.set(agent.sessionId, agent.state);
+    return SH_AGENTS.map((agent) => {
+      const assigned = this.state.tasks.filter((task) => task.assigneeId === agent.id && ['in_progress', 'waiting', 'review', 'blocked'].includes(task.status));
+      const pendingReviews = this.state.tasks.filter((task) => task.status === 'review' && this.reviewerOf(task) === agent.id);
+      const current = assigned.find((task) => task.status === 'in_progress')
+        || assigned.find((task) => task.status === 'blocked') || assigned.find((task) => task.status === 'waiting') || pendingReviews[0] || assigned[0];
+      let state: SHAgentState = 'available';
+      const inProgress = assigned.find((task) => task.status === 'in_progress');
+      if (assigned.some((task) => task.status === 'blocked')) state = 'blocked';
+      else if (inProgress) {
+        state = ['intake', 'requirements', 'scope', 'backlog', 'architecture', 'design'].includes(inProgress.phase) ? 'planning'
+          : inProgress.phase === 'review' ? 'reviewing'
+            : ['test', 'postdeploy'].includes(inProgress.phase) ? 'testing' : 'working';
+      } else if (assigned.some((task) => task.status === 'waiting')) state = 'waiting';
+      else if (pendingReviews.length) state = 'reviewing';
+      const session = this.options.workbench.findEmployeeSession(agent.id);
+      return { agentId: agent.id, state, ...(current ? { currentTaskId: current.id, currentTask: current.title } : {}),
+        ...(session ? { officeState: office.get(session.id) } : {}) };
+    });
+  }
+
+  private reviewerOf(task: SHTask): string | undefined {
+    return task.reviewerId || shAgent(task.assigneeId)?.managerId || undefined;
+  }
+
+  private childrenOf(taskId: string) {
+    return this.state.tasks.filter((task) => task.parentId === taskId);
+  }
+
+  private dependenciesDone(task: SHTask) {
+    return task.dependencies.every((id) => this.state.tasks.find((item) => item.id === id)?.status === 'done');
+  }
+
+  private approvalReady(task: SHTask) {
+    if (!task.requiresApproval) return true;
+    const approval = this.state.approvals.find((item) => item.id === task.approvalId) || this.state.approvals.find((item) => item.taskId === task.id);
+    return approval?.status === 'approved';
+  }
+
+  private approvalRejected(task: SHTask) {
+    if (!task.requiresApproval) return false;
+    const approval = this.state.approvals.find((item) => item.id === task.approvalId) || this.state.approvals.find((item) => item.taskId === task.id);
+    return approval?.status === 'rejected';
+  }
+
+  // ------------------------------------------------------------------------
+  // HTTP gateway (browser and local MCP server)
+  // ------------------------------------------------------------------------
+
+  async handle(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
+    try {
+      const method = req.method || 'GET';
+      if (!['GET', 'POST'].includes(method)) throw new SHError(405, 'Método não permitido.');
+      if (pathname === '/api/software-house/mcp') {
+        if (method !== 'POST') throw new SHError(405, 'Método não permitido.');
+        if (!tokensEqual(headerValue(req.headers[SH_MCP_TOKEN_HEADER]), this.options.mcpToken)) throw new SHError(403, 'Token MCP inválido.');
+        const body = await this.readJson(req);
+        const tool = str(body.tool, 80);
+        if (!SH_QUEUE_TOOLS.includes(tool as SHMcpTool)) throw new SHError(404, 'Ferramenta desconhecida.');
+        const result = await this.callTool(tool as SHMcpTool, obj(body.args));
+        json(res, 200, { result }); return;
+      }
+      if (pathname === '/api/software-house' && method === 'GET') {
+        json(res, 200, { enabled: true, ...this.view() }); return;
+      }
+      if (method !== 'POST') throw new SHError(405, 'Método não permitido.');
+      if (!tokensEqual(headerValue(req.headers[CHAT_TOKEN_HEADER]), this.options.token)) throw new SHError(403, 'Atualize a página e tente novamente.');
+      const body = await this.readJson(req);
+      if (pathname === '/api/software-house/chat') {
+        const session = await this.ensureSession('alex');
+        json(res, 200, session); return;
+      }
+      const approvalRoute = /^\/api\/software-house\/approvals\/([A-Za-z0-9_-]+)$/.exec(pathname);
+      if (approvalRoute) {
+        const decision = String(body.decision);
+        if (!['approved', 'rejected'].includes(decision)) throw new SHError(400, 'Informe approved ou rejected.');
+        const approval = this.decideApproval(approvalRoute[1], decision as 'approved' | 'rejected', str(body.note, 2000));
+        json(res, 200, approval); return;
+      }
+      const abortRoute = /^\/api\/software-house\/tasks\/([A-Za-z0-9_-]+)\/abort$/.exec(pathname);
+      if (abortRoute) {
+        await this.abortTask(abortRoute[1]); json(res, 200, { ok: true }); return;
+      }
+      if (pathname === '/api/software-house/settings') {
+        if (typeof body.pauseDispatch === 'boolean') this.state.settings.pauseDispatch = body.pauseDispatch;
+        if (typeof body.enabled === 'boolean') this.state.settings.enabled = body.enabled;
+        if (body.maxConcurrent !== undefined) {
+          const value = Number(body.maxConcurrent);
+          if (!Number.isFinite(value) || value < 1 || value > 8) throw new SHError(400, 'maxConcurrent deve ficar entre 1 e 8.');
+          this.state.settings.maxConcurrent = Math.trunc(value);
+        }
+        this.save();
+        this.event('settings.updated', this.state.settings.pauseDispatch ? 'Despacho pausado pelo proprietário.' : 'Configuração operacional atualizada.');
+        this.requestTick();
+        json(res, 200, { settings: this.state.settings }); return;
+      }
+      throw new SHError(404, 'Página não encontrada.');
+    } catch (error) {
+      if (error instanceof SHError) { json(res, error.status, { error: error.message }); return; }
+      json(res, 503, { error: 'A operação da Software House está indisponível no momento.' });
+    }
+  }
+
+  private async readJson(req: IncomingMessage): Promise<Obj> {
+    if (!headerValue(req.headers['content-type'])?.toLowerCase().startsWith('application/json')) throw new SHError(415, 'Envie JSON.');
+    const result = await readBody(req, 256 * 1024);
+    if (!result.ok) throw new SHError(413, 'Pedido muito grande.');
+    try { return obj(JSON.parse(result.body.toString('utf8'))); } catch { throw new SHError(400, 'Pedido inválido.'); }
+  }
+
+  private decideApproval(id: string, decision: 'approved' | 'rejected', note: string): SHApproval {
+    const approval = this.state.approvals.find((item) => item.id === id);
+    if (!approval) throw new SHError(404, 'Aprovação não encontrada.');
+    if (approval.status !== 'pending') throw new SHError(409, 'Esta aprovação já foi decidida.');
+    approval.status = decision; approval.decidedBy = 'owner'; approval.decidedAt = this.now(); if (note) approval.note = note;
+    this.event('approval.decided', `${approval.action}: ${decision}${note ? ` — ${note}` : ''}`, { projectId: approval.projectId, taskId: approval.taskId, data: { approvalId: approval.id } });
+    if (approval.taskId) {
+      const task = this.state.tasks.find((item) => item.id === approval.taskId);
+      if (task && decision === 'rejected') { task.blockedReason = 'Aprovação rejeitada pelo proprietário.'; task.updatedAt = this.now(); }
+    }
+    this.save(); this.requestTick();
+    return approval;
+  }
+
+  private async abortTask(taskId: string) {
+    const task = this.state.tasks.find((item) => item.id === taskId);
+    if (!task) throw new SHError(404, 'Tarefa não encontrada.');
+    if (['done', 'cancelled'].includes(task.status)) throw new SHError(409, 'A tarefa já foi encerrada.');
+    const session = this.options.workbench.findEmployeeSession(task.assigneeId);
+    if (session) {
+      try { await this.options.workbench.abortEmployee(session.id); } catch { /* already idle */ }
+    }
+    task.status = 'blocked'; task.blockedReason = 'Interrompida pelo proprietário.'; task.lastError = task.blockedReason;
+    task.updatedAt = this.now();
+    this.event('task.aborted', `${task.id} interrompida pelo proprietário.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+    this.save();
+  }
+
+  private async ensureSession(agentId: string): Promise<WorkSession> {
+    const session = await this.options.workbench.ensureEmployeeSession(agentId);
+    const existing = this.state.sessions.find((item) => item.agentId === agentId);
+    if (!existing || existing.sessionId !== session.id) {
+      if (existing) existing.sessionId = session.id;
+      else this.state.sessions.push({ agentId, sessionId: session.id, hidden: Boolean(session.hidden), createdAt: session.createdAt });
+      this.save();
+    }
+    return session;
+  }
+
+  // ------------------------------------------------------------------------
+  // Dispatcher
+  // ------------------------------------------------------------------------
+
+  private requestTick() {
+    if (this.closed || this.queuedTick) return;
+    if ((this.options.tickMs ?? 2500) === 0) return;
+    this.queuedTick = setTimeout(() => {
+      this.queuedTick = undefined;
+      void this.tick();
+    }, 120);
+    this.queuedTick.unref?.();
+  }
+
+  /** Public for tests and mutations; the interval uses the same method. */
+  async tick(): Promise<void> {
+    if (this.closed || this.ticking) return;
+    this.ticking = true;
+    this.statusCache.clear();
+    try {
+      // The executive channel is the company's front door; create it as soon as the runner is ready.
+      if (!this.options.workbench.findEmployeeSession('alex')) {
+        try { await this.ensureSession('alex'); } catch { /* runner/config not ready yet */ }
+      }
+      if (!this.state.settings.enabled) return;
+      await this.reconcileActive();
+      if (!this.state.settings.pauseDispatch) {
+        this.transitionWaiting();
+        await this.nudgeReviews();
+        await this.dispatchReady();
+      }
+      await this.refreshUsage();
+    } finally { this.ticking = false; }
+  }
+
+  private async reconcileActive() {
+    const now = this.now();
+    for (const task of this.state.tasks.filter((item) => item.status === 'in_progress')) {
+      if (!task.startedAt) { task.startedAt = now; continue; }
+      const timedOut = now - task.startedAt > this.state.settings.taskTimeoutMs;
+      const status = timedOut ? 'idle' : await this.agentStatus(task.assigneeId);
+      if (status === undefined) continue;
+      if (status !== 'idle') {
+        if (!timedOut) continue;
+        const session = this.options.workbench.findEmployeeSession(task.assigneeId);
+        if (session) { try { await this.options.workbench.abortEmployee(session.id); } catch { /* already idle */ } }
+      }
+      if (timedOut) {
+        this.event('task.timeout', `${task.id} excedeu ${Math.round(this.state.settings.taskTimeoutMs / 60000)} min.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+      }
+      const children = this.childrenOf(task.id);
+      const openChildren = children.filter((child) => !['done', 'cancelled'].includes(child.status));
+      if (!timedOut && children.length) {
+        if (openChildren.length) {
+          task.status = 'waiting'; task.blockedReason = 'Aguardando tarefas-filhas.'; task.updatedAt = now;
+          this.event('task.waiting', `${task.id} aguardando ${openChildren.length} tarefa(s)-filha(s).`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+        } else {
+          task.status = 'ready'; delete task.blockedReason; task.updatedAt = now;
+          this.event('task.ready', `${task.id} pronta para revisão das tarefas-filhas.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+        }
+        continue;
+      }
+      if (!timedOut && children.length === 0) {
+        // fall through to an undelivered failure
+      }
+      const failure = timedOut ? 'Tempo limite da tarefa excedido.' : 'A sessão terminou sem chamar complete_task.';
+      if (this.state.settings.autoRetry && task.attempt < task.maxAttempts) {
+        task.status = 'ready'; task.lastError = failure; task.retryAt = now + 30_000; task.updatedAt = now;
+        this.event('task.retry', `${task.id} retornará à fila: ${failure}`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+      } else {
+        task.status = 'blocked'; task.blockedReason = failure; task.lastError = failure; task.updatedAt = now;
+        this.event('task.blocked', `${task.id} bloqueada: ${failure}`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+      }
+    }
+  }
+
+  private transitionWaiting() {
+    const now = this.now();
+    for (const task of this.state.tasks.filter((item) => item.status === 'waiting')) {
+      if (this.approvalRejected(task)) {
+        task.status = 'blocked'; task.blockedReason = 'Aprovação rejeitada pelo proprietário.'; task.updatedAt = now; continue;
+      }
+      if (!this.approvalReady(task)) continue;
+      if (!this.dependenciesDone(task)) continue;
+      const children = this.childrenOf(task.id);
+      if (children.some((child) => !['done', 'cancelled'].includes(child.status))) continue;
+      task.status = 'ready'; delete task.blockedReason; task.updatedAt = now;
+      this.event('task.ready', `${task.id} pronta para execução.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+    }
+  }
+
+  private async nudgeReviews() {
+    const now = this.now();
+    const groups = new Map<string, SHTask[]>();
+    for (const task of this.state.tasks.filter((item) => item.status === 'review')) {
+      const reviewer = this.reviewerOf(task);
+      if (!reviewer || !shAgent(reviewer)) continue;
+      const list = groups.get(reviewer) || [];
+      list.push(task); groups.set(reviewer, list);
+    }
+    for (const [reviewer, all] of groups) {
+      const eligible = all.filter((task) => (task.reviewNudges || 0) < 3 && (!task.reviewNudgeAt || now - task.reviewNudgeAt > 90_000));
+      for (const task of all) if ((task.reviewNudges || 0) >= 3 && !task.lastError) {
+        task.lastError = 'Aguardando validação do gestor após três avisos.'; task.updatedAt = now;
+        this.event('task.review_stalled', `${task.id} aguarda validação do gestor.`, { agentId: reviewer, projectId: task.projectId, taskId: task.id });
+      }
+      if (!eligible.length) continue;
+      const status = await this.agentStatus(reviewer);
+      if (status !== 'idle') continue;
+      let session: WorkSession;
+      try { session = await this.ensureSession(reviewer); } catch { continue; }
+      const prompt = this.reviewPrompt(reviewer, all);
+      try {
+        await this.options.workbench.promptEmployee(session.id, prompt);
+        this.lastPromptAt.set(reviewer, now);
+        this.statusCache.set(reviewer, { at: now, status: 'busy' });
+        for (const task of all) if ((task.reviewNudges || 0) < 3) {
+          task.reviewNudgeAt = now; task.reviewNudges = (task.reviewNudges || 0) + 1; task.updatedAt = now;
+        }
+        this.event('task.review_nudge', `Aviso de revisão enviado a ${shAgent(reviewer)?.name || reviewer} para ${all.length} tarefa(s).`, { agentId: reviewer });
+        this.save();
+      } catch { /* manager session busy or runner unavailable; retry later */ }
+    }
+  }
+
+  private async dispatchReady() {
+    const now = this.now();
+    const active = this.state.tasks.filter((task) => task.status === 'in_progress').length;
+    if (active >= this.state.settings.maxConcurrent) return;
+    const candidates = this.state.tasks.filter((task) => task.status === 'ready' && (!task.retryAt || task.retryAt <= now)
+      && this.approvalReady(task) && this.dependenciesDone(task));
+    candidates.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.createdAt - b.createdAt);
+    for (const task of candidates) {
+      if (this.state.tasks.filter((item) => item.status === 'in_progress').length >= this.state.settings.maxConcurrent) break;
+      const assigned = this.state.tasks.filter((item) => item.assigneeId === task.assigneeId && ['in_progress', 'waiting', 'review'].includes(item.status));
+      if (assigned.some((item) => item.id !== task.id)) continue;
+      const status = await this.agentStatus(task.assigneeId);
+      if (status !== 'idle') continue;
+      const children = this.childrenOf(task.id);
+      if (children.some((child) => !['done', 'cancelled'].includes(child.status))) continue;
+      await this.dispatchTask(task, now);
+    }
+  }
+
+  private async dispatchTask(task: SHTask, now: number) {
+    const agent = shAgent(task.assigneeId);
+    if (!agent) { task.status = 'blocked'; task.blockedReason = 'Agente responsável desconhecido.'; task.updatedAt = now; return; }
+    let session: WorkSession;
+    try { session = await this.ensureSession(agent.id); }
+    catch {
+      task.retryAt = now + 30_000; task.lastError = 'Sessão do agente indisponível.'; task.updatedAt = now;
+      this.event('task.dispatch_deferred', `${task.id} aguarda a sessão de ${agent.name}.`, { agentId: agent.id, projectId: task.projectId, taskId: task.id });
+      this.save(); return;
+    }
+    task.status = 'in_progress'; task.sessionId = session.id; task.startedAt = now; task.attempt += 1; task.updatedAt = now;
+    delete task.retryAt; delete task.blockedReason;
+    const prompt = this.taskPrompt(task, agent);
+    try {
+      await this.options.workbench.promptEmployee(session.id, prompt);
+      this.lastPromptAt.set(agent.id, now);
+      this.statusCache.set(agent.id, { at: now, status: 'busy' });
+      this.event('task.dispatched', `${agent.name} assumiu ${task.id}.`, { agentId: agent.id, projectId: task.projectId, taskId: task.id });
+      this.save();
+    } catch {
+      task.status = 'ready'; task.retryAt = now + 20_000; task.lastError = 'Não foi possível despachar para o OpenCode.'; task.updatedAt = now;
+      this.save();
+    }
+  }
+
+  private taskPrompt(task: SHTask, agent: SHSeedAgent): string {
+    const project = this.state.projects.find((item) => item.id === task.projectId);
+    const manager = shAgent(agent.managerId ?? undefined);
+    const reports = SH_AGENTS.filter((item) => item.managerId === agent.id).map((item) => `${item.name} (${item.id})`);
+    const children = this.childrenOf(task.id);
+    const dependencies = task.dependencies.map((id) => this.state.tasks.find((item) => item.id === id)).filter(Boolean) as SHTask[];
+    const acceptance = task.acceptance.length ? task.acceptance.map((item) => `- ${item}`).join('\n') : '- Use os critérios do projeto e registre as evidências.';
+    const lines = [
+      `# Tarefa ${task.id} — ${task.title}`,
+      `Agente: ${agent.name} (${agent.id}) — ${agent.role}. Gestor direto: ${manager ? `${manager.name} (${manager.id})` : 'CEO'}.`,
+      `Projeto: ${project?.title || task.projectId} (${project?.id || task.projectId}). Caminho: ${project?.path || 'não informado'}.`,
+      `Fase: ${SH_PHASE_LABEL[task.phase]}. Prioridade: ${SH_PRIORITY_LABEL[task.priority]}. Status: ${SH_STATUS_LABEL[task.status]}.`,
+      ``,
+      `## Descrição`,
+      task.description || task.title,
+      ``,
+      `## Critérios de aceite`,
+      acceptance,
+      ``,
+      ...(task.focus ? [`## Foco desta execução`, task.focus, ``] : []),
+      ...(dependencies.length ? [`## Dependências concluídas`, ...dependencies.map((item) => `- ${item.id}: ${item.title} (${item.status})`), ``] : []),
+      ...(task.parentId ? [`Tarefa-mãe: ${task.parentId}.`, ``] : []),
+      ...(children.length ? [`## Tarefas-filhas`, ...children.map((item) => `- ${item.id}: ${item.title} (${item.status})`), ``] : []),
+      ...(task.reviewNote ? [`## Revisão anterior`, task.reviewNote, `Corrija o que foi apontado antes de concluir.`, ``] : []),
+      ...(task.attempt > 1 ? [`Esta é a tentativa ${task.attempt} de ${task.maxAttempts}. Se houver falha, registre o bloqueio com clareza.`, ``] : []),
+      `## Ações obrigatórias`,
+      `- Use as ferramentas softwarehouse_* com agent='${agent.id}'. Consulte o estado antes de decidir.`,
+      agent.managerId ? `- Como gestor, se precisar de trabalho de especialistas, crie tarefas-filhas para seus subordinados diretos (${reports.join(', ') || 'nenhum'}) usando softwarehouse_create_task com parentId='${task.id}'. Não use o tool task nativo.` : `- Você não tem subordinados diretos. Faça o trabalho dentro do escopo ou registre o bloqueio.`,
+      `- Mantenha o trabalho no diretório do projeto indicado. Não acesse diretórios externos, credenciais ou segredos.`,
+      `- Ao terminar, chame softwarehouse_complete_task com taskId='${task.id}', um resumo e evidências reais (arquivos, comandos, testes, links). O seu gestor valida; você não pode marcar a tarefa como done.`,
+      `- Se estiver bloqueado, use softwarehouse_update_task com status='blocked' e blockedReason.`,
+      `- Tarefas de publicação, ação destrutiva ou externa exigem softwarehouse_request_approval antes. Não execute enquanto não estiver approved.`,
+      `- Responda em português do Brasil, de forma breve e verificável.`,
+    ];
+    return lines.join('\n').slice(0, 15_500);
+  }
+
+  private reviewPrompt(reviewer: string, tasks: SHTask[]): string {
+    const agent = shAgent(reviewer);
+    const lines = [
+      `# Revisão pendente para ${agent?.name || reviewer}`,
+      `As tarefas abaixo foram enviadas para revisão e aguardam sua validação como gestor:`,
+      ...tasks.map((task) => `- ${task.id}: ${task.title} — responsável ${shAgent(task.assigneeId)?.name || task.assigneeId}; resumo: ${task.result || 'sem resumo'}`),
+      ``,
+      `Consulte as evidências com softwarehouse_get_state (agent='${reviewer}') e use softwarehouse_approve_task para aprovar ou rejeitar. Só aprove após ler testes e evidências. Não aprove o próprio trabalho. Se rejeitar, explique o motivo na nota para que o responsável corrija.`,
+      `Não crie tarefas para o proprietário nem exponha segredos.`,
+    ];
+    return lines.join('\n').slice(0, 6000);
+  }
+
+  private async refreshUsage() {
+    const now = this.now();
+    if (now - this.lastUsageAt < 60_000) return;
+    this.lastUsageAt = now;
+    let changed = false;
+    for (const agent of SH_AGENTS) {
+      const session = this.options.workbench.findEmployeeSession(agent.id);
+      if (!session) continue;
+      try {
+        const usage = await this.options.workbench.employeeUsage(session.id);
+        const previous = this.state.usageByAgent[agent.id] || { tokens: 0, cost: 0, updatedAt: 0 };
+        if (usage.tokens !== previous.tokens || usage.cost !== previous.cost) {
+          this.state.usageByAgent[agent.id] = { tokens: usage.tokens, cost: usage.cost, updatedAt: now };
+          changed = true;
+        }
+      } catch { /* runner unavailable */ }
+    }
+    if (changed) {
+      const usage = Object.values(this.state.usageByAgent);
+      this.state.usage = { tokens: usage.reduce((sum, item) => sum + item.tokens, 0), cost: usage.reduce((sum, item) => sum + item.cost, 0), updatedAt: now };
+      this.save();
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // MCP tools
+  // ------------------------------------------------------------------------
+
+  private actor(args: Obj): SHSeedAgent {
+    const agent = shAgent(str(args.agent, 80));
+    if (!agent) throw new SHError(403, 'Informe um agent válido.');
+    return agent;
+  }
+
+  private nowView(args: Obj): SoftwareHouseView {
+    const projectId = str(args.projectId, 128) || undefined;
+    const view = this.view(projectId);
+    return { state: { ...view.state, events: view.state.events.slice(-80) }, agentStatuses: view.agentStatuses };
+  }
+
+  private project(id: string) {
+    const project = this.state.projects.find((item) => item.id === id);
+    if (!project) throw new SHError(404, 'Projeto não encontrado.');
+    return project;
+  }
+
+  private task(id: string) {
+    const task = this.state.tasks.find((item) => item.id === id);
+    if (!task) throw new SHError(404, 'Tarefa não encontrada.');
+    return task;
+  }
+
+  private async callTool(tool: SHMcpTool, args: Obj): Promise<unknown> {
+    switch (tool) {
+      case 'get_state': {
+        this.actor(args);
+        return { now: this.now(), ...this.nowView(args) };
+      }
+      case 'get_project': {
+        this.actor(args);
+        const project = this.project(str(args.projectId, 128));
+        return { ...project, tasks: this.state.tasks.filter((task) => task.projectId === project.id) };
+      }
+      case 'create_project': {
+        const actor = this.actor(args);
+        if (actor.id !== 'alex') throw new SHError(403, 'Somente Alex pode registrar novos projetos.');
+        const title = str(args.title, 160) || str(args.name, 160);
+        if (!title) throw new SHError(400, 'Informe o título do projeto.');
+        const name = slug(str(args.name, 80) || title);
+        if (this.state.projects.some((item) => item.name === name)) throw new SHError(409, 'Já existe um projeto com esse nome.');
+        const house = this.options.workbench.houseDirectory();
+        const directory = path.join(house, 'projects', name);
+        if (fs.existsSync(directory)) throw new SHError(409, 'A pasta desse projeto já existe no workspace.');
+        fs.mkdirSync(path.dirname(directory), { recursive: true });
+        fs.mkdirSync(directory);
+        const project: SHProject = { id: this.newId('prj'), name, title, brief: str(args.brief, 4000), status: 'active', priority: priorityOf(args.priority),
+          path: directory, createdAt: this.now(), updatedAt: this.now(), containers: [], ports: [], deliverables: [], notes: '' };
+        this.state.projects.push(project);
+        this.event('project.created', `Projeto ${project.title} criado em ${directory}.`, { agentId: actor.id, projectId: project.id });
+        this.save(); this.requestTick();
+        return project;
+      }
+      case 'update_project': {
+        const actor = this.actor(args);
+        if (!['alex', 'marina'].includes(actor.id)) throw new SHError(403, 'Somente Alex ou Marina atualizam dados do projeto.');
+        const project = this.project(str(args.projectId, 128));
+        const status = args.status === undefined ? undefined : String(args.status);
+        if (status !== undefined && !['active', 'paused', 'completed', 'archived'].includes(status)) throw new SHError(400, 'Status de projeto inválido.');
+        if (status === 'completed') {
+          const tasks = this.state.tasks.filter((task) => task.projectId === project.id);
+          if (!tasks.length) throw new SHError(409, 'Um projeto sem tarefas não pode ser concluído.');
+          if (tasks.some((task) => !['done', 'cancelled'].includes(task.status))) throw new SHError(409, 'Ainda há tarefas abertas neste projeto.');
+        }
+        if (status !== undefined) project.status = status as SHProject['status'];
+        for (const key of ['title', 'brief', 'repo', 'url', 'start', 'stop', 'restart', 'notes'] as const) {
+          if (typeof args[key] === 'string') project[key] = cleanText(args[key], key === 'brief' || key === 'notes' ? 4000 : 2000).trim();
+        }
+        if (args.priority !== undefined) project.priority = priorityOf(args.priority);
+        for (const key of ['containers', 'ports', 'deliverables'] as const) if (args[key] !== undefined) project[key] = strList(args[key], 100, 1000);
+        project.updatedAt = this.now();
+        this.event('project.updated', `Projeto ${project.title} atualizado por ${actor.name}.`, { agentId: actor.id, projectId: project.id });
+        this.save(); this.requestTick();
+        return project;
+      }
+      case 'create_task': {
+        const actor = this.actor(args);
+        const project = this.project(str(args.projectId, 128));
+        const assigneeId = str(args.assigneeId, 80);
+        const assignee = shAgent(assigneeId);
+        if (!assignee) throw new SHError(400, 'Informe um assigneeId válido.');
+        if (!shCanCreateFor(actor.id, assigneeId)) throw new SHError(403, 'Só é permitido criar tarefas para subordinados diretos.');
+        const phase = phaseOf(args.phase);
+        if (!phase) throw new SHError(400, 'Informe uma fase válida.');
+        const title = str(args.title, 160);
+        if (!title) throw new SHError(400, 'Informe o título da tarefa.');
+        const tasks = this.state.tasks.filter((task) => task.projectId === project.id);
+        if (tasks.length >= this.state.settings.maxTasksPerProject) throw new SHError(409, 'Limite de tarefas do projeto atingido.');
+        let parent: SHTask | undefined;
+        if (args.parentId !== undefined) {
+          parent = this.task(str(args.parentId, 128));
+          if (parent.projectId !== project.id) throw new SHError(400, 'A tarefa-mãe pertence a outro projeto.');
+          if (parent.assigneeId !== actor.id) throw new SHError(403, 'Só o responsável pela tarefa-mãe pode criar subtarefas nela.');
+          let depth = 1; let cursor = parent;
+          while (cursor.parentId && depth <= this.state.settings.maxChildDepth + 1) {
+            const next = this.state.tasks.find((item) => item.id === cursor.parentId); if (!next) break; cursor = next; depth += 1;
+          }
+          if (depth > this.state.settings.maxChildDepth) throw new SHError(409, 'Profundidade máxima de subtarefas atingida.');
+        }
+        const dependencies = [...new Set(strList(args.dependencies, 50, 128))];
+        for (const id of dependencies) {
+          const dependency = this.task(id);
+          if (dependency.projectId !== project.id) throw new SHError(400, 'Dependência de outro projeto.');
+          if (dependency.id === parent?.id) throw new SHError(409, 'Dependência circular.');
+        }
+        if (parent && ['done', 'cancelled'].includes(parent.status)) throw new SHError(409, 'A tarefa-mãe já foi encerrada.');
+        const requiresApproval = phase === 'deploy' || args.requiresApproval === true;
+        const requestBacklog = args.status === 'backlog';
+        const taskId = this.newId('tsk');
+        const approval = requiresApproval ? this.createApproval(actor.id, project.id, taskId, phase === 'deploy' ? 'Publicação em ambiente autorizado' : 'Operação crítica', title) : undefined;
+        const dependenciesReady = dependencies.every((id) => this.task(id).status === 'done');
+        const task: SHTask = {
+          id: taskId, projectId: project.id, ...(parent ? { parentId: parent.id } : {}), title, description: str(args.description, 8000), phase,
+          assigneeId, createdBy: actor.id, status: requestBacklog ? 'backlog' : requiresApproval || !dependenciesReady ? 'waiting' : 'ready',
+          priority: priorityOf(args.priority), acceptance: strList(args.acceptance, 50, 1000), dependencies,
+          ...(str(args.focus, 2000) ? { focus: str(args.focus, 2000) } : {}), ...(requiresApproval ? { requiresApproval: true, ...(approval ? { approvalId: approval.id } : {}) } : {}),
+          attempt: 0, maxAttempts: this.state.settings.maxAttempts, createdAt: this.now(), updatedAt: this.now(), reviewerId: assignee.managerId || undefined,
+        };
+        this.state.tasks.push(task);
+        if (parent && parent.status === 'ready') { parent.status = 'waiting'; parent.blockedReason = 'Aguardando tarefas-filhas.'; parent.updatedAt = this.now(); }
+        this.event('task.created', `${actor.name} criou ${task.id} para ${assignee.name}: ${title}.`, { agentId: actor.id, projectId: project.id, taskId: task.id });
+        this.save(); this.requestTick();
+        return task;
+      }
+      case 'update_task': {
+        const actor = this.actor(args);
+        const task = this.task(str(args.taskId, 128));
+        const reviewer = this.reviewerOf(task);
+        const isAssignee = actor.id === task.assigneeId;
+        const isManager = actor.id === reviewer || actor.id === task.createdBy;
+        if (!isAssignee && !isManager) throw new SHError(403, 'Somente o responsável ou o gestor pode atualizar esta tarefa.');
+        if (args.status !== undefined) {
+          const next = statusOf(args.status);
+          if (!next) throw new SHError(400, 'Status inválido.');
+          if (next === 'done' || next === 'review') throw new SHError(400, 'Use complete_task para revisão e approve_task para conclusão.');
+          if (['in_progress', 'waiting'].includes(next) && !isAssignee) throw new SHError(403, 'Somente o responsável pode registrar progresso.');
+          if (['ready', 'backlog', 'cancelled'].includes(next) && !isManager) throw new SHError(403, 'Somente o gestor pode reabrir ou cancelar.');
+          task.status = next;
+          if (next === 'ready') { delete task.blockedReason; delete task.lastError; delete task.retryAt; }
+          if (next === 'in_progress') { task.startedAt = this.now(); delete task.retryAt; }
+        }
+        if (args.blockedReason !== undefined) { if (task.status !== 'blocked') throw new SHError(400, 'Informe status blocked para registrar o motivo.'); task.blockedReason = str(args.blockedReason, 2000); }
+        if (args.focus !== undefined) task.focus = str(args.focus, 2000);
+        task.updatedAt = this.now();
+        this.event('task.updated', `${actor.name} atualizou ${task.id} para ${task.status}.`, { agentId: actor.id, projectId: task.projectId, taskId: task.id });
+        this.save(); this.requestTick();
+        return task;
+      }
+      case 'complete_task': {
+        const actor = this.actor(args);
+        const task = this.task(str(args.taskId, 128));
+        if (actor.id !== task.assigneeId) throw new SHError(403, 'Somente o responsável pode concluir esta tarefa.');
+        if (!['in_progress', 'waiting'].includes(task.status)) throw new SHError(409, 'A tarefa não está em execução.');
+        const children = this.childrenOf(task.id);
+        const open = children.filter((child) => !['done', 'cancelled'].includes(child.status));
+        if (open.length) throw new SHError(409, 'Valide as tarefas-filhas antes de concluir a tarefa-mãe.');
+        const summary = str(args.summary, 4000);
+        if (!summary) throw new SHError(400, 'Informe um resumo da conclusão.');
+        const evidence = EMPTY_EVIDENCE(args.evidence);
+        if (!evidencePresent(evidence) && !children.length) throw new SHError(400, 'Informe evidências verificáveis (arquivos, comandos, testes ou URLs).');
+        task.status = 'review'; task.result = summary; task.evidence = evidence; task.updatedAt = this.now(); task.reviewedAt = undefined;
+        task.reviewNudgeAt = undefined; task.reviewNudges = 0; delete task.blockedReason; delete task.lastError; delete task.retryAt;
+        this.event('task.completed', `${actor.name} enviou ${task.id} para revisão.`, { agentId: actor.id, projectId: task.projectId, taskId: task.id });
+        this.save(); this.requestTick();
+        return task;
+      }
+      case 'approve_task': {
+        const actor = this.actor(args);
+        const task = this.task(str(args.taskId, 128));
+        if (task.status !== 'review') throw new SHError(409, 'A tarefa não está em revisão.');
+        if (!shCanValidate(actor.id, task)) throw new SHError(403, 'Somente o gestor responsável pode validar esta tarefa.');
+        const decision = String(args.decision);
+        if (!['approve', 'reject'].includes(decision)) throw new SHError(400, 'Informe approve ou reject.');
+        const note = str(args.note, 2000);
+        if (decision === 'approve') {
+          task.status = 'done'; task.completedAt = this.now(); task.reviewedAt = this.now(); task.reviewerId = actor.id; task.reviewNote = note;
+          this.event('task.approved', `${actor.name} validou ${task.id}.`, { agentId: actor.id, projectId: task.projectId, taskId: task.id });
+        } else {
+          task.status = 'ready'; task.reviewNote = note || 'Revisão rejeitada.'; task.updatedAt = this.now(); task.reviewNudgeAt = undefined; task.reviewNudges = 0;
+          this.event('task.rejected', `${actor.name} rejeitou ${task.id}: ${note || 'sem observações'}.`, { agentId: actor.id, projectId: task.projectId, taskId: task.id });
+        }
+        this.save(); this.requestTick();
+        return task;
+      }
+      case 'request_approval': {
+        const actor = this.actor(args);
+        const action = str(args.action, 200); const reason = str(args.reason, 2000);
+        if (!action || !reason) throw new SHError(400, 'Informe ação e justificativa.');
+        const projectId = str(args.projectId, 128) || undefined;
+        if (projectId) this.project(projectId);
+        const taskId = str(args.taskId, 128) || undefined;
+        if (taskId) {
+          const task = this.task(taskId);
+          if (actor.id !== task.assigneeId && actor.id !== this.reviewerOf(task) && actor.id !== task.createdBy) throw new SHError(403, 'Sem permissão para esta tarefa.');
+          if (task.approvalId) {
+            const existing = this.state.approvals.find((item) => item.id === task.approvalId);
+            if (existing && existing.status === 'pending') return existing;
+          }
+        }
+        const approval = this.createApproval(actor.id, projectId, taskId, action, reason);
+        if (taskId) { const task = this.task(taskId); task.requiresApproval = true; task.approvalId = approval.id; if (['backlog', 'ready', 'waiting'].includes(task.status)) { task.status = 'waiting'; task.blockedReason = 'Aguardando aprovação humana.'; } task.updatedAt = this.now(); }
+        this.save(); this.requestTick();
+        return approval;
+      }
+      case 'record_decision': {
+        const actor = this.actor(args);
+        const title = str(args.title, 200); const rationale = str(args.rationale, 4000);
+        if (!title || !rationale) throw new SHError(400, 'Informe título e justificativa da decisão.');
+        const projectId = str(args.projectId, 128) || undefined;
+        if (projectId) this.project(projectId);
+        const taskId = str(args.taskId, 128) || undefined;
+        if (taskId) this.task(taskId);
+        const decision: SHDecision = { id: this.newId('dec'), ...(projectId ? { projectId } : {}), ...(taskId ? { taskId } : {}), title, rationale, by: actor.id, at: this.now(), status: 'accepted' };
+        this.state.decisions.push(decision);
+        this.event('decision.recorded', `${actor.name} registrou: ${title}.`, { agentId: actor.id, projectId, taskId });
+        this.save();
+        return decision;
+      }
+      case 'record_test': {
+        const actor = this.actor(args);
+        const taskId = str(args.taskId, 128) || undefined;
+        const result = String(args.result);
+        if (!['passed', 'failed', 'partial'].includes(result)) throw new SHError(400, 'result deve ser passed, failed ou partial.');
+        const summary = str(args.summary, 2000); if (!summary) throw new SHError(400, 'Informe o resumo do teste.');
+        const test: SHTestResult = { ...(str(args.command, 1000) ? { command: str(args.command, 1000) } : {}), result: result as SHTestResult['result'], summary, at: this.now(), ...(taskId ? { taskId } : {}), by: actor.id };
+        let projectId = str(args.projectId, 128) || undefined;
+        if (taskId) {
+          const task = this.task(taskId);
+          if (actor.id !== task.assigneeId && actor.id !== this.reviewerOf(task) && actor.id !== task.createdBy) throw new SHError(403, 'Sem permissão para registrar teste nesta tarefa.');
+          task.evidence = task.evidence || {}; task.evidence.tests = [...(task.evidence.tests || []), test]; task.updatedAt = this.now();
+          projectId = task.projectId;
+        }
+        if (projectId) { const project = this.project(projectId); project.tests = [...(project.tests || []), test]; project.updatedAt = this.now(); }
+        this.event('test.recorded', `${actor.name} registrou teste ${result}: ${summary}.`, { agentId: actor.id, projectId, taskId });
+        this.save();
+        return test;
+      }
+      case 'record_artifact': {
+        const actor = this.actor(args);
+        const kind = str(args.kind, 40) || 'artifact'; const value = str(args.value, 4000);
+        if (!value) throw new SHError(400, 'Informe o valor do artefato.');
+        const taskId = str(args.taskId, 128) || undefined; let projectId = str(args.projectId, 128) || undefined;
+        if (taskId) {
+          const task = this.task(taskId);
+          if (actor.id !== task.assigneeId && actor.id !== this.reviewerOf(task) && actor.id !== task.createdBy) throw new SHError(403, 'Sem permissão para esta tarefa.');
+          task.evidence = task.evidence || {};
+          if (kind === 'url') task.evidence.urls = [...(task.evidence.urls || []), value];
+          else if (kind === 'file') task.evidence.files = [...(task.evidence.files || []), value];
+          else task.evidence.artifacts = [...(task.evidence.artifacts || []), value];
+          task.updatedAt = this.now(); projectId = task.projectId;
+        }
+        if (projectId) {
+          const project = this.project(projectId);
+          if (kind === 'url') { project.url = project.url || value; if (!project.deliverables?.includes(value)) project.deliverables = [...(project.deliverables || []), value]; }
+          else if (kind === 'container') { if (!project.containers?.includes(value)) project.containers = [...(project.containers || []), value]; }
+          else if (kind === 'port') { if (!project.ports?.includes(value)) project.ports = [...(project.ports || []), value]; }
+          else if (kind === 'deliverable') { if (!project.deliverables?.includes(value)) project.deliverables = [...(project.deliverables || []), value]; }
+          else if (kind === 'command') { const label = str(args.label, 80); if (['start', 'stop', 'restart'].includes(label)) project[label as 'start' | 'stop' | 'restart'] = value; }
+          else if (!project.deliverables?.includes(value)) project.deliverables = [...(project.deliverables || []), value];
+          project.updatedAt = this.now();
+        }
+        this.event('artifact.recorded', `${actor.name} registrou ${kind}: ${value}.`, { agentId: actor.id, projectId, taskId });
+        this.save();
+        return { kind, value };
+      }
+      case 'get_usage': {
+        this.actor(args);
+        return { usage: this.state.usage, byAgent: this.state.usageByAgent, at: this.now() };
+      }
+      default: throw new SHError(404, 'Ferramenta desconhecida.');
+    }
+  }
+
+  private createApproval(agentId: string, projectId: string | undefined, taskId: string | undefined, action: string, reason: string): SHApproval {
+    const approval: SHApproval = { id: this.newId('apr'), ...(projectId ? { projectId } : {}), ...(taskId ? { taskId } : {}), action, reason, requestedBy: agentId,
+      status: 'pending', at: this.now() };
+    this.state.approvals.push(approval);
+    this.event('approval.requested', `${shAgent(agentId)?.name || agentId} solicitou aprovação: ${action}.`, { agentId, projectId, taskId, data: { approvalId: approval.id } });
+    return approval;
+  }
+
+
+}
+
+export function configuredSoftwareHouse(workbench: Workbench | null, engine: OfficeEngine, token: string): SoftwareHouse | null {
+  if (!workbench) return null;
+  const home = process.env.AGENT_OFFICE_HOME || path.join(os.homedir(), '.agent-office-3d');
+  const tokenFile = path.join(home, 'software-house-token');
+  let mcpToken = '';
+  try { mcpToken = fs.readFileSync(tokenFile, 'utf8').trim(); } catch { /* generate below */ }
+  if (mcpToken.length < 32) {
+    mcpToken = crypto.randomBytes(32).toString('hex');
+    fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(tokenFile, `${mcpToken}\n`, { mode: 0o600 });
+  }
+  return new SoftwareHouse({ workbench, engine, token, mcpToken, file: path.join(home, 'software-house.json') });
+}
+
+export const SOFTWARE_HOUSE_STATE_FILE = 'software-house.json';

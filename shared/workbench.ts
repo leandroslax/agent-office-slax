@@ -2,7 +2,11 @@ export interface WorkSession {
   id: string; project: string; title: string; createdAt: number;
   /** Auto-approve every permission requested by this root session and its subagents until revoked. */
   fullAccess?: boolean;
-  agent?: 'projetos';
+  agent?: string;
+  /** Software House employee session: one persistent OpenCode session per company agent. */
+  employee?: boolean;
+  /** Hidden from the normal chat history; still monitored and approved by the main screen. */
+  hidden?: boolean;
 }
 export interface WorkProject { name: string; createdAt: number; archivedAt?: number }
 export interface WorkbenchInfo {

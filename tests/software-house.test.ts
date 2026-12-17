@@ -1,0 +1,206 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SoftwareHouse } from '../server/software-house.ts';
+import { OfficeEngine } from '../shared/engine.ts';
+import { SH_AGENTS, SH_DEPARTMENTS, shReports } from '../shared/software-house.ts';
+import type { Workbench } from '../server/workbench.ts';
+import type { WorkSession } from '../shared/workbench.ts';
+import { rawRequest } from './helpers/http.ts';
+
+const CHAT = 'chat-token-for-tests-1234567890';
+const MCP = 'mcp-token-for-tests-1234567890';
+
+let root: string, house: string, port: number, server: http.Server, service: SoftwareHouse;
+let engine: OfficeEngine;
+const sessions = new Map<string, WorkSession>();
+const statuses = new Map<string, string>();
+let prompts: { sessionId: string; text: string }[] = [];
+let next = 0;
+
+const fakeWorkbench = {
+  houseDirectory: () => house,
+  findEmployeeSession: (agentId: string) => sessions.get(agentId),
+  ensureEmployeeSession: async (agentId: string) => {
+    let session = sessions.get(agentId);
+    if (!session) {
+      session = { id: `ses_${++next}`, project: 'software-house', title: agentId, createdAt: Date.now(), agent: agentId, employee: true, hidden: agentId !== 'alex' };
+      sessions.set(agentId, session);
+    }
+    return session;
+  },
+  promptEmployee: async (sessionId: string, text: string) => {
+    const entry = [...sessions.values()].find((session) => session.id === sessionId);
+    if (!entry?.agent) throw new Error('missing session');
+    if ((statuses.get(entry.agent) || 'idle') !== 'idle') throw new Error('busy');
+    prompts.push({ sessionId, text });
+    statuses.set(entry.agent, 'busy');
+  },
+  employeeStatus: async (sessionId: string) => {
+    const entry = [...sessions.values()].find((session) => session.id === sessionId);
+    return (entry?.agent && statuses.get(entry.agent)) || 'idle';
+  },
+  employeeUsage: async () => ({ tokens: 0, cost: 0 }),
+  abortEmployee: async (sessionId: string) => {
+    const entry = [...sessions.values()].find((session) => session.id === sessionId);
+    if (entry?.agent) statuses.set(entry.agent, 'idle');
+  },
+} as unknown as Workbench;
+
+const mcp = async (tool: string, args: Record<string, unknown>) => {
+  const response = await rawRequest(port, {
+    path: '/api/software-house/mcp', method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-agent-office-software-house': MCP },
+    body: JSON.stringify({ tool, args }),
+  });
+  return { status: response.status, body: response.json<{ result?: Record<string, unknown>; error?: string }>(), result: response.json<{ result?: Record<string, unknown> }>().result };
+};
+const owner = async (route: string, body: Record<string, unknown>, token = CHAT) => rawRequest(port, {
+  path: `/api/software-house/${route}`, method: 'POST',
+  headers: { 'content-type': 'application/json', 'x-agent-office-chat': token },
+  body: JSON.stringify(body),
+});
+type TaskLike = { id: string; status: string; parentId?: string; approvalId?: string; title: string };
+const makeProject = async () => (await mcp('create_project', { agent: 'alex', name: 'demo-web', title: 'Demo Web', brief: 'Projeto de validação.' })).result as { id: string; name: string };
+const makeTask = async (actor: string, assigneeId: string, projectId: string, extra: Record<string, unknown> = {}) =>
+  (await mcp('create_task', { agent: actor, projectId, title: 'Tarefa de teste', description: 'Descrição', phase: 'build', assigneeId, acceptance: ['Critério verificável'], ...extra })).result as TaskLike;
+const idle = (agentId: string) => statuses.set(agentId, 'idle');
+
+beforeEach(async () => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'office-software-house-'));
+  house = path.join(root, 'house');
+  fs.mkdirSync(house, { recursive: true });
+  sessions.clear(); statuses.clear(); prompts = []; next = 0;
+  engine = new OfficeEngine();
+  service = new SoftwareHouse({ workbench: fakeWorkbench, engine, token: CHAT, mcpToken: MCP, file: path.join(root, 'state.json'), tickMs: 0 });
+  server = http.createServer((req, res) => { void service.handle(req, res, new URL(req.url || '/', 'http://local').pathname); });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  port = (server.address() as { port: number }).port;
+});
+afterEach(async () => {
+  service.close();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe('AI Software House catalog', () => {
+  it('has 23 unique named agents, five departments plus executive, and a complete direct hierarchy', () => {
+    expect(SH_AGENTS).toHaveLength(23);
+    expect(new Set(SH_AGENTS.map((agent) => agent.id)).size).toBe(23);
+    expect(SH_DEPARTMENTS).toHaveLength(6);
+    expect(SH_AGENTS.find((agent) => agent.id === 'alex')?.managerId).toBeNull();
+    expect(shReports('alex').map((agent) => agent.id)).toEqual(['marina']);
+    expect(shReports('marina').map((agent) => agent.id).sort()).toEqual(['bruno', 'rafael', 'sofia']);
+    expect(shReports('rafael')).toHaveLength(7);
+    expect(shReports('sofia')).toHaveLength(5);
+    expect(shReports('bruno')).toHaveLength(6);
+    for (const agent of SH_AGENTS) {
+      if (agent.id === 'alex') continue;
+      expect(SH_AGENTS.some((manager) => manager.id === agent.managerId)).toBe(true);
+      expect(agent.instructions.length).toBeGreaterThan(40);
+      expect(agent.limits.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('generated OpenCode config has all 23 agents, blocks native task delegation, allows MCP, and keeps existing builders', () => {
+    const config = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'deploy/host-runner/opencode.json'), 'utf8')) as {
+      agent: Record<string, { mode: string; hidden?: boolean; permission?: Record<string, unknown>; prompt: string }>;
+      mcp?: Record<string, { command?: string[] }>;
+    };
+    expect(SH_AGENTS.every((agent) => Boolean(config.agent[agent.id]))).toBe(true);
+    expect(config.agent.alex.mode).toBe('primary');
+    expect(config.agent.marina.hidden).toBe(true);
+    expect(config.agent.marina.permission?.task).toBe('deny');
+    expect(config.agent.marina.permission?.['softwarehouse_*']).toBe('allow');
+    expect(config.agent.alex.permission?.edit).toBe('deny');
+    expect(config.agent.lucas.permission?.edit).toBe('allow');
+    expect(config.agent.gustavo.permission?.edit).toBe('deny');
+    expect(config.agent.build).toBeTruthy();
+    expect(config.agent.plan).toBeTruthy();
+    expect(config.mcp?.softwarehouse?.command?.some((part) => part.endsWith('software-house-mcp.mjs'))).toBe(true);
+  });
+});
+
+async function hierarchyFixture() {
+  const project = await makeProject();
+  const plan = await makeTask('alex', 'marina', project.id, { title: 'Planejar entrega', phase: 'backlog' });
+  const eng = await makeTask('marina', 'rafael', project.id, { title: 'Engenharia', parentId: plan.id });
+  const leaf = await makeTask('rafael', 'lucas', project.id, { title: 'Implementar front-end', parentId: eng.id });
+  return { project, plan, eng, leaf };
+}
+
+describe('Software House operations', () => {
+  it('enforces direct-report delegation, independent evidence, manager validation, and project completion', async () => {
+    const project = await makeProject();
+    expect((await mcp('create_task', { agent: 'alex', projectId: project.id, title: 'Pular gestor', phase: 'build', assigneeId: 'rafael' })).status).toBe(403);
+    const plan = await makeTask('alex', 'marina', project.id, { title: 'Planejar', phase: 'backlog' });
+    expect(plan.status).toBe('ready');
+    const eng = await makeTask('marina', 'rafael', project.id, { title: 'Engenharia', parentId: plan.id });
+    const leaf = await makeTask('rafael', 'lucas', project.id, { title: 'Front-end', parentId: eng.id });
+    expect((await mcp('create_task', { agent: 'lucas', projectId: project.id, title: 'Escalar', phase: 'build', assigneeId: 'gabriel' })).status).toBe(403);
+
+    await mcp('update_task', { agent: 'lucas', taskId: leaf.id, status: 'in_progress' });
+    expect((await mcp('complete_task', { agent: 'lucas', taskId: leaf.id, summary: 'Implementado.' })).status).toBe(400);
+    expect((await mcp('complete_task', { agent: 'lucas', taskId: leaf.id, summary: 'Implementado.', evidence: { files: ['src/app.tsx'], commands: ['npm test'], tests: [{ command: 'npm test', result: 'passed', summary: '2 testes' }] } })).status).toBe(200);
+    expect((await mcp('approve_task', { agent: 'lucas', taskId: leaf.id, decision: 'approve' })).status).toBe(403);
+    expect((await mcp('approve_task', { agent: 'rafael', taskId: leaf.id, decision: 'approve', note: 'Evidências conferidas.' })).status).toBe(200);
+
+    await mcp('update_task', { agent: 'rafael', taskId: eng.id, status: 'in_progress' });
+    expect((await mcp('complete_task', { agent: 'rafael', taskId: eng.id, summary: 'Engenharia concluída.', evidence: { files: ['src/app.tsx'], notes: 'Filho validado.' } })).status).toBe(200);
+    expect((await mcp('approve_task', { agent: 'marina', taskId: eng.id, decision: 'approve' })).status).toBe(200);
+
+    await mcp('update_task', { agent: 'marina', taskId: plan.id, status: 'in_progress' });
+    expect((await mcp('complete_task', { agent: 'marina', taskId: plan.id, summary: 'Plano concluído e filho validado.' })).status).toBe(200);
+    expect((await mcp('approve_task', { agent: 'alex', taskId: plan.id, decision: 'approve' })).status).toBe(200);
+
+    expect((await mcp('update_project', { agent: 'alex', projectId: project.id, status: 'completed' })).status).toBe(200);
+    const persisted = JSON.parse(fs.readFileSync(path.join(root, 'state.json'), 'utf8')) as { tasks: { status: string }[]; projects: { status: string }[] };
+    expect(persisted.tasks.every((task) => task.status === 'done')).toBe(true);
+    expect(persisted.projects[0].status).toBe('completed');
+  });
+
+  it('requires evidence and tests before review and refuses completion while children are open', async () => {
+    const { project, plan } = await hierarchyFixture();
+    await mcp('update_task', { agent: 'marina', taskId: plan.id, status: 'in_progress' });
+    expect((await mcp('complete_task', { agent: 'marina', taskId: plan.id, summary: 'Feito.' })).status).toBe(409);
+    expect((await mcp('update_project', { agent: 'alex', projectId: project.id, status: 'completed' })).status).toBe(409);
+  });
+
+  it('gates deploy tasks behind an owner approval and dispatches only after the decision', async () => {
+    const project = await makeProject();
+    const deploy = await makeTask('bruno', 'felipe', project.id, { title: 'Publicar aplicação', phase: 'deploy', requiresApproval: true });
+    expect(deploy.status).toBe('waiting');
+    expect(typeof deploy.approvalId).toBe('string');
+    await service.tick();
+    expect(prompts.some((prompt) => prompt.text.includes(deploy.id))).toBe(false);
+    const approvalId = String(deploy.approvalId);
+    expect((await owner(`approvals/${approvalId}`, { decision: 'approved' })).status).toBe(200);
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string }[] } }>();
+    expect(state.state.tasks.find((task) => task.id === deploy.id)?.status).toBe('in_progress');
+    expect(prompts.some((prompt) => prompt.text.includes(deploy.id))).toBe(true);
+    expect((await owner(`approvals/${approvalId}`, { decision: 'rejected' }, 'wrong-token')).status).toBe(403);
+  });
+
+  it('dispatches a manager task, nudges the reviewer when it enters review, and persists the result', async () => {
+    const project = await makeProject();
+    const task = await makeTask('alex', 'marina', project.id, { title: 'Coordenar entrega', phase: 'scope' });
+    await service.tick();
+    expect(prompts.some((prompt) => prompt.text.includes(String(task.id)))).toBe(true);
+    const dispatched = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string; attempt: number; sessionId?: string }[] } }>().state.tasks.find((item) => item.id === task.id);
+    expect(dispatched?.status).toBe('in_progress'); expect(dispatched?.attempt).toBe(1); expect(dispatched?.sessionId).toBeTruthy();
+    expect((await mcp('complete_task', { agent: 'marina', taskId: task.id, summary: 'Escopo definido e validado.', evidence: { notes: 'Escopo e riscos registrados no projeto.' } })).status).toBe(200);
+    idle('alex');
+    await service.tick();
+    expect(prompts.some((prompt) => prompt.text.includes('Revisão pendente para Alex'))).toBe(true);
+    expect((await mcp('approve_task', { agent: 'alex', taskId: task.id, decision: 'approve' })).status).toBe(200);
+    const reloaded = new SoftwareHouse({ workbench: fakeWorkbench, engine, token: CHAT, mcpToken: MCP, file: path.join(root, 'state.json'), tickMs: 0 });
+    try {
+      const persisted = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string }[] } }>().state.tasks.find((item) => item.id === task.id);
+      expect(persisted?.status).toBe('done');
+      expect(reloaded).toBeTruthy();
+    } finally { reloaded.close(); }
+  });
+});

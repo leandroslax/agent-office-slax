@@ -20,9 +20,10 @@ interface TopBarProps {
   onOpenWorkbench?: () => void;
   onOpenIdeas?: () => void;
   onOpenCoordination?: () => void;
+  onOpenSoftwareHouse?: () => void;
 }
 
-export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMenu, fullscreen, onOpenWorkbench, onOpenIdeas, onOpenCoordination }: TopBarProps) {
+export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMenu, fullscreen, onOpenWorkbench, onOpenIdeas, onOpenCoordination, onOpenSoftwareHouse }: TopBarProps) {
   const t = useT();
   const locale = useOfficeStore((s) => s.settings.locale);
   const updateSettings = useOfficeStore((s) => s.updateSettings);
@@ -76,6 +77,7 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
 
       <AgentCounter />
       {onOpenCoordination && mode === 'live' && <button onClick={onOpenCoordination} aria-label="Central de projetos" className="shrink-0 rounded-lg border border-brand-400/50 px-2 py-2 text-xs font-semibold text-brand-300"><span className="sm:hidden">Central</span><span className="hidden sm:inline">Central de projetos</span></button>}
+      {onOpenSoftwareHouse && mode === 'live' && <button onClick={onOpenSoftwareHouse} aria-label="Abrir AI Software House" className="shrink-0 rounded-lg border border-brand-400/60 bg-brand-400/10 px-2 py-2 text-xs font-semibold text-brand-200"><span className="sm:hidden">Empresa</span><span className="hidden sm:inline">Software House</span></button>}
       {onOpenIdeas && mode === 'live' && <button onClick={onOpenIdeas} className="rounded-lg border border-ink-600 px-3 py-2 text-xs text-brand-300">{locale === 'pt-BR' ? 'Ideia do dia' : 'Daily idea'}</button>}
       {onOpenWorkbench && mode === 'live' && <button onClick={onOpenWorkbench} className="rounded-lg border border-brand-400/40 bg-brand-400/10 px-3 py-2 text-xs font-semibold text-brand-300">{locale === 'pt-BR' ? 'Chat de trabalho' : 'Work chat'}</button>}
 

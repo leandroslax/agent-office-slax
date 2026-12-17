@@ -24,6 +24,7 @@ import { cx } from './ui.tsx';
 import { DailyIdeasPanel } from './DailyIdeasPanel.tsx';
 import { getWorkbenchInfo, workbenchRequest } from '../data/workbench.ts';
 import type { WorkSession } from '../../shared/workbench.ts';
+import { SoftwareHousePanel } from './SoftwareHousePanel.tsx';
 import { WorkbenchPanel } from './WorkbenchPanel.tsx';
 
 export default function OfficeApp({ mode }: { mode: DataMode }) {
@@ -47,6 +48,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   const fullscreen = useFullscreen();
   const [workbenchEnabled, setWorkbenchEnabled] = useState(false);
   const [ideasOpen, setIdeasOpen] = useState(false);
+  const [softwareHouseOpen, setSoftwareHouseOpen] = useState(false);
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
   const [coordinationError, setCoordinationError] = useState('');
   const [workbenchSession, setWorkbenchSession] = useState<string | null>(null);
@@ -63,7 +65,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
       if (!initialized) {
         initialized = true;
         const active = (projects || []).filter(p => !p.archivedAt);
-        const latest = [...(v.sessions || [])].reverse().find(s => active.some(p => p.name === s.project));
+        const latest = [...(v.sessions || [])].reverse().find(s => !s.hidden && active.some(p => p.name === s.project));
         if (!store.filters.project) store.setFilters({ project: latest?.project || active[0]?.name || null, session: null });
       }
     }).catch(() => {}); };
@@ -104,7 +106,13 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
     } catch (e) { setCoordinationError((e as Error).message || 'Não foi possível abrir a Central.'); }
   }, [openWorkbench]);
 
+  const openSoftwareHouseChat = useCallback((sessionId: string) => {
+    setSoftwareHouseOpen(false);
+    openWorkbench(sessionId);
+  }, [openWorkbench]);
+
   const onEscape = useCallback(() => {
+    if (softwareHouseOpen) { setSoftwareHouseOpen(false); return; }
     if (ideasOpen) { setIdeasOpen(false); return; }
     if (workbenchOpen) return closeWorkbench();
     const st = useOfficeStore.getState();
@@ -113,7 +121,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
     if (openMenu) return setOpenMenu(null);
     if (!isDesktop && drawerOpen) return setDrawerOpen(false);
     closeDetail();
-  }, [openMenu, isDesktop, drawerOpen, closeDetail, workbenchOpen, closeWorkbench, ideasOpen]);
+  }, [openMenu, isDesktop, drawerOpen, closeDetail, softwareHouseOpen, workbenchOpen, closeWorkbench, ideasOpen]);
 
   useKeyboardShortcuts({ toggleSidebar, toggleFullscreen: fullscreen.toggle, onEscape });
 
@@ -148,6 +156,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
         setOpenMenu={setOpenMenu}
         fullscreen={fullscreen}
         onOpenCoordination={workbenchEnabled ? () => { void openCoordination(); } : undefined}
+        onOpenSoftwareHouse={workbenchEnabled ? () => setSoftwareHouseOpen(true) : undefined}
         onOpenIdeas={workbenchEnabled ? () => setIdeasOpen(true) : undefined}
         onOpenWorkbench={workbenchEnabled ? () => openWorkbench() : undefined}
       />
@@ -197,8 +206,9 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
           <FirstPersonHud />
         </main>
 
-        {chatOpen ? <ChatPanel onClose={closeChat} /> : selectedKey && <DetailPanel onClose={closeDetail} />}
+        {chatOpen ? <ChatPanel onClose={closeChat} onOpenSoftwareHouse={() => { closeChat(); setSoftwareHouseOpen(true); }} /> : selectedKey && <DetailPanel onClose={closeDetail} />}
         {ideasOpen && <DailyIdeasPanel onClose={() => setIdeasOpen(false)} />}
+        {softwareHouseOpen && <SoftwareHousePanel onClose={() => setSoftwareHouseOpen(false)} onOpenChat={openSoftwareHouseChat} />}
         {workbenchOpen && <WorkbenchPanel initialSessionId={workbenchSession} onClose={closeWorkbench} />}
       </div>
     </div>

@@ -7,6 +7,7 @@ import { readBody } from './core/body.ts';
 import { headerValue, tokensEqual } from './core/security.ts';
 import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
 import { CENTRAL_PROJECT, TEAM, teamRole } from '../shared/team.ts';
+import { SOFTWARE_HOUSE_PROJECT, shAgent, type SHSeedAgent } from '../shared/software-house.ts';
 import { opencodeAdapter } from './adapters/opencode/index.ts';
 
 type Obj = Record<string, unknown>;
@@ -48,6 +49,7 @@ export class Workbench {
   private readonly liveText = new Map<string, LiveText>();
   private readonly messageRoles = new Map<string, string>();
   private readonly streams = new Map<string, Set<StreamClient>>();
+  private readonly employeeCreating = new Map<string, Promise<WorkSession>>();
 
   constructor(private readonly options: WorkbenchOptions) {
     const url = new URL(options.url);
@@ -59,7 +61,7 @@ export class Workbench {
     fs.mkdirSync(path.dirname(options.file), { recursive: true });
     if (fs.existsSync(options.file)) {
       const data = JSON.parse(fs.readFileSync(options.file, 'utf8')) as Registry;
-      if (!Array.isArray(data.projects) || !Array.isArray(data.sessions) || data.projects.some(p => !projectName(p.name) || (p.archivedAt !== undefined && (!Number.isFinite(p.archivedAt) || p.archivedAt <= 0))) || data.sessions.some(s => !id(s.id) || !projectName(s.project) || (s.fullAccess !== undefined && typeof s.fullAccess !== 'boolean'))) {
+      if (!Array.isArray(data.projects) || !Array.isArray(data.sessions) || data.projects.some(p => !projectName(p.name) || (p.archivedAt !== undefined && (!Number.isFinite(p.archivedAt) || p.archivedAt <= 0))) || data.sessions.some(s => !id(s.id) || !projectName(s.project) || (s.fullAccess !== undefined && typeof s.fullAccess !== 'boolean') || (s.agent !== undefined && typeof s.agent !== 'string') || (s.employee !== undefined && typeof s.employee !== 'boolean') || (s.hidden !== undefined && typeof s.hidden !== 'boolean'))) {
         throw new Error('Invalid workbench registry');
       }
       this.registry = data;
@@ -69,6 +71,132 @@ export class Workbench {
   }
 
   isBusy() { return this.active.size > 0 || this.submitting.size > 0 || this.creating; }
+
+  // ---- AI Software House employee sessions ---------------------------------
+
+  /** Create the company's project folder if needed. The company HQ is always the same project. */
+  ensureSoftwareHouseProject(): WorkProject {
+    const name = SOFTWARE_HOUSE_PROJECT;
+    let project = this.registry.projects.find((p) => p.name === name);
+    if (project?.archivedAt) throw new WorkError(409, 'Restaure o AI Software House antes de continuar.');
+    if (!project) {
+      if (this.registry.projects.length >= 50) throw new WorkError(409, 'Limite de 50 projetos atingido.');
+      const dir = path.join(this.options.root, name);
+      if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory()) throw new WorkError(409, 'A pasta da empresa está ocupada.');
+      fs.mkdirSync(dir, { recursive: true });
+      project = { name, createdAt: Date.now() };
+      this.registry.projects.push(project);
+      this.save();
+    } else {
+      fs.mkdirSync(path.join(this.options.root, name), { recursive: true });
+    }
+    return project;
+  }
+
+  houseDirectory(): string {
+    this.ensureSoftwareHouseProject();
+    return this.directory(SOFTWARE_HOUSE_PROJECT);
+  }
+
+  projectDirectory(name: string): string {
+    return this.directory(name);
+  }
+
+  findEmployeeSession(agentId: string): WorkSession | undefined {
+    return this.registry.sessions.find((s) => s.employee && s.agent === agentId);
+  }
+
+  /** One persistent OpenCode session per named employee. Idempotent and race-safe per agent. */
+  async ensureEmployeeSession(agentId: string): Promise<WorkSession> {
+    const agent = shAgent(agentId);
+    if (!agent) throw new WorkError(404, 'Agente da Software House não encontrado.');
+    const project = this.ensureSoftwareHouseProject();
+    if (project.archivedAt) throw new WorkError(409, 'Restaure o AI Software House antes de continuar.');
+    const existing = this.findEmployeeSession(agentId);
+    if (existing) return existing;
+    const pending = this.employeeCreating.get(agentId);
+    if (pending) return pending;
+    const promise = this.createEmployeeSession(agent, project).finally(() => this.employeeCreating.delete(agentId));
+    this.employeeCreating.set(agentId, promise);
+    return promise;
+  }
+
+  private async createEmployeeSession(agent: SHSeedAgent, project: WorkProject): Promise<WorkSession> {
+    const available = await this.api<{ name: string }[]>('/agent', project.name);
+    if (!Array.isArray(available) || !available.some((item) => item.name === agent.id)) {
+      throw new WorkError(503, `O agente ${agent.name} ainda não está disponível no OpenCode. Aguarde a configuração da empresa.`);
+    }
+    if (this.registry.sessions.length >= 300) throw new WorkError(409, 'Limite de conversas atingido.');
+    const title = `${agent.name} — ${agent.role}`;
+    const created = await this.api<{ id: string }>('/session', project.name, { title });
+    if (!id(created.id)) throw new WorkError(502, 'Resposta inválida do OpenCode.');
+    const race = this.findEmployeeSession(agent.id);
+    if (race) return race;
+    const session: WorkSession = { id: created.id, project: project.name, title, createdAt: Date.now(), agent: agent.id, employee: true, hidden: agent.id !== 'alex' };
+    this.registry.sessions.push(session);
+    this.save();
+    this.event('SessionStart', session.id);
+    return session;
+  }
+
+  /** Dispatch a task prompt to an employee session. Only called by the Software House scheduler. */
+  async promptEmployee(sessionId: string, text: string): Promise<void> {
+    const session = this.registry.sessions.find((s) => s.id === sessionId && s.employee);
+    if (!session) throw new WorkError(404, 'Sessão da Software House não encontrada.');
+    this.directory(session.project);
+    if (this.registry.projects.find((p) => p.name === session.project)?.archivedAt) throw new WorkError(409, 'O AI Software House está arquivado.');
+    if (fs.existsSync(path.join(path.dirname(this.options.file), 'runner-maintenance'))) throw new WorkError(503, 'O OpenCode está sendo atualizado. Aguarde alguns segundos.');
+    if (!session.agent || !shAgent(session.agent)) throw new WorkError(409, 'Sessão sem agente configurado.');
+    const message = clean(text, 16000).trim();
+    if (!message) throw new WorkError(400, 'Mensagem vazia.');
+    const statuses = await this.api<Record<string, { type: string }>>('/session/status', session.project);
+    if (statuses[sessionId]?.type && statuses[sessionId].type !== 'idle') throw new WorkError(409, 'O agente já está executando.');
+    await this.api(`/session/${sessionId}/prompt_async`, session.project, {
+      agent: session.agent,
+      model: { providerID: 'nvidia', modelID: this.options.model },
+      parts: [{ type: 'text', text: message }],
+    });
+    this.active.add(session.id);
+  }
+
+  async employeeStatus(sessionId: string): Promise<string> {
+    const session = this.registry.sessions.find((s) => s.id === sessionId && s.employee);
+    if (!session) throw new WorkError(404, 'Sessão da Software House não encontrada.');
+    const statuses = await this.api<Record<string, { type: string }>>('/session/status', session.project);
+    return statuses[sessionId]?.type || 'idle';
+  }
+
+  async abortEmployee(sessionId: string): Promise<void> {
+    const session = this.registry.sessions.find((s) => s.id === sessionId && s.employee);
+    if (!session) throw new WorkError(404, 'Sessão da Software House não encontrada.');
+    await this.api(`/session/${sessionId}/abort`, session.project, {});
+    this.active.delete(sessionId);
+    this.clearLive(sessionId);
+  }
+
+  async employeeUsage(sessionId: string): Promise<{ tokens: number; cost: number }> {
+    const session = this.registry.sessions.find((s) => s.id === sessionId && s.employee);
+    if (!session) throw new WorkError(404, 'Sessão da Software House não encontrada.');
+    const raw = await this.api<unknown>(`/session/${sessionId}/message?limit=300`, session.project);
+    let tokens = 0;
+    let cost = 0;
+    for (const entry of Array.isArray(raw) ? raw : []) {
+      const info = obj(obj(entry).info);
+      if (info.role !== 'assistant') continue;
+      const t = obj(info.tokens);
+      const cache = obj(t.cache);
+      for (const value of [t.input, t.output, t.reasoning, cache.read, cache.write]) {
+        if (typeof value === 'number' && Number.isFinite(value)) tokens += value;
+      }
+      if (typeof info.cost === 'number' && Number.isFinite(info.cost)) cost += info.cost;
+    }
+    return { tokens, cost };
+  }
+
+  private isEmployeeScope(sessionID: string): boolean {
+    const root = this.verifiedParents.get(sessionID) || this.parents.get(sessionID) || sessionID;
+    return Boolean(this.registry.sessions.find((s) => s.id === root)?.employee);
+  }
 
   close() {
     this.stop.abort();
@@ -312,11 +440,13 @@ export class Workbench {
     if (!session) return;
     const nativeAgent = this.registry.nativeAgents?.[sessionID] || (!parent ? (session.agent || 'build') : undefined);
     const specialty = teamRole(nativeAgent);
+    const employee = session.employee ? shAgent(session.agent) : undefined;
     const payload = { hook_event_name: name, session_id: parent || sessionID, cwd: this.directory(session.project),
       ...(parent ? { agent_id: sessionID, agent_type: 'OpenCode subagent' } : {}), ...extra };
     for (const event of opencodeAdapter.normalize({ v: 1, source: 'hook', ts: Date.now(), payload }, Date.now())) {
       if (specialty) event.agentRole = specialty.title;
-      if (!parent && session.agent === 'projetos') event.agentName = 'Coordenador de Projetos';
+      if (!parent && employee) { event.agentName = employee.name; event.agentRole = employee.role; }
+      else if (!parent && session.agent === 'projetos') event.agentName = 'Coordenador de Projetos';
       this.options.engine.ingest(event);
     }
   }
@@ -433,7 +563,9 @@ export class Workbench {
           } catch { /* Retry on the next connection. */ }
         }
         // Restore only real sessions that still exist in the dedicated OpenCode server.
-        for (const session of this.registry.sessions.slice(-100)) {
+        // Company employees are always restored; recent user conversations follow.
+        const monitored = [...this.registry.sessions.filter((s) => s.employee), ...this.registry.sessions.filter((s) => !s.employee).slice(-100)];
+        for (const session of monitored) {
           try {
             await this.api(`/session/${session.id}`, session.project);
             this.event('SessionStart', session.id);
@@ -584,6 +716,7 @@ export class Workbench {
       }
       if (pathname === '/api/workbench/projects' && method === 'POST') {
         if (!projectName(body.name)) throw new WorkError(400, 'Use até 48 letras minúsculas, números, hífen ou sublinhado no nome.');
+        if (body.name === SOFTWARE_HOUSE_PROJECT) throw new WorkError(403, 'O AI Software House é criado automaticamente pela empresa.');
         if (this.registry.projects.some(p => p.name === body.name)) throw new WorkError(409, 'Esse projeto já existe.');
         if (this.registry.projects.length >= 50) throw new WorkError(409, 'Limite de 50 projetos atingido.');
         fs.mkdirSync(path.join(this.options.root, body.name), { recursive: false });
@@ -594,6 +727,7 @@ export class Workbench {
       if (archive && method === 'POST') {
         const project = this.registry.projects.find(p => p.name === archive[1]);
         if (!project) throw new WorkError(404, 'Projeto não encontrado.');
+        if (project.name === SOFTWARE_HOUSE_PROJECT) throw new WorkError(403, 'O AI Software House não pode ser arquivado.');
         if (typeof body.archived !== 'boolean') throw new WorkError(400, 'Informe archived verdadeiro ou falso.');
         if (body.archived) {
           const [statuses, permissions, questions] = await Promise.all([
@@ -619,6 +753,7 @@ export class Workbench {
       }
       const create = /^\/api\/workbench\/projects\/([a-z0-9_-]+)\/sessions$/.exec(pathname);
       if (create && method === 'POST') {
+        if (create[1] === SOFTWARE_HOUSE_PROJECT) throw new WorkError(403, 'Use o Chat com Alex para falar com a diretoria.');
         this.directory(create[1]);
         if (this.registry.projects.find(p => p.name === create[1])?.archivedAt) throw new WorkError(409, 'Restaure o projeto antes de criar uma conversa.');
         if (this.creating) throw new WorkError(429, 'Aguarde a criação da conversa.');
@@ -673,6 +808,7 @@ export class Workbench {
       }
       if (method !== 'POST') throw new WorkError(405, 'Método não permitido.');
       if (match[2] === 'messages') {
+        if (session.employee && session.agent !== 'alex') throw new WorkError(403, 'Use o Chat com Alex para falar com a Software House.');
         if (this.registry.projects.find(p => p.name === session.project)?.archivedAt) throw new WorkError(409, 'Restaure o projeto antes de enviar novos pedidos.');
         if (fs.existsSync(path.join(path.dirname(this.options.file), 'runner-maintenance'))) throw new WorkError(503, 'O OpenCode está sendo atualizado. Aguarde alguns segundos e envie novamente.');
         const text = typeof body.message === 'string' ? body.message.trim() : '';
@@ -684,7 +820,8 @@ export class Workbench {
           const statuses = await this.api<Record<string, { type: string }>>('/session/status', session.project);
           if (statuses[session.id]?.type && statuses[session.id].type !== 'idle') throw new WorkError(409, 'Aguarde a resposta ou interrompa a execução.');
           if (this.active.has(session.id)) throw new WorkError(409, 'Aguarde a resposta ou interrompa a execução.');
-          if (this.active.size >= 2 || Object.values(statuses).filter(s => s.type !== 'idle').length >= 2) throw new WorkError(429, 'Já há duas tarefas em andamento.');
+          if ([...this.active].filter((item) => !this.isEmployeeScope(item)).length >= 2
+            || Object.entries(statuses).filter(([item, state]) => state.type !== 'idle' && !this.isEmployeeScope(item)).length >= 2) throw new WorkError(429, 'Já há duas tarefas em andamento.');
           this.active.add(session.id);
           reserved = true;
           if (fs.existsSync(path.join(path.dirname(this.options.file), 'runner-maintenance'))) throw new WorkError(503, 'O OpenCode está sendo atualizado. Aguarde alguns segundos e envie novamente.');
@@ -692,7 +829,8 @@ export class Workbench {
           if (body.agent === 'build' && targetID) {
             if (!this.registry.nativeAgents?.[session.id]) this.learnAgent(session.id, await this.api(`/session/${session.id}/message?limit=10`, session.project));
             nativeAgent = this.registry.nativeAgents?.[session.id] || 'general';
-          } else if (body.agent === 'build' && session.agent === 'projetos') nativeAgent = 'projetos';
+          } else if (session.employee && session.agent === 'alex' && !targetID) nativeAgent = 'alex';
+          else if (body.agent === 'build' && session.agent === 'projetos') nativeAgent = 'projetos';
           await this.api(`/session/${session.id}/prompt_async`, session.project, { agent: nativeAgent,
             model: { providerID: 'nvidia', modelID: this.options.model }, parts: [{ type: 'text', text }] });
           if (!targetID && session.title === 'Nova conversa') { session.title = text.slice(0, 70); this.save(); }
@@ -702,6 +840,7 @@ export class Workbench {
       }
       if (match[2] === 'abort') { await this.api(`/session/${session.id}/abort`, session.project, {}); this.active.delete(session.id); json(res, 200, { ok: true }); return; }
       if (match[2] === 'access') {
+        if (session.employee) throw new WorkError(403, 'Aprovações da Software House são gerenciadas individualmente pelo proprietário.');
         if (body.enabled === true && this.registry.projects.find(p => p.name === session.project)?.archivedAt) throw new WorkError(409, 'Restaure o projeto antes de conceder acesso.');
         if (typeof body.enabled !== 'boolean') throw new WorkError(400, 'Informe enabled verdadeiro ou falso.');
         if (body.enabled) {

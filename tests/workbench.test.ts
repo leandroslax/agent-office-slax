@@ -5,6 +5,7 @@ import http from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Workbench } from '../server/workbench.ts';
 import { OfficeEngine } from '../shared/engine.ts';
+import { SH_AGENTS } from '../shared/software-house.ts';
 import type { WorkSession } from '../shared/workbench.ts';
 import { rawRequest, type RawResponse } from './helpers/http.ts';
 
@@ -21,7 +22,7 @@ const fetchFn: typeof fetch = async (input, init) => {
   sent.push({ path: url.pathname, directory: url.searchParams.get('directory'), body });
   expect(new Headers(init?.headers).get('Authorization')).toBe('Basic ' + Buffer.from('opencode:private-test-password-123456789').toString('base64'));
   if (url.pathname === '/session' && init?.method === 'POST') return Response.json({ id: 'ses_' + ++counter });
-  if (url.pathname === '/agent') return Response.json(['projetos','build','frontend','backend','qa','devops'].map(name => ({ name })));
+  if (url.pathname === '/agent') return Response.json(['projetos','build','frontend','backend','qa','devops', ...SH_AGENTS.map(agent => agent.id)].map(name => ({ name })));
   if (url.pathname === '/session/status') return Response.json(status);
   if (url.pathname === '/permission') return Response.json(permissions);
   if (url.pathname === '/question') return Response.json(questions);
@@ -364,6 +365,42 @@ describe('real OpenCode workbench gateway', () => {
     expect(sent.some(s => s.path === '/permission/perm_evil/reply')).toBe(false);
     const approval = await request('/approvals');
     expect(approval.json<{ sessions: { permissions: { id: string }[] }[] }>().sessions.flatMap(s => s.permissions.map(p => p.id))).not.toContain('perm_evil');
+  });
+
+  it('creates stable employee sessions with real names/roles and keeps workers out of the owner channel', async () => {
+    const marina = await work.ensureEmployeeSession('marina');
+    expect(marina.agent).toBe('marina'); expect(marina.employee).toBe(true); expect(marina.hidden).toBe(true);
+    expect(marina.project).toBe('software-house');
+    expect(engine.getAgent(`opencode:${marina.id}`)?.name).toBe('Marina');
+    expect(engine.getAgent(`opencode:${marina.id}`)?.role).toBe('Gerente de Projetos');
+    expect((await work.ensureEmployeeSession('marina')).id).toBe(marina.id);
+    expect(sent.filter(p => p.path === '/session')).toHaveLength(1);
+    expect((await request(`/sessions/${marina.id}/messages`, { message: 'Faça isso.', agent: 'build' })).status).toBe(403);
+    await work.promptEmployee(marina.id, 'Tarefa interna de teste.');
+    expect(sent.at(-1)?.path).toBe(`/session/${marina.id}/prompt_async`);
+    expect(sent.at(-1)?.body.agent).toBe('marina');
+
+    const alex = await work.ensureEmployeeSession('alex');
+    expect(alex.hidden).toBe(false);
+    expect((await request(`/sessions/${alex.id}/messages`, { message: 'Status real?', agent: 'build' })).status).toBe(202);
+    expect(sent.at(-1)?.path).toBe(`/session/${alex.id}/prompt_async`);
+    expect(sent.at(-1)?.body.agent).toBe('alex');
+    expect((await request(`/sessions/${alex.id}/access`, { enabled: true })).status).toBe(403);
+  });
+
+  it('does not count company employees against the owner work-chat limit but still blocks two user turns', async () => {
+    const alex = await work.ensureEmployeeSession('alex');
+    const first = await work.ensureEmployeeSession('marina');
+    const second = await work.ensureEmployeeSession('rafael');
+    await work.promptEmployee(first.id, 'Trabalho 1');
+    await work.promptEmployee(second.id, 'Trabalho 2');
+    expect((await request(`/sessions/${alex.id}/messages`, { message: 'Fale comigo.', agent: 'build' })).status).toBe(202);
+    const session = await create();
+    expect((await request(`/sessions/${session}/messages`, { message: 'Crie algo.', agent: 'build' })).status).toBe(202);
+    const other = (await request('/projects/demo/sessions', { title: 'Outro turno' })).json<WorkSession>().id;
+    expect((await request(`/sessions/${other}/messages`, { message: 'Outro turno.', agent: 'build' })).status).toBe(202);
+    const third = (await request('/projects/demo/sessions', { title: 'Terceiro turno' })).json<WorkSession>().id;
+    expect((await request(`/sessions/${third}/messages`, { message: 'Terceiro turno.', agent: 'build' })).status).toBe(429);
   });
 
   it('rebuilds the waiting state from live pending requests when the monitor reconnects', async () => {

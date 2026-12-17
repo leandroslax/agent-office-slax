@@ -1,0 +1,202 @@
+# AI Software House — diagnóstico e plano técnico
+
+## 1. Diagnóstico do ambiente existente
+
+Estado observado em 2026-12-17 (horário da EC2):
+
+- Repositório: `/opt/agent-office-3d`, branch `codex/web-opencode-chat`, commit `4ee3256` (`feat: centralize project planning and define specialist team roles`).
+- Deploy de partida: `agent-office-3d:team-20261216`, apenas o serviço `office`; o OpenCode roda no host via `agent-office-runner.service`. A Central de projetos e a equipe de 6 papéis já estão publicadas.
+- Runner: OpenCode `1.19.6`, config V1 em `/opt/agent-office-host/config/opencode/opencode.json`, API em `127.0.0.1:14522`, fila NVIDIA em `127.0.0.1:4097`.
+- O runner ativo expõe apenas `build` e `plan`, além dos subagentes nativos `general` e `explore`.
+- A fila NVIDIA é compartilhada e serializa a inferência; hoje o Workbench limita duas tarefas em andamento.
+- Workbench: projetos em `/workspace/<nome>`, registros em `~/.agent-office-3d/workbench.json`; o monitor 3D acompanha sessões e subagentes, com animação de saída de agentes ociosos.
+- O escritório 3D tem **10 mesas** (`DESK_COUNT = 10`), uma sala de reuniões e áreas sociais. Não há salas por departamento.
+- A equipe de 6 papéis (`projetos`, `build`, `frontend`, `backend`, `qa`, `devops`), a Central de projetos e o instalador condicional estão commitados em `4ee3256`. Eles são preservados em paralelo à nova AI Software House.
+- A linha de base anterior à implementação tinha 433 testes; o estado atual já foi validado com lint, TypeScript e a suíte completa.
+
+### Limitação nativa confirmada
+
+O OpenCode 1.19.6 delega apenas um nível. Em teste isolado em servidor temporário:
+
+1. `testcoord` (primário) chamou `testlead` (subagente) com sucesso;
+2. `testlead` não conseguiu chamar `testleaf` e respondeu `NESTED_TASK_UNAVAILABLE`.
+
+O PR upstream de delegação aninhada foi encerrado sem merge. Portanto, a hierarquia
+Alex → Marina → Rafael/Sofia/Bruno → especialistas, com filas, dependências,
+timeout, retentativas, evidências e validação, **não pode depender apenas do tool
+task nativo**. Será necessária uma extensão de orquestração no Agent Office.
+
+### O que já existe e pode ser reutilizado
+
+- Sessões OpenCode persistentes, API de sessão, prompt assíncrono, status, mensagens, permissões e abort.
+- Agentes customizados por `opencode.json` (prompt, passos, permissões, modo) e subagentes nativos.
+- Suporte a MCP local (stdio) no OpenCode 1.19.6 (`mcp.<nome>.type = local`).
+- Monitor/engine 3D com estados reais, nomes, mesas e WebSocket.
+- Workbench com histórico, streaming, permissões, aprovação total e chats por agente.
+- Persistência em arquivos JSON no runtime montado no host e backup documentado.
+
+## 2. Decisões de arquitetura
+
+### 2.1 Camada "AI Software House" sobre as sessões OpenCode
+
+Cada um dos 23 agentes terá sua própria sessão OpenCode persistente, criada com o
+respectivo agente customizado. A sessão funciona como memória individual do agente.
+O agente **Alex** é a sessão oficial de conversa com o CEO. As 22 sessões de trabalho
+ficam ocultas no histórico comum, mas monitoradas pelo Agent Office.
+
+Uma camada de orquestração no servidor gerencia:
+
+- catálogo e hierarquia imutáveis dos 23 agentes;
+- projeto, tarefa, dependência, fila, concorrência, timeout, tentativas e bloqueio;
+- despacho de tarefas para as sessões;
+- evidências, testes, validação pelo gestor e aprovação humana;
+- decisões, artefatos, URLs, repositórios, containers e instruções operacionais;
+- auditoria, eventos, consumo de tokens e logs;
+- reconciliação após reinício do runner/containers.
+
+O OpenCode continua sendo o executor real. O Agent Office não substitui o motor de
+inferência, ferramentas ou permissões; ele coordena e registra a operação.
+
+### 2.2 MCP de operações
+
+Em vez de confiar em texto livre dos agentes para operar o quadro, será instalado um
+servidor MCP local (`softwarehouse`) que expõe ferramentas estruturadas:
+
+- leitura do estado operacional real;
+- criação/atualização de projetos, tarefas, dependências, decisões e evidências;
+- solicitação de aprovação humana e consulta de aprovações;
+- registro de testes, artefatos, repositórios, containers, portas e URLs;
+- consulta de consumo.
+
+Cada agente informa seu identificador nas chamadas; a API valida existência,
+hierarquia, estado e permissões. Os prompts instruem os agentes a nunca inventar
+estado operacional e a consultar o MCP antes de responder. Alex, além disso, recebe
+o resumo do estado nas respostas de ferramentas e não tem acesso de edição de código.
+
+### 2.3 Fila própria, não delegação nativa aninhada
+
+O despacho é feito pela orquestração, não pelo tool task:
+
+- nenhum dos 23 agentes recebe permissão `task`; eles usam o MCP;
+- um gestor cria tarefas para seus subordinados diretos;
+- um especialista não cria tarefas para terceiros;
+- a orquestração aciona a sessão do responsável quando há tarefa pronta;
+- dependências, aprovação, concorrência e timeout são verificados no servidor.
+
+Isso resolve a limitação nativa e torna o estado auditável.
+
+### 2.4 Persistência
+
+Arquivo `~/.agent-office-3d/software-house.json` (montado no container como
+`/app/runtime/software-house.json`), com escrita atômica e validação. O histórico de
+mensagens continua no banco do OpenCode. O registro do Workbench permanece em
+`workbench.json`. Nenhum desses arquivos fica no repositório.
+
+O estado sobrevive a reinícios do Agent Office. As sessões OpenCode sobrevivem a
+reinícios do runner. A orquestração reidrata tarefas e sessões ao subir.
+
+### 2.5 Interface
+
+- **Software House** (nova dashboard): organograma, projetos, Kanban, agentes,
+  atividades, erros/bloqueios, decisões, logs, aprovações, consumo, entregáveis e
+  acesso ao chat com Alex.
+- **Chat com Alex**: conversa persistente com o agente Alex, via Workbench,
+  exclusiva do proprietário. As sessões dos 22 funcionários não aparecem no histórico
+  comum.
+- **Agent Office 3D**: continua mostrando atividade real. A fase 2 amplia o mapa para
+  mesas/áreas por departamento e representação persistente dos 23 agentes, sem
+  simulação. Enquanto a fase 2 não estiver concluída, os agentes aparecem no 3D
+  quando suas sessões reais estão ativas e a dashboard mostra a empresa completa.
+
+## 3. Catálogo dos 23 agentes
+
+Hierarquia:
+
+| Nível | Agentes | Gestor |
+|---|---|---|
+| 1 | Alex — Diretor Executivo | CEO (proprietário) |
+| 2 | Marina — Gerente de Projetos | Alex |
+| 3 | Rafael — Tech Lead; Sofia — Coordenadora de Produto e Design; Bruno — Coordenador de Qualidade e Operações | Marina |
+| 4 | Engenharia: Victor, Lucas, Gabriel, Eduardo, Pedro, Daniel, Helena | Rafael |
+| 4 | Produto/Design: Camila, Isabela, Julia, Beatriz, Clara | Sofia |
+| 4 | Qualidade/Operações: Thiago, Felipe, André, Gustavo, Marcelo, Renata | Bruno |
+
+Departamentos visuais planejados:
+
+1. Diretoria executiva: Alex.
+2. Gerenciamento de projetos: Marina.
+3. Engenharia de software: Rafael e os sete especialistas de engenharia.
+4. Produto e design: Sofia e as cinco especialistas de produto/design.
+5. Qualidade e segurança: Bruno, Thiago, André e Gustavo.
+6. Infraestrutura e operações: Felipe, Marcelo e Renata.
+7. Sala de reuniões: existente no mapa 3D, usada para alinhamentos.
+
+O catálogo completo, com responsabilidades, competências, limites, instruções
+individuais e prompts, fica em `shared/software-house.json` e é a fonte para a
+configuração dos agentes OpenCode e para a dashboard. Um teste garante que os 23
+identificadores existam, sejam únicos e respeitem a hierarquia.
+
+## 4. Fluxo operacional
+
+Fases canônicas:
+
+`recebimento → requisitos → escopo → backlog → arquitetura → design → desenvolvimento → integração → revisão → testes → segurança → publicação → pós-publicação → documentação → entrega`
+
+- O gerente seleciona apenas os especialistas necessários.
+- Tarefas independentes podem ser executadas em paralelo (limite configurável).
+- Tarefas de publicação exigem aprovação humana registrada antes do despacho.
+- A conclusão de uma tarefa de especialista passa por `review`; nunca é `done` por
+  declaração do próprio especialista.
+- O gestor direto valida. Eficiência operacional: tarefas-filhas abertas mantêm a
+  tarefa-mãe aguardando; quando todas terminam, o gestor é reacionado para revisar.
+
+## 5. Governança e segurança
+
+- Permissões OpenCode por agente: leitura liberada; escrita apenas para papéis
+  técnicos; shell com aprovação; nenhum `task` nativo nos 23 agentes.
+- Acesso a diretórios externos negado para os agentes da Software House.
+- Nenhum segredo é exibido nem registrado; o log de auditoria passa por limpeza.
+- Publicação, ações destrutivas e alteração de ambientes externos exigem:
+  aprovação no quadro + permissão OpenCode quando aplicável.
+- Toda alteração de tarefa, aprovação, decisão e evidência gera evento de auditoria.
+- O proprietário pode interromper tarefas (abortar a sessão) e pausar o despacho.
+- Acesso à dashboard continua protegido pelo Basic Auth do Nginx; mutações exigem
+  token de execução e origem permitida.
+
+## 6. Fases
+
+### Fase 1 — Fundação operacional (em implementação)
+
+- Catálogo dos 23 agentes + prompts e configuração OpenCode.
+- Store persistente, API e servidor MCP de operações.
+- Sessões individuais dos 23 agentes no runner.
+- Orquestração de tarefas, dependências, timeout, retentativas, evidências e aprovação.
+- Chat oficial com Alex.
+- Dashboard operacional completa.
+- Testes unitários/integração e validação com projeto web simples.
+
+### Fase 2 — Escritório 3D por departamentos
+
+- Mesas/áreas por departamento e sala de reuniões.
+- Nomes reais, cargo, tarefa atual e states de planning/reviewing/testing/waiting.
+- Representação persistente ou presença controlada dos 23, coerente com a política
+  de saída de agentes ociosos.
+- Testes de navegação, layout e snapshot visual.
+
+### Fase 3 — Operação contínua
+
+- Worktrees/isolamentos por tarefa quando viável.
+- Métricas por modelo, limite de consumo e alertas.
+- Revisão independente (Gustavo) automatizada via tarefas obrigatórias.
+- Refinamento contínuo de prompts a partir de falhas reais.
+
+## 7. Limitações e riscos conhecidos
+
+- OpenCode não tem hierarquia nativa aninhada; isso é compensado pela orquestração.
+- As sessões dos 23 agentes compartilham um diretório de trabalho. A coordenação por
+  arquivos precisa evitar edições concorrentes; worktrees são uma evolução futura.
+- O custo em USD da NVIDIA pode não vir preenchido; tokens serão registrados quando
+  a API fornecê-los.
+- O estado 3D persistente dos 23 e as salas físicas por departamento são fase 2.
+- Nenhum projeto será declarado concluído sem evidências, testes e validação do
+  gestor (e do proprietário quando a fase exigir aprovação).

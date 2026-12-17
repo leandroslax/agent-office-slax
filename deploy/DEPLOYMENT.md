@@ -1,5 +1,52 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## AI Software House — 23 agentes, operação e dashboard — 17/12/2026
+
+- **Catálogo canônico:** `shared/software-house.json` com 23 agentes nomeados,
+  responsabilidades, competências, limites, instruções individuais, gestor direto
+  e departamento. Hierarquia: Alex → Marina → Rafael/Sofia/Bruno → especialistas.
+  A configuração OpenCode é gerada por `npm run software-house:config`.
+- **OpenCode:** 23 agentes customizados (Alex primário; os 22 demais `subagent`
+  ocultos) com `task` nativo negado e MCP `softwarehouse_*` permitido. A Central de
+  projetos e a equipe de 6 papéis continuam no mesmo arquivo. Beatriz, Clara,
+  Gustavo e papéis somente leitura não editam código; os papéis técnicos podem
+  editar; shell permanece `ask`; diretórios externos ficam negados.
+- **Sessões:** um agente = uma sessão OpenCode persistente, criada sob demanda para
+  tarefas e para Alex. As 22 sessões de trabalho ficam ocultas no histórico comum,
+  mas são monitoradas e aparecem no Agent Office; o usuário não pode conversar
+  diretamente com elas pela lateral. O chat oficial é com Alex.
+- **Orquestração:** `server/software-house.ts` mantém estado JSON persistente
+  (`~/.agent-office-3d/software-house.json`), filas por agente, dependências,
+  limite de concorrência, timeout, retentativas, limite de depth, detecção de
+  ciclos, auditoria e consumo de tokens. A orquestração não usa o `task` nativo
+  aninhado (não suportado no OpenCode 1.19.6); cria tarefas via MCP e despacha a
+  sessão do responsável. O gestor direto valida; especialistas nunca marcam
+  `done`; deploy exige aprovação humana no quadro.
+- **MCP:** `deploy/host-runner/software-house-mcp.mjs` (stdio, Node do host) expõe
+  13 ferramentas `softwarehouse_*`; o token local fica em
+  `~/.agent-office-3d/software-house-token` (0600). O endpoint interno é
+  `POST /api/software-house/mcp`, autenticado por `x-agent-office-software-house`.
+  `GET /api/software-house` é somente leitura e passa pelo login do Nginx.
+- **Dashboard:** botão **Software House** no topo. Organograma, projetos, Kanban,
+  23 agentes, atividades, decisões, aprovações, consumo, entregas, repositório,
+  caminho absoluto, containers, portas, comandos, URLs, bloqueios e botão
+  **Chat com Alex**. A Central de projetos foi preservada.
+- **Configuração:** ativação pelo mesmo instalador seguro
+  `scripts/apply-team-when-idle.py`, que agora aguarda sessões, decisões, pesquisa
+  diária e tarefas em execução da Software House, faz backup, aplica e valida os
+  23 agentes + equipe + MCP. Ele exige o token local gerado pelo serviço Office.
+- **Imagem:** `agent-office-3d:software-house-20261217`. Imagem anterior:
+  `agent-office-3d:team-20261216`. Publicar somente `office`.
+- **Limitação desta fase:** a representação 3D persistente dos 23 em salas por
+  departamento e mesas dedicadas ainda é a fase 2. O 3D continua mostrando agentes
+  reais quando suas sessões existem/estão ativas; a dashboard mostra a empresa
+  completa. A hierarquia é operacionalmente garantida pela orquestração, não por
+  delegação nativa aninhada.
+- **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
+  `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`
+  e recriar `office`. O estado em `software-house.json` e os históricos do OpenCode
+  não são alterados pelo rollback de imagem.
+
 ## Central de projetos e equipe especializada — 16/12/2026
 
 - Botão Central de projetos abre uma única sessão persistente com o agente nativo

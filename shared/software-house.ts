@@ -1,0 +1,178 @@
+import catalog from './software-house.json';
+
+export const SOFTWARE_HOUSE_PROJECT = 'software-house';
+export const SOFTWARE_HOUSE_TITLE = 'AI Software House';
+export const SH_MCP_TOKEN_HEADER = 'x-agent-office-software-house';
+
+export type SHD = 'executive' | 'project-management' | 'engineering' | 'product-design' | 'quality-security' | 'infrastructure-ops';
+export type SHPermission = 'allow' | 'ask' | 'deny';
+
+export interface SHDepartment {
+  id: SHD;
+  title: string;
+  short: string;
+  description: string;
+  color: string;
+}
+
+export interface SHSeedAgent {
+  id: string;
+  name: string;
+  role: string;
+  department: SHD;
+  managerId: string | null;
+  level: number;
+  gender: 'male' | 'female';
+  write: boolean;
+  shell: SHPermission;
+  web: boolean;
+  responsibilities: string[];
+  skills: string[];
+  limits: string[];
+  instructions: string;
+}
+
+const parsed = catalog as { version: number; agents: SHSeedAgent[] };
+export const SH_AGENTS: readonly SHSeedAgent[] = parsed.agents;
+export const SH_AGENT_COUNT = SH_AGENTS.length;
+/** Stable order for dashboards and 3D. */
+export const SH_AGENT_IDS = SH_AGENTS.map((agent) => agent.id) as readonly string[];
+
+export const SH_DEPARTMENTS: readonly SHDepartment[] = [
+  { id: 'executive', title: 'Diretoria executiva', short: 'Diretoria', description: 'Interlocução com o proprietário, prioridades e apresentação de resultados.', color: '#f6c177' },
+  { id: 'project-management', title: 'Gerenciamento de projetos', short: 'Projetos', description: 'Escopo, cronograma, dependências, riscos e acompanhamento das entregas.', color: '#7dd3fc' },
+  { id: 'product-design', title: 'Produto e design', short: 'Produto', description: 'Produto, pesquisa, interface, design system e documentação.', color: '#f472b6' },
+  { id: 'engineering', title: 'Engenharia de software', short: 'Engenharia', description: 'Arquitetura, implementação, dados, integrações e IA.', color: '#60a5fa' },
+  { id: 'quality-security', title: 'Qualidade e segurança', short: 'Qualidade', description: 'Testes, revisão independente e proteção do produto.', color: '#34d399' },
+  { id: 'infrastructure-ops', title: 'Infraestrutura e operações', short: 'Infraestrutura', description: 'Publicação, desempenho, confiabilidade e observabilidade.', color: '#a78bfa' },
+] as const;
+
+export const shDepartment = (id: SHD | string): SHDepartment | undefined => SH_DEPARTMENTS.find((department) => department.id === id);
+
+export const SH_AGENT_BY_ID: Readonly<Record<string, SHSeedAgent>> = Object.fromEntries(SH_AGENTS.map((agent) => [agent.id, agent]));
+
+export const shAgent = (id: string | undefined): SHSeedAgent | undefined => id ? SH_AGENT_BY_ID[id] : undefined;
+export const shAgentLabel = (id: string | undefined) => {
+  const agent = shAgent(id);
+  return agent ? `${agent.name} — ${agent.role}` : '—';
+};
+export const shReports = (id: string): readonly SHSeedAgent[] => SH_AGENTS.filter((agent) => agent.managerId === id);
+export const shManager = (id: string): SHSeedAgent | undefined => shAgent(shAgent(id)?.managerId ?? undefined);
+
+export const SH_PHASES = [
+  { id: 'intake', title: 'Recebimento da solicitação', owner: 'alex', description: 'Registrar pedido, objetivo, escopo e prioridade.' },
+  { id: 'requirements', title: 'Levantamento de requisitos', owner: 'camila', description: 'Requisitos, histórias, critérios de aceite e dúvidas abertas.' },
+  { id: 'scope', title: 'Definição de escopo', owner: 'marina', description: 'MVP, restrições, dependências, riscos e exclusões.' },
+  { id: 'backlog', title: 'Planejamento e backlog', owner: 'marina', description: 'Tarefas priorizadas, fases e responsáveis.' },
+  { id: 'architecture', title: 'Arquitetura', owner: 'victor', description: 'Solução técnica, contratos, decisões e padrões.' },
+  { id: 'design', title: 'Prototipação e design', owner: 'julia', description: 'Jornadas, protótipos, interface, design system e acessibilidade.' },
+  { id: 'build', title: 'Desenvolvimento', owner: 'rafael', description: 'Implementação por especialistas com escopo delimitado.' },
+  { id: 'integration', title: 'Integração dos componentes', owner: 'pedro', description: 'Juntar entregas e resolver contratos entre camadas.' },
+  { id: 'review', title: 'Revisão independente do código', owner: 'gustavo', description: 'Revisão somente leitura, achados priorizados e decisão técnica.' },
+  { id: 'test', title: 'Testes funcionais e técnicos', owner: 'thiago', description: 'Execução real de testes, evidências e defeitos.' },
+  { id: 'security', title: 'Validação de segurança', owner: 'andre', description: 'Revisão defensiva, segredos, autenticação e riscos.' },
+  { id: 'deploy', title: 'Publicação em ambiente autorizado', owner: 'felipe', description: 'Publicação somente com aprovação humana registrada.' },
+  { id: 'postdeploy', title: 'Testes pós-publicação', owner: 'renata', description: 'Healthcheck, URL, disponibilidade e observabilidade.' },
+  { id: 'docs', title: 'Documentação', owner: 'clara', description: 'Manuais, operação, arquivos e comandos.' },
+  { id: 'delivery', title: 'Entrega e apresentação', owner: 'alex', description: 'Relatório executivo com evidências e próximos passos.' },
+] as const;
+export type SHPhase = typeof SH_PHASES[number]['id'];
+
+export const SH_TASK_STATUSES = ['backlog', 'ready', 'in_progress', 'waiting', 'review', 'blocked', 'done', 'cancelled'] as const;
+export type SHTaskStatus = typeof SH_TASK_STATUSES[number];
+
+export const SH_AGENT_STATES = ['available', 'planning', 'working', 'meeting', 'waiting', 'reviewing', 'testing', 'blocked', 'done'] as const;
+export type SHAgentState = typeof SH_AGENT_STATES[number];
+
+export const SH_STATUS_LABEL: Record<SHTaskStatus, string> = {
+  backlog: 'Backlog', ready: 'Pronta', in_progress: 'Em execução', waiting: 'Aguardando', review: 'Em revisão', blocked: 'Bloqueada', done: 'Concluída', cancelled: 'Cancelada',
+};
+export const SH_PHASE_LABEL: Record<SHPhase, string> = Object.fromEntries(SH_PHASES.map((phase) => [phase.id, phase.title])) as Record<SHPhase, string>;
+export const SH_PRIORITY_LABEL: Record<SHTask['priority'], string> = { low: 'Baixa', normal: 'Normal', high: 'Alta', urgent: 'Urgente' };
+export const SH_TASK_ACTIVE: readonly SHTaskStatus[] = ['in_progress', 'waiting', 'review'];
+export const SH_AGENT_SESSION_LIMIT = 300;
+
+export const SH_AGENT_STATE_LABEL: Record<SHAgentState, string> = {
+  available: 'Disponível', planning: 'Planejando', working: 'Trabalhando', meeting: 'Em reunião', waiting: 'Aguardando dependência', reviewing: 'Revisando', testing: 'Testando', blocked: 'Bloqueado', done: 'Concluído',
+};
+
+export type SHChecks = 'write' | 'shell' | 'web';
+
+export interface SHProject {
+  id: string; name: string; title: string; brief: string; status: 'active' | 'paused' | 'completed' | 'archived';
+  priority: 'low' | 'normal' | 'high' | 'urgent'; path: string; createdAt: number; updatedAt: number;
+  repo?: string; url?: string; containers?: string[]; ports?: string[]; start?: string; stop?: string; restart?: string;
+  deliverables?: string[]; notes?: string; tests?: SHTestResult[];
+}
+
+export interface SHTestResult { command?: string; result: 'passed' | 'failed' | 'partial'; summary: string; at: number; taskId?: string; by?: string; }
+export interface SHEvidence {
+  files?: string[]; artifacts?: string[]; urls?: string[]; commands?: string[]; notes?: string; tests?: SHTestResult[];
+}
+
+export interface SHTask {
+  id: string; projectId: string; parentId?: string; title: string; description: string; phase: SHPhase;
+  assigneeId: string; createdBy: string; status: SHTaskStatus; priority: 'low' | 'normal' | 'high' | 'urgent';
+  acceptance: string[]; dependencies: string[]; blockedReason?: string; focus?: string;
+  requiresApproval?: boolean; approvalId?: string;
+  attempt: number; maxAttempts: number; createdAt: number; updatedAt: number; startedAt?: number; completedAt?: number;
+  result?: string; evidence?: SHEvidence; reviewerId?: string; reviewedAt?: number; reviewNote?: string;
+  sessionId?: string; dispatchMessageId?: string; lastError?: string; retryAt?: number; reviewNudgeAt?: number; reviewNudges?: number;
+}
+
+export interface SHDecision { id: string; projectId?: string; taskId?: string; title: string; rationale: string; by: string; at: number; status: 'proposed' | 'accepted' | 'superseded'; }
+export interface SHApproval { id: string; projectId?: string; taskId?: string; action: string; reason: string; requestedBy: string; status: 'pending' | 'approved' | 'rejected'; decidedBy?: string; decidedAt?: number; note?: string; at: number; }
+export interface SHEvent { id: string; at: number; type: string; agentId?: string; projectId?: string; taskId?: string; message: string; data?: Record<string, unknown>; }
+export interface SHSessionRef { agentId: string; sessionId: string; hidden: boolean; createdAt: number; }
+
+export interface SHSettings {
+  enabled: boolean; maxConcurrent: number; maxAttempts: number; taskTimeoutMs: number; maxTasksPerProject: number;
+  maxChildDepth: number; autoRetry: boolean; pauseDispatch: boolean;
+}
+
+export interface SHState {
+  version: 1; createdAt: number;
+  projects: SHProject[]; tasks: SHTask[]; decisions: SHDecision[]; approvals: SHApproval[]; events: SHEvent[];
+  sessions: SHSessionRef[]; settings: SHSettings; usage: { tokens: number; cost?: number; updatedAt: number };
+  usageByAgent: Record<string, { tokens: number; cost: number; updatedAt: number }>;
+}
+
+export const SH_DEFAULT_SETTINGS: SHSettings = {
+  enabled: true, maxConcurrent: 2, maxAttempts: 2, taskTimeoutMs: 15 * 60 * 1000, maxTasksPerProject: 500,
+  maxChildDepth: 6, autoRetry: true, pauseDispatch: false,
+};
+
+export interface SHAgentStatus {
+  agentId: string;
+  state: SHAgentState;
+  currentTaskId?: string;
+  currentTask?: string;
+  officeState?: string;
+}
+
+export interface SoftwareHouseView {
+  state: SHState;
+  agentStatuses: SHAgentStatus[];
+}
+
+export const SH_QUEUE_TOOLS = [
+  'get_state', 'get_project', 'create_project', 'update_project', 'create_task', 'update_task', 'complete_task', 'approve_task',
+  'request_approval', 'record_decision', 'record_test', 'record_artifact', 'get_usage',
+] as const;
+export type SHMcpTool = typeof SH_QUEUE_TOOLS[number];
+
+export const SH_EMPTY_USAGE = { tokens: 0, updatedAt: 0 } as const;
+
+export const shToolName = (tool: SHMcpTool) => `softwarehouse_${tool}`;
+
+export const shCanCreateFor = (creator: string, assignee: string): boolean => {
+  if (creator === assignee) return false;
+  const agent = shAgent(assignee);
+  return Boolean(agent && agent.managerId === creator);
+};
+export const shCanValidate = (reviewer: string, task: Pick<SHTask, 'assigneeId' | 'createdBy' | 'reviewerId'>): boolean => {
+  if (reviewer === task.assigneeId) return false;
+  if (task.reviewerId) return reviewer === task.reviewerId;
+  const assignee = shAgent(task.assigneeId);
+  return reviewer === assignee?.managerId || reviewer === 'alex';
+};

@@ -42,6 +42,8 @@
     "hooks:status": "node scripts/hooks.mjs status",
     "uninstall": "node scripts/uninstall.mjs",
     "simulate": "node scripts/simulate-events.mjs",
+    "software-house:config": "node scripts/build-software-house-config.mjs",
+    "software-house:config:check": "node scripts/build-software-house-config.mjs --check",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",

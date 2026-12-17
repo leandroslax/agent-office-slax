@@ -21,7 +21,7 @@ const EMPTY: ChatMessage[] = [];
 /**
  * "Talk" entry point. OpenCode conversations remain in the side panel and target the selected agent.
  */
-export function ChatPanel({ onClose }: { onClose: () => void }) {
+export function ChatPanel({ onClose, onOpenSoftwareHouse }: { onClose: () => void; onOpenSoftwareHouse?: () => void }) {
   const chatKey = useOfficeStore((s) => s.chatKey);
   const agent = useOfficeStore((s) => (s.chatKey ? s.agents[s.chatKey] : undefined));
   const mode = useOfficeStore((s) => s.connection.mode);
@@ -44,11 +44,43 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
   if (!agent || !chatKey) return null;
   if (needsWorkbench) {
     if (workbench === undefined) return <ChatLoadingPanel agent={agent} onClose={onClose} />;
+    if (workbenchSession?.employee) {
+      return <SoftwareHouseNotice agent={agent} onClose={onClose} onOpenSoftwareHouse={onOpenSoftwareHouse} />;
+    }
     if (workbenchSession) {
       return <OpenCodeChat key={agent.key} agent={agent} session={workbenchSession} token={workbench?.token} onClose={onClose} />;
     }
   }
   return <ObservationChatPanel onClose={onClose} />;
+}
+
+function SoftwareHouseNotice({ agent, onClose, onOpenSoftwareHouse }: { agent: AgentSnapshot; onClose: () => void; onOpenSoftwareHouse?: () => void }) {
+  const t = useT();
+  return (
+    <aside
+      aria-labelledby="agent-chat-title"
+      className={cx(
+        'z-40 flex min-h-0 flex-col border-ink-700 bg-ink-900',
+        'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[62dvh] max-sm:rounded-t-xl max-sm:border-t max-sm:shadow-2xl max-sm:shadow-black/70',
+        'sm:absolute sm:inset-y-0 sm:right-0 sm:w-[340px] sm:border-l sm:shadow-2xl sm:shadow-black/60',
+        'xl:static xl:w-[360px] xl:shrink-0 xl:shadow-none',
+      )}
+    >
+      <header className="flex items-start gap-3 border-b border-ink-700 p-4">
+        <Avatar name={agent.name} color={agent.color} size="lg" dim={agent.state === 'disconnected'} />
+        <div className="min-w-0 flex-1">
+          <h2 id="agent-chat-title" className="truncate text-base font-semibold text-ink-100">{t('chat.title', { name: agent.name })}</h2>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><StateBadge state={agent.state} /><Tag>AI Software House</Tag></div>
+        </div>
+        <button type="button" onClick={onClose} aria-label={t('chat.close')} title={`${t('chat.close')} (Esc)`} className="-mt-1 -mr-1 rounded p-1.5 text-ink-300 hover:text-ink-100"><IconClose size={16} /></button>
+      </header>
+      <div className="space-y-3 p-4 text-sm text-ink-300">
+        <p>Este agente faz parte da AI Software House e recebe trabalho pelo quadro de tarefas, reportando ao seu gestor direto.</p>
+        <p>O canal oficial do proprietário com a empresa é o chat com Alex. O histórico de execução, as tarefas e as decisões ficam no painel Software House.</p>
+        {onOpenSoftwareHouse && <button type="button" onClick={onOpenSoftwareHouse} className="rounded-lg border border-brand-400/50 bg-brand-400/10 px-3 py-2 text-xs font-semibold text-brand-200">Abrir Software House</button>}
+      </div>
+    </aside>
+  );
 }
 
 function ChatLoadingPanel({ agent, onClose }: { agent: AgentSnapshot; onClose: () => void }) {

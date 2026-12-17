@@ -48,6 +48,7 @@ import { createStaticHandler } from './core/static.ts';
 import { createWsHub, rejectUpgrade } from './core/ws-hub.ts';
 import { SERVER_NAME, SERVER_VERSION } from './version.ts';
 import { configuredWorkbench } from './workbench.ts';
+import { configuredSoftwareHouse } from './software-house.ts';
 import { DailyIdeas } from './daily-ideas.ts';
 import { Personalization } from './personalization.ts';
 import { dataDir } from '../scripts/lib/paths.mjs';
@@ -204,6 +205,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   const personalization = new Personalization(engine, path.join(dataDir(), 'agent-profiles.json'), chatToken);
   // Like agent chat, the workbench gateway exposes the per-run mutation token and is local-only.
   const workbench = allowRemote ? null : configuredWorkbench(engine, chatToken);
+  const softwareHouse = allowRemote ? null : configuredSoftwareHouse(workbench, engine, chatToken);
   const dailyIdeas = !allowRemote && process.env.OFFICE_DAILY_IDEAS !== undefined ? new DailyIdeas({
     file: path.join(dataDir(), 'daily-ideas.json'), token: chatToken, model: process.env.NVIDIA_MODEL || '',
     enabled: process.env.OFFICE_DAILY_IDEAS === '1', inferenceURL: 'http://127.0.0.1:4097/v1/chat/completions',
@@ -363,6 +365,10 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
       if (!workbench) { sendJson(res, pathname === '/api/workbench' ? 200 : 503, { enabled: false }); return; }
       await workbench.handle(req, res, pathname); return;
     }
+    if (pathname === '/api/software-house' || pathname.startsWith('/api/software-house/')) {
+      if (!softwareHouse) { sendJson(res, pathname === '/api/software-house' ? 200 : 503, { enabled: false }); return; }
+      await softwareHouse.handle(req, res, pathname); return;
+    }
     if (pathname === '/api/ideas' || pathname.startsWith('/api/ideas/')) {
       if (!dailyIdeas) { sendJson(res, 503, { error: 'Sugestões diárias indisponíveis.' }); return; }
       await dailyIdeas.handle(req, res, pathname); return;
@@ -499,6 +505,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     closing = new Promise<void>((resolve) => {
       clearInterval(ticker);
       workbench?.close();
+      softwareHouse?.close();
       dailyIdeas?.close();
       for (const ac of activeChats.values()) ac.abort();
       hub.close();
