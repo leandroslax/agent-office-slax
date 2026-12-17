@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Limpeza de rótulos de espera antigos — 17/12/2026 (`.27`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.27`.
+- Tarefas em `waiting` que tinham `blockedReason` genérico persistido (`Gestor aguardando as tarefas-filhas.` / `Aguardando tarefas-filhas.` / `Aguardando aprovação humana.`) passam a expor o motivo real (filho/dependência/aprovação/revisão) no servidor e na UI.
+- A limpeza também ocorre no carregamento do estado; os dados/histórico não são apagados.
+- **Validação:** 488 testes aprovados, 2 ignorados; imagem `.27` saudável.
+
 ## Escalonamento de bloqueios e clareza de clique — 17/12/2026 (`.26`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.26`.

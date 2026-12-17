@@ -33,6 +33,8 @@ const phaseOf = (value: unknown): SHPhase | undefined => SH_PHASES.find((phase) 
 const priorityOf = (value: unknown): SHTask['priority'] => ['low', 'normal', 'high', 'urgent'].includes(String(value)) ? value as SHTask['priority'] : 'normal';
 const statusOf = (value: unknown): SHTaskStatus | undefined => SH_TASK_STATUSES.includes(value as SHTaskStatus) ? value as SHTaskStatus : undefined;
 const PRIORITY_RANK: Record<SHTask['priority'], number> = { urgent: 0, high: 1, normal: 2, low: 3 };
+/** Legacy/auto waiting labels that must never shadow the real child/dependency/approval reason. */
+const AUTO_WAITING_REASONS = new Set(['Aguardando tarefas-filhas.', 'Gestor aguardando as tarefas-filhas.', 'Aguardando aprovação humana.']);
 
 const json = (res: ServerResponse, status: number, data: unknown) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -126,9 +128,16 @@ export class SoftwareHouse {
       || !Array.isArray(parsed.decisions) || !Array.isArray(parsed.approvals) || !Array.isArray(parsed.events) || !Array.isArray(parsed.sessions)) {
       throw new Error('Invalid software-house state shape');
     }
+    const cleanTasks = (parsed.tasks as SHTask[]).map((task) => {
+      if (task && task.status === 'waiting' && task.blockedReason && AUTO_WAITING_REASONS.has(task.blockedReason)) {
+        return { ...task, blockedReason: undefined };
+      }
+      return task;
+    });
     return {
       ...this.baseState(),
       ...parsed,
+      tasks: cleanTasks,
       version: 1,
       settings: { ...SH_DEFAULT_SETTINGS, ...(parsed.settings || {}) },
       usage: { tokens: 0, updatedAt: 0, ...(parsed.usage || {}) },
@@ -263,7 +272,7 @@ export class SoftwareHouse {
   /** Why a task is blocked/waiting, naming the others' tasks in the owner's language. */
   private taskReason(task: SHTask, forAgentId?: string): string {
     const children = this.childrenOf(task.id).filter((child) => !['done', 'cancelled'].includes(child.status) && child.assigneeId !== forAgentId);
-    if (task.blockedReason) return task.blockedReason.slice(0, 400);
+    if (task.blockedReason && !AUTO_WAITING_REASONS.has(task.blockedReason)) return task.blockedReason.slice(0, 400);
     if (task.requiresApproval) {
       const approval = this.state.approvals.find((item) => item.id === task.approvalId) || this.inheritedApproval(task);
       if (approval?.status === 'pending') return `Aguardando aprovação: ${approval.action}.`;

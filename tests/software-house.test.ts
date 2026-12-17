@@ -519,6 +519,9 @@ describe('Software House operations', () => {
     const design = await makeTask('marina', 'sofia', project.id, { title: 'Design dos SVGs', phase: 'design', parentId: parent.id });
     const child = await makeTask('sofia', 'beatriz', project.id, { title: 'Criar 27 SVGs', phase: 'design', parentId: design.id });
     await service.tick();
+    const internal = (service as unknown as { state: { tasks: (TaskLike & { status: string; blockedReason?: string })[] } }).state.tasks;
+    const stale = internal.find((task) => task.id === parent.id)!;
+    stale.blockedReason = 'Gestor aguardando as tarefas-filhas.';
     const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: ({ agentId: string } & TaskLike)[] }>();
     const marina = state.agentStatuses.find((agent) => agent.agentId === 'marina')!;
     const sofia = state.agentStatuses.find((agent) => agent.agentId === 'sofia')!;
