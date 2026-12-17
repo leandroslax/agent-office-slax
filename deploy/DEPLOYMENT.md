@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Decisão do proprietário aplicada à revisão — 17/12/2026 (`.37`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.37`.
+- O `decideApproval` de uma aprovação `ownerReviewApprovalId` aplica a decisão: aprovado → tarefa `done`; rejeitado → tarefa `ready` para o responsável. Reconciliador cobre decisões já registradas.
+- O time do escritório inclui os revisores dos projetos (Alex).
+- **Validação:** 501 testes aprovados, 2 ignorados; imagem `.37` saudável.
+
 ## Chat do proprietário com o gestor — 17/12/2026 (`.36`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.36`.

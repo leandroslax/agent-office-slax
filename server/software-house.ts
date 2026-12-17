@@ -555,10 +555,39 @@ export class SoftwareHouse {
     this.event('approval.decided', `${approval.action}: ${decision}${note ? ` — ${note}` : ''}`, { projectId: approval.projectId, taskId: approval.taskId, data: { approvalId: approval.id } });
     if (approval.taskId) {
       const task = this.state.tasks.find((item) => item.id === approval.taskId);
-      if (task && decision === 'rejected') { task.blockedReason = 'Aprovação rejeitada pelo proprietário.'; task.updatedAt = this.now(); }
+      if (task && task.ownerReviewApprovalId === approval.id) {
+        this.applyOwnerReviewDecision(task, approval);
+      } else if (task && decision === 'rejected') { task.blockedReason = 'Aprovação rejeitada pelo proprietário.'; task.updatedAt = this.now(); }
     }
     this.save(); this.requestTick();
     return approval;
+  }
+
+  /** The owner's decision on "Validar entrega revisada" is final for that review. */
+  private applyOwnerReviewDecision(task: SHTask, approval: SHApproval): boolean {
+    if (task.status !== 'review' || task.ownerReviewApprovalId !== approval.id) return false;
+    const now = this.now();
+    const note = approval.note ? ` — ${approval.note}` : '';
+    if (approval.status === 'approved') {
+      task.status = 'done'; task.completedAt = now; task.reviewedAt = now;
+      task.reviewNote = `${approval.action}: aprovado pelo proprietário${note}`;
+      delete task.ownerReviewApprovalId; delete task.lastError; delete task.reviewNudgeAt; task.reviewNudges = 0; task.updatedAt = now;
+      this.event('task.approved', `${task.id} concluída pela aprovação do proprietário.`, { agentId: task.reviewerId, projectId: task.projectId, taskId: task.id });
+    } else {
+      task.status = 'ready'; task.reviewNote = `${approval.action}: rejeitado pelo proprietário${note}`;
+      delete task.ownerReviewApprovalId; delete task.lastError; delete task.reviewNudgeAt; task.reviewNudges = 0; task.reviewedAt = undefined; task.updatedAt = now;
+      this.event('task.rejected', `${task.id} devolvida ao responsável pela rejeição do proprietário.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+    }
+    this.save();
+    return true;
+  }
+
+  /** Apply owner decisions recorded before this recovery existed (or between ticks). */
+  private reconcileOwnerReviewDecisions(): void {
+    for (const task of this.state.tasks.filter((item) => item.status === 'review' && item.ownerReviewApprovalId)) {
+      const approval = this.state.approvals.find((item) => item.id === task.ownerReviewApprovalId);
+      if (approval && (approval.status === 'approved' || approval.status === 'rejected')) this.applyOwnerReviewDecision(task, approval);
+    }
   }
 
   private async abortTask(taskId: string) {
@@ -636,13 +665,14 @@ export class SoftwareHouse {
       const coordinator = activeManagers.includes(preferredCoordinator)
         ? preferredCoordinator
         : (parentManagers.find((id) => shIsManagement(id)) || openByManager[0]?.id || activeManagers[0] || preferredCoordinator);
+      const reviewers = [...new Set(open.map((task) => task.reviewerId).filter((id): id is string => Boolean(id && shAgent(id) && !this.agentTemporarilyUnavailable(id))))];
       const activeAnalysts = active.filter((id) => !shIsManagement(id));
       const historyAnalysts = history.filter((id) => !shIsManagement(id));
       const analystPool = [...new Set([...activeAnalysts, ...historyAnalysts, ...SH_MINIMUM_ANALYST_IDS, ...SH_AGENTS.filter((agent) => !shIsManagement(agent.id)).map((agent) => agent.id)])];
       const analysts = analystPool.filter((id) => id !== coordinator && !this.agentTemporarilyUnavailable(id)).slice(0, 2);
       // The coordinator and two analysts come first; then every open-task assignee (the
       // working project team), all within the 10-desk office cap.
-      for (const id of [coordinator, ...analysts, ...active]) {
+      for (const id of [coordinator, ...analysts, ...reviewers, ...active]) {
         if (required.size >= DESK_COUNT) break;
         required.add(id);
       }
@@ -762,6 +792,7 @@ export class SoftwareHouse {
         this.recoverStuckManagerReviews();
         this.transitionWaiting();
         await this.escalateBlockedChildren();
+        this.reconcileOwnerReviewDecisions();
         await this.nudgeReviews();
         this.promoteApprovedWaiting();
         await this.recoverStaleBusySessions();

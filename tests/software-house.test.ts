@@ -383,6 +383,26 @@ describe('Software House operations', () => {
     expect(prompts.some((prompt) => prompt.text.includes('QA com sessão presa'))).toBe(true);
   });
 
+  it('applies the owner approval to the review task instead of leaving it parked', async () => {
+    const project = await makeProject();
+    const task = await makeTask('alex', 'marina', project.id, { phase: 'test', title: 'Revisão que o proprietário aprova' });
+    await mcp('update_task', { agent: 'marina', taskId: task.id, status: 'in_progress' });
+    await mcp('complete_task', { agent: 'marina', taskId: task.id, summary: 'Pronto.', evidence: { files: ['index.html'] } });
+    const internal = (service as unknown as { state: { tasks: (TaskLike & { ownerReviewApprovalId?: string })[]; approvals: { id: string }[] } }).state;
+    const current = internal.tasks.find((item) => item.id === task.id)!;
+    const approval = { id: 'apr_owner', taskId: task.id, action: 'Validar entrega revisada', reason: 'Decisão do proprietário.', requestedBy: 'alex', status: 'pending', at: Date.now() };
+    internal.approvals.push(approval as never);
+    current.ownerReviewApprovalId = approval.id;
+    current.reviewNudges = 3;
+    expect((await owner('approvals/apr_owner', { decision: 'approved', note: 'Validado' })).status).toBe(200);
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string; ownerReviewApprovalId?: string }[]; events: { type: string }[] } }>().state;
+    const after = state.tasks.find((item) => item.id === task.id)!;
+    expect(after.status).toBe('done');
+    expect(after.ownerReviewApprovalId).toBeUndefined();
+    expect(state.events.some((event) => event.type === 'task.approved')).toBe(true);
+  });
+
   it('does not abort the reviewer after the review moved to the owner', async () => {
     const project = await makeProject();
     const task = await makeTask('alex', 'marina', project.id, { phase: 'test', title: 'Revisão que vai ao proprietário' });
@@ -428,12 +448,13 @@ describe('Software House operations', () => {
 
   it('brings each active project coordinator, two analysts and its open-task team into the office', async () => {
     const project = await makeProject();
+    await makeTask('alex', 'marina', project.id, { title: 'Coordenação geral', phase: 'scope' });
     await makeTask('marina', 'rafael', project.id, { title: 'Coordenação de engenharia', phase: 'build' });
     await makeTask('sofia', 'beatriz', project.id, { title: 'Design system', phase: 'build' });
     await makeTask('sofia', 'clara', project.id, { title: 'Documentação', phase: 'docs' });
     await service.tick();
     const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[]; state: { events: { type: string }[] } }>();
-    for (const id of ['rafael', 'beatriz', 'clara']) expect(state.agentStatuses.find((item) => item.agentId === id)?.workplace, id).toBe('office');
+    for (const id of ['rafael', 'beatriz', 'clara', 'alex']) expect(state.agentStatuses.find((item) => item.agentId === id)?.workplace, id).toBe('office');
     for (const id of ['marina', 'camila', 'isabela']) expect(state.agentStatuses.find((item) => item.agentId === id)?.workplace, id).toBe('office');
     expect((await mcp('set_workplace', { agent: 'rafael', workplace: 'home' })).status).toBe(400);
     expect((await mcp('set_workplace', { agent: 'beatriz', workplace: 'home' })).status).toBe(400);

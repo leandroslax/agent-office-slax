@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`.31`** Lounge TV + PS5, sofa console activity and controller pose.
 - **`.32`** Manager review loop bounded (3 cycles) and escalated; blocked parents with finished children recovered.
 - **`.33`** Stale busy sessions recovered; top-reviewer review is capped and escalates to the owner with an approval in Avisos; owner decisions are visible from the top bar.
+- **`.37`** Apply an approved owner review decision by concluding the task (rejection returns it to the assignee); include project reviewers in the on-site team.
 - **`.36`** Do not abort a reviewer's session when there are no eligible review tasks (owner decision pending); owner chat with Alex works instead of “Aborted”.
 - **`.35`** Per-project on-site team on top of the permanent floor: coordinator/manager + at least 2 analysts + open-task assignees per active project, 3–10 people, remainder in home office; sidebar/panel reflect the actual mix.
 - **`.34`** Detail panel shows the exact current task/review (project, path, assignee/reviewer, child tasks, evidence, summary); legacy “Claude Code/legacy agents” copy removed from the office; live-mode labels are provider-agnostic.
