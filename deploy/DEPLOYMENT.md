@@ -1,5 +1,13 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Auditoria de estabilidade — 17/12/2026 (`.33`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.33`.
+- Watchdog `recoverStaleBusySessions`: sessão ocupada sem tarefa `in_progress` e com tarefa `ready` é abortada após 60s, sem interromper permissão/pergunta pendente do proprietário.
+- Revisor do topo (Alex): após 3 avisos, não é mais nudged; a tarefa recebe aprovação pendente do proprietário (`ownerReviewApprovalId`) e aparece no **Avisos** / Aprovações.
+- **Validação:** 495 testes aprovados, 2 ignorados; imagem `.33` saudável.
+- **Versionamento:** tags/releases das etapas `.24-.33` em `github.com/leandroslax/agent-office-slax`; projetos da Software House em repositórios privados na mesma conta.
+
 ## Loop de revisão do gestor — 17/12/2026 (`.32`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.32`.

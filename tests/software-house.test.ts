@@ -352,17 +352,35 @@ describe('Software House operations', () => {
     expect(statuses.get('marina')).toBe('busy');
   });
 
-  it('keeps retrying validation at the top reviewer after the nudge cap', async () => {
+  it('stops nudging the top reviewer and opens an owner decision after three nudges', async () => {
     const project = await makeProject();
     const task = await makeTask('alex', 'marina', project.id, { phase: 'test', title: 'Revisão no topo' });
     await mcp('update_task', { agent: 'marina', taskId: task.id, status: 'in_progress' });
     await mcp('complete_task', { agent: 'marina', taskId: task.id, summary: 'Pronto.', evidence: { files: ['index.html'] } });
-    const internal = (service as unknown as { state: { tasks: TaskLike[] } }).state.tasks.find((item) => item.id === task.id)!;
+    const internal = (service as unknown as { state: { tasks: (TaskLike & { ownerReviewApprovalId?: string })[] } }).state.tasks.find((item) => item.id === task.id)!;
     internal.reviewNudges = 3; internal.reviewNudgeAt = Date.now() - 10_000; internal.lastError = 'Aguardando validação do gestor após três avisos.';
     (service as unknown as { options: { reviewTurnMs?: number } }).options.reviewTurnMs = 1;
     await service.tick();
-    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { events: { type: string }[] } }>().state;
-    expect(state.events.some((event) => event.type === 'task.review_nudge')).toBe(true);
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { events: { type: string }[]; approvals: { taskId?: string; status: string; requestedBy: string; action: string }[] } }>().state;
+    expect(state.events.some((event) => event.type === 'task.owner_review_needed')).toBe(true);
+    expect(state.events.some((event) => event.type === 'task.review_nudge')).toBe(false);
+    expect(internal.ownerReviewApprovalId).toBeTruthy();
+    expect(state.approvals.some((approval) => approval.taskId === task.id && approval.status === 'pending' && approval.requestedBy === 'alex')).toBe(true);
+  });
+
+  it('aborts a stale busy employee session so a ready task can be dispatched', async () => {
+    const project = await makeProject();
+    const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA com sessão presa' });
+    const workbench = fakeWorkbench as unknown as { ensureEmployeeSession: (agentId: string) => Promise<WorkSession> };
+    await workbench.ensureEmployeeSession('bruno');
+    statuses.set('bruno', 'busy');
+    (service as unknown as { options: { staleBusyMs?: number } }).options.staleBusyMs = 0;
+    prompts = [];
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string }[]; events: { type: string }[] } }>().state;
+    expect(state.events.some((event) => event.type === 'task.stale_session_aborted')).toBe(true);
+    expect(state.tasks.find((item) => item.id === task.id)?.status).toBe('in_progress');
+    expect(prompts.some((prompt) => prompt.text.includes('QA com sessão presa'))).toBe(true);
   });
 
   it('does not let an unrelated waiting task block a ready task for the same specialist', async () => {

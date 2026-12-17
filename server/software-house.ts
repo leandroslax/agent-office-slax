@@ -74,6 +74,8 @@ export interface SoftwareHouseOptions {
   blockedChildEscalationMs?: number;
   /** How long a recently prompted reviewer is allowed to finish the review turn. */
   reviewTurnMs?: number;
+  /** A busy session with no in-progress task for this long is considered stale. */
+  staleBusyMs?: number;
 }
 
 interface TickStatus { at: number; status: string }
@@ -92,6 +94,7 @@ export class SoftwareHouse {
   private lastMinimumTeam = '';
   private lastUsageAt = 0;
   private readonly blockedChildEscalations = new Map<string, number>();
+  private readonly staleBusySince = new Map<string, number>();
 
   constructor(private readonly options: SoftwareHouseOptions) {
     this.now = options.now || (() => Date.now());
@@ -712,6 +715,7 @@ export class SoftwareHouse {
         await this.escalateBlockedChildren();
         await this.nudgeReviews();
         this.promoteApprovedWaiting();
+        await this.recoverStaleBusySessions();
         await this.dispatchReady();
       }
       await this.refreshUsage();
@@ -804,6 +808,49 @@ export class SoftwareHouse {
     }
   }
 
+  /**
+   * A ready task can be starved when its employee's OpenCode session is still busy with an
+   * earlier timed-out turn, while no task is in_progress for that agent. After a grace
+   * period, abort that stale turn so the task can be dispatched. Never abort a session
+   * that is waiting for an owner permission/question.
+   */
+  private async recoverStaleBusySessions(): Promise<void> {
+    const now = this.now();
+    const threshold = this.options.staleBusyMs ?? 60_000;
+    const readyAgents = new Set<string>();
+    for (const task of this.state.tasks.filter((item) => item.status === 'ready')) {
+      if (task.retryAt && task.retryAt > now) continue;
+      if (!this.approvalReady(task) || !this.dependenciesDone(task)) continue;
+      readyAgents.add(task.assigneeId);
+    }
+    for (const agentId of [...this.staleBusySince.keys()]) {
+      if (!readyAgents.has(agentId)) this.staleBusySince.delete(agentId);
+    }
+    for (const agentId of readyAgents) {
+      if (this.state.tasks.some((item) => item.assigneeId === agentId && item.status === 'in_progress')) {
+        this.staleBusySince.delete(agentId);
+        continue;
+      }
+      // A rejected/missing long-lived approval can also hold a ready task back; that is
+      // intentional until the owner decides.
+      const session = this.options.workbench.findEmployeeSession(agentId);
+      if (!session) { this.staleBusySince.delete(agentId); continue; }
+      const status = await this.agentStatus(agentId);
+      if (status !== 'busy') { this.staleBusySince.delete(agentId); continue; }
+      const since = this.staleBusySince.get(agentId) ?? now;
+      this.staleBusySince.set(agentId, since);
+      if (now - since < threshold) continue;
+      if (await this.options.workbench.hasPendingOwnerInput?.(session.id)) continue;
+      try {
+        await this.options.workbench.abortEmployee(session.id);
+        this.statusCache.delete(agentId);
+        this.staleBusySince.delete(agentId);
+        this.event('task.stale_session_aborted', `${shAgent(agentId)?.name || agentId} continuava ocupado sem tarefa ativa; sessão interrompida para despachar ${agentId}.`, { agentId });
+        this.save();
+      } catch { /* keep it recorded and retry on the next tick */ }
+    }
+  }
+
   private async nudgeReviews() {
     const now = this.now();
     const groups = new Map<string, SHTask[]>();
@@ -815,23 +862,26 @@ export class SoftwareHouse {
     }
     for (const [reviewer, all] of groups) {
       const topReviewer = !shAgent(reviewer)?.managerId;
-      // A top reviewer (Alex) has no manager to escalate to; keep retrying the validation
-      // instead of abandoning the review forever after three attempts.
-      const eligible = all.filter((task) => ((task.reviewNudges || 0) < 3 && (!task.reviewNudgeAt || now - task.reviewNudgeAt > 90_000))
-        || (topReviewer && (!task.reviewNudgeAt || now - task.reviewNudgeAt > (this.options.reviewTurnMs ?? 300_000))));
-      for (const task of all) if ((task.reviewNudges || 0) >= 3) {
-        // Escalation instead of abandoning a review forever: after three nudges the
-        // reviewer's manager becomes the reviewer. Marina -> Alex -> owner.
+      for (const task of all) if ((task.reviewNudges || 0) >= 3 && !task.ownerReviewApprovalId) {
+        // Escalation instead of an infinite review loop: Marina -> Alex -> owner.
+        // The top reviewer has no manager; hand the decision to the owner through a
+        // pending Software House approval and stop automatic nudges for this task.
         const manager = shAgent(reviewer)?.managerId;
         if (manager && manager !== reviewer && shAgent(manager)) {
           task.reviewerId = manager; task.reviewNudges = 0; delete task.reviewNudgeAt; delete task.lastError; task.updatedAt = now;
           this.event('task.review_escalated', `${task.id} escalado de ${shAgent(reviewer)?.name || reviewer} para ${shAgent(manager)?.name || manager} após três avisos.`, { agentId: manager, projectId: task.projectId, taskId: task.id });
           this.save();
-        } else if (!task.lastError) {
-          task.lastError = 'Aguardando validação do gestor após três avisos.'; task.updatedAt = now;
-          this.event('task.review_stalled', `${task.id} aguarda validação do gestor.`, { agentId: reviewer, projectId: task.projectId, taskId: task.id });
+        } else if (topReviewer) {
+          const approval = this.createApproval(reviewer, task.projectId, task.id, 'Validar entrega revisada', `${shAgent(reviewer)?.name || reviewer} não concluiu a revisão de "${task.title}" após três avisos. Decida a validação.`);
+          task.ownerReviewApprovalId = approval.id;
+          task.lastError = 'Revisão do topo não concluída; decisão do proprietário pendente.'; task.updatedAt = now;
+          this.event('task.owner_review_needed', `${task.id} aguarda decisão do proprietário após três avisos de ${shAgent(reviewer)?.name || reviewer}.`, { agentId: reviewer, projectId: task.projectId, taskId: task.id, data: { approvalId: approval.id } });
+          this.save();
         }
       }
+      const eligible = all.filter((task) => !task.ownerReviewApprovalId
+        && ((task.reviewNudges || 0) < 3 && (!task.reviewNudgeAt || now - task.reviewNudgeAt > 90_000))
+        || (topReviewer && !task.ownerReviewApprovalId && (!task.reviewNudgeAt || now - task.reviewNudgeAt > (this.options.reviewTurnMs ?? 300_000))));
       const status = await this.agentStatus(reviewer);
       if (status !== 'idle') {
         // Same loop-prevention rule as manager delegation: a reviewer can be stuck in a
@@ -1041,6 +1091,7 @@ export class SoftwareHouse {
         ? `- Como gestor, se precisar de trabalho de especialistas, crie tarefas-filhas para seus subordinados diretos (${reports.join(', ')}) usando softwarehouse_create_task com parentId='${task.id}'. Não use o tool task nativo. Depois de criar as tarefas-filhas necessárias, encerre este turno imediatamente: não aguarde, não monitore e não chame get_state/update_task repetidamente. A orquestração reativará sua sessão quando as tarefas-filhas terminarem; só então revise as evidências e conclua a tarefa-mãe.`
         : `- Você não tem subordinados diretos. Execute o trabalho dentro do escopo ou registre o bloqueio; não crie tarefas para outras pessoas.`,
       `- Mantenha o trabalho no diretório do projeto indicado. O alvo de publicação registrado no projeto (repo/url) pode ser acessado somente em tarefa de deploy autorizada; outros diretórios externos, credenciais e segredos continuam proibidos.`,
+      `- Versionamento: todo projeto deve ser um repositório Git com README e CHANGELOG; registre commits por etapa e informe o commit na entrega. O repositório remoto de código fica em github.com/leandroslax/<nome>; o campo repo/url do projeto é o alvo de publicação e não substitui o Git. O repositório remoto configurado para o projeto está autorizado para commits/push; não leia nem copie chaves de acesso. Se o push não estiver disponível, registre a pendência e não simule.`,
       `- Local de trabalho: a equipe mínima permanente (1 coordenador + 2 analistas) fica no escritório 3D; os demais começam em home office e podem usar softwarehouse_set_workplace com office ou home (até 10 mesas). Localização e estado operacional são independentes: home office executa normalmente.`,
       `- Ao terminar, chame softwarehouse_complete_task com taskId='${task.id}', um resumo e evidências reais (arquivos, comandos, testes, links). O seu gestor valida; você não pode marcar a tarefa como done.`,
       `- Se estiver bloqueado, use softwarehouse_update_task com status='blocked' e blockedReason.`,

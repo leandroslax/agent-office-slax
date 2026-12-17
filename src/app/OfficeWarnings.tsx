@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkApprovalSession, WorkPermission } from '../../shared/workbench.ts';
 import { getWorkbenchApprovals, getWorkbenchInfo, setFullAccess, workbenchRequest } from '../data/workbench.ts';
+import { fetchSoftwareHouse, type SoftwareHouseInfo } from '../data/software-house.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore, type DataMode } from '../state/store.ts';
 import { useOutsideClick } from './hooks.ts';
@@ -19,6 +20,7 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
   const openChat = useOfficeStore((s) => s.openChat);
   const [sessions, setSessions] = useState<WorkApprovalSession[]>([]);
   const [token, setToken] = useState<string | undefined>(undefined);
+  const [house, setHouse] = useState<SoftwareHouseInfo | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const buttonRef = useRef<HTMLDivElement>(null);
@@ -29,10 +31,11 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
     const [info, approvals] = await Promise.all([getWorkbenchInfo(), getWorkbenchApprovals()]);
     setToken(info.enabled ? info.token : undefined);
     setSessions(approvals.sessions);
+    try { setHouse(await fetchSoftwareHouse()); } catch { /* owner decisions keep their last value */ }
   }, []);
 
   useEffect(() => {
-    if (mode !== 'live') { setSessions([]); setToken(undefined); return; }
+    if (mode !== 'live') { setSessions([]); setToken(undefined); setHouse(undefined); return; }
     let active = true;
     let polling = false;
     const poll = async () => {
@@ -43,6 +46,10 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
         if (!active) return;
         setToken(info.enabled ? info.token : undefined);
         setSessions(approvals.sessions);
+        try {
+          const nextHouse = await fetchSoftwareHouse();
+          if (active) setHouse(nextHouse);
+        } catch { /* the Software House may still be starting */ }
       } catch { /* keep the last list while the service restarts */ }
       finally { polling = false; }
     };
@@ -53,7 +60,8 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
 
   const fullAccess = sessions.filter((entry) => entry.session.fullAccess && !archived.includes(entry.session.project) && (!project || entry.session.project === project));
   const pending = sessions.flatMap((entry) => entry.permissions.map((permission) => ({ entry, permission })));
-  const warningCount = fullAccess.length + pending.length;
+  const housePending = (house?.state?.approvals || []).filter((approval) => approval.status === 'pending');
+  const warningCount = fullAccess.length + pending.length + housePending.length;
   if (!warningCount) return null;
 
   const rootOf = (sessionID: string) => Object.values(agents).find((agent) => agent.provider === 'opencode' && agent.kind === 'main' && agent.sessionId === sessionID);
@@ -104,6 +112,20 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
           aria-label={t('work.warningsLabel')}
           className="absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-1rem))] rounded-lg border border-state-waiting/50 bg-ink-900 p-3 shadow-2xl shadow-black/60"
         >
+          {housePending.length > 0 && (
+            <section className="mb-3">
+              <p className="mb-2 font-mono text-[10px] font-semibold tracking-wide text-state-waiting uppercase">{t('work.houseDecisions')}</p>
+              <ul className="max-h-48 space-y-2 overflow-y-auto">
+                {housePending.map((approval) => (
+                  <li key={approval.id} className="rounded border border-state-waiting/35 bg-state-waiting/5 px-2 py-1.5 text-xs">
+                    <p className="font-medium text-ink-100">{approval.action}</p>
+                    <p className="mt-0.5 text-[11px] text-ink-300">{approval.reason}</p>
+                    <p className="mt-1 text-[10px] text-ink-500">{t('work.houseDecisionHint')}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {pending.length > 0 && (
             <section className="mb-3">
               <p className="mb-2 font-mono text-[10px] font-semibold tracking-wide text-state-waiting uppercase">{t('work.permission.pending')}</p>

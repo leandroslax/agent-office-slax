@@ -27,6 +27,7 @@ let fullAccess = false;
 let employeeSession = false;
 let requests: { path: string; method: string; body: unknown; headers: Headers }[];
 let pendingPermission = true;
+let housePendingApproval = false;
 
 function agent(over: Partial<AgentSnapshot> = {}): AgentSnapshot {
   return {
@@ -88,6 +89,7 @@ function installFetch() {
     if (url.pathname === '/api/chat' || url.pathname.startsWith('/api/chat/')) {
       return json({ enabled: true, token: 'side-chat' });
     }
+    if (url.pathname === '/api/software-house') return json({ enabled: true, state: { approvals: housePendingApproval ? [{ id: 'apr_1', action: 'Validar entrega revisada', reason: 'Revisão do topo pendente.', status: 'pending', requestedBy: 'alex', at: Date.now() }] : [] } });
     return json({ error: 'not found' }, 404);
   }));
 }
@@ -119,6 +121,7 @@ beforeEach(() => {
   fullAccess = false;
   employeeSession = false;
   pendingPermission = true;
+  housePendingApproval = false;
   requests = [];
   const store = useOfficeStore.getState();
   store.clearAll();
@@ -304,6 +307,20 @@ describe('OpenCode integration in the UI', () => {
     expect(container.textContent).toContain('npm test');
     await act(async () => { button('Allow').click(); });
     await waitForRequest((entry) => entry.path === '/api/workbench/sessions/ses_1/permissions/perm_1' && (entry.body as { reply?: string })?.reply === 'once');
+  });
+
+  it('shows pending owner decisions in Avisos next to permissions', async () => {
+    fullAccess = false;
+    pendingPermission = false;
+    housePendingApproval = true;
+    await render(<OfficeWarnings mode="live" />);
+    await act(async () => {
+      await vi.waitFor(() => expect(container.querySelector('button[aria-controls="office-warnings"]')).toBeTruthy());
+    });
+    await act(async () => { (container.querySelector('button[aria-controls="office-warnings"]') as HTMLButtonElement).click(); });
+    await waitForText('Owner decisions');
+    expect(container.textContent).toContain('Validar entrega revisada');
+    expect(container.textContent).toContain('Revisão do topo pendente.');
   });
 
   it('keeps full access in the top-bar warnings area and revokes it there', async () => {

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-17 — AI Software House stability
+
+- **`.24`** Physical office keeps the minimum team visible; company counts aligned.
+- **`.25`** Waiting agents explain which agent/task they await, with cross-links.
+- **`.26`** Blocked child tasks escalate to the direct manager; agent click opens detail.
+- **`.27`** Legacy generic waiting labels no longer shadow the specific reason.
+- **`.28`** Superseded blocked retries are cancelled and the parent advances.
+- **`.29`** Localhost/loopback checks are not external requests; full-access sensitive permissions are surfaced.
+- **`.30`** Top-bar Avisos lists every pending permission request with quick allow/deny.
+- **`.31`** Lounge TV + PS5, sofa console activity and controller pose.
+- **`.32`** Manager review loop bounded (3 cycles) and escalated; blocked parents with finished children recovered.
+- **`.33`** Stale busy sessions recovered; top-reviewer review is capped and escalates to the owner with an approval in Avisos; owner decisions are visible from the top bar.
+- **Audit/runbook:** `docs/OPERATIONS.md`. **Preview:** <https://office.slax.com.br>. **Releases:** <https://github.com/leandroslax/agent-office-slax/releases>.
+
+
 ## [0.2.0] — 2026-12-15
 
 ### Added

@@ -248,6 +248,27 @@ export class Workbench {
     return statuses[sessionId]?.type || 'idle';
   }
 
+  /**
+   * True when the employee session has a pending permission or question that needs the
+   * owner's decision. The stale-session watchdog must never abort a legitimate owner wait.
+   */
+  async hasPendingOwnerInput(sessionId: string): Promise<boolean> {
+    const session = this.registry.sessions.find((s) => s.id === sessionId && s.employee);
+    if (!session) return false;
+    try {
+      const [permissions, questions] = await Promise.all([
+        this.api<WorkPermission[]>('/permission', session.project),
+        this.api<WorkQuestion[]>('/question', session.project),
+      ]);
+      const ownedPermissions = await this.ownedRequests(Array.isArray(permissions) ? permissions : [], session);
+      const ownedQuestions = await this.ownedRequests(Array.isArray(questions) ? questions : [], session);
+      return ownedPermissions.length > 0 || ownedQuestions.length > 0;
+    } catch {
+      // If the runner cannot answer, do not abort blindly.
+      return true;
+    }
+  }
+
   async abortEmployee(sessionId: string): Promise<void> {
     const session = this.registry.sessions.find((s) => s.id === sessionId && s.employee);
     if (!session) throw new WorkError(404, 'Sessão da Software House não encontrada.');
