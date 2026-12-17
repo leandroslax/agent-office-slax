@@ -124,7 +124,7 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
                 </p>
                 <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all text-xs text-ink-300">{patterns}</pre>
               </div>
-              {root && (
+              {root && !first.entry.session.employee && (
                 <button
                   type="button"
                   className="shrink-0 rounded-lg border border-ink-600 px-2.5 py-1.5 text-xs text-ink-200 hover:bg-ink-700"
@@ -138,9 +138,9 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
               <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" onClick={() => reply(first.entry, first.permission, 'once')}>
                 {t('work.permission.once')}
               </button>
-              <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" title={t('work.permission.allHint')} onClick={() => access(first.entry, true)}>
+              {!first.entry.session.employee && <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" title={t('work.permission.allHint')} onClick={() => access(first.entry, true)}>
                 {t('work.permission.all')}
-              </button>
+              </button>}
               <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" onClick={() => reply(first.entry, first.permission, 'reject')}>
                 {t('work.permission.deny')}
               </button>
@@ -160,7 +160,7 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
               <strong className="mr-1">{name}:</strong>
               <span className="text-ink-300">{t('work.question.pending')}</span>
             </span>
-            {root && (
+            {root && !firstQuestion.entry.session.employee && (
               <button type="button" className="rounded-lg border border-ink-600 px-2.5 py-1.5 text-xs text-ink-200 hover:bg-ink-700" onClick={() => openChat(root.key)}>
                 {t('work.approval.openChat')}
               </button>

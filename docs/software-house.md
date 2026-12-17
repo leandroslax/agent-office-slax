@@ -173,6 +173,7 @@ Fases canônicas:
 - Publicação, ações destrutivas e alteração de ambientes externos exigem:
   aprovação no quadro + permissão OpenCode quando aplicável.
 - Toda alteração de tarefa, aprovação, decisão e evidência gera evento de auditoria.
+- As permissões do OpenCode das sessões ocultas dos 23 aparecem no cartão de aprovação do proprietário (Allow/Deny); o chat continua oculto e não é oferecido full access. O estado real `waiting` é preservado no 3D enquanto a permissão está pendente.
 - O proprietário pode interromper tarefas (abortar a sessão) e pausar o despacho.
 - Acesso à dashboard continua protegido pelo Basic Auth do Nginx; mutações exigem
   token de execução e origem permitida.

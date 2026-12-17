@@ -207,6 +207,15 @@ describe('Software House operations', () => {
     expect(sessions.get('marina')?.hidden).toBe(true);
   });
 
+  it('preserves a pending permission waiting state when mirroring the task board', async () => {
+    await service.tick();
+    const lucas = sessions.get('lucas')!;
+    engine.ingest({ provider: 'opencode', kind: 'session.start', sessionId: lucas.id, ts: 1 });
+    engine.patchManaged(lucas.id, { managed: true, state: 'waiting', stateReason: 'notification.permission_prompt' });
+    await service.tick();
+    expect(engine.getAgent(`opencode:${lucas.id}`)?.state).toBe('waiting');
+  });
+
   it('hands off a manager turn with open children and frees the queue', async () => {
     const project = await makeProject();
     const managerTask = await makeTask('alex', 'marina', project.id, { title: 'Coordenar entrega', phase: 'scope' });

@@ -388,6 +388,22 @@ describe('real OpenCode workbench gateway', () => {
     expect((await request(`/sessions/${alex.id}/access`, { enabled: true })).status).toBe(403);
   });
 
+  it('surfaces pending permissions from hidden company employees for individual owner approval', async () => {
+    const marina = await work.ensureEmployeeSession('marina');
+    permissions = [{ id: 'perm_emp', sessionID: marina.id, permission: 'bash', patterns: ['ls -la'] }];
+    work.consume({ payload: { type: 'permission.asked', properties: { sessionID: marina.id } } });
+    const approval = await request('/approvals');
+    expect(approval.status).toBe(200);
+    const sessions = approval.json<{ sessions: { session: { id: string; employee?: boolean }; permissions: { id: string }[] }[] }>().sessions;
+    const entry = sessions.find((item) => item.session.id === marina.id);
+    expect(entry?.session.employee).toBe(true);
+    expect(entry?.permissions.map((item) => item.id)).toEqual(['perm_emp']);
+    const reply = await request(`/sessions/${marina.id}/permissions/perm_emp`, { reply: 'once' });
+    expect(reply.status).toBe(200);
+    expect(sent.some((item) => item.path === '/permission/perm_emp/reply' && item.body.reply === 'once')).toBe(true);
+    expect((await request(`/sessions/${marina.id}/access`, { enabled: true })).status).toBe(403);
+  });
+
   it('does not count company employees against the owner work-chat limit but still blocks two user turns', async () => {
     const alex = await work.ensureEmployeeSession('alex');
     const first = await work.ensureEmployeeSession('marina');

@@ -22,6 +22,7 @@ const key = 'opencode:ses_1';
 let container: HTMLDivElement;
 let root: Root;
 let fullAccess = false;
+let employeeSession = false;
 let requests: { path: string; method: string; body: unknown; headers: Headers }[];
 let pendingPermission = true;
 
@@ -36,7 +37,7 @@ function agent(over: Partial<AgentSnapshot> = {}): AgentSnapshot {
 const permission = (): WorkPermission => ({ id: 'perm_1', sessionID: 'ses_1', permission: 'bash', patterns: ['npm test'] });
 
 function session() {
-  return { id: 'ses_1', project: 'demo', title: 'Validação', createdAt: 1, ...(fullAccess ? { fullAccess: true } : {}) };
+  return { id: 'ses_1', project: 'demo', title: 'Validação', createdAt: 1, ...(fullAccess ? { fullAccess: true } : {}), ...(employeeSession ? { employee: true, hidden: true } : {}) };
 }
 
 function conversation(withPermission = pendingPermission): WorkConversation {
@@ -114,6 +115,7 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   fullAccess = false;
+  employeeSession = false;
   pendingPermission = true;
   requests = [];
   const store = useOfficeStore.getState();
@@ -201,6 +203,17 @@ describe('OpenCode integration in the UI', () => {
     await act(async () => { button('Allow everything').click(); });
     await waitForRequest((entry) => entry.path === '/api/workbench/sessions/ses_1/access' && (entry.body as { enabled?: boolean })?.enabled === true);
     await waitForText('Full access active');
+  });
+
+  it('shows an employee permission for individual approval without offering full access or chat', async () => {
+    employeeSession = true;
+    await render(<OfficeApprovals enabled />);
+    await waitForText('Permission request from Ada');
+    expect(container.textContent).toContain('npm test');
+    expect(button('Allow')).toBeTruthy();
+    expect(button('Deny')).toBeTruthy();
+    expect([...container.querySelectorAll('button')].some((element) => element.textContent?.trim() === 'Allow everything')).toBe(false);
+    expect(container.textContent).not.toContain('Open chat');
   });
 
   it('keeps full access visible without a pending request and revokes it from the main screen', async () => {

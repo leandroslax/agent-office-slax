@@ -337,10 +337,13 @@ export class SoftwareHouse {
       const session = this.options.workbench.findEmployeeSession(status.agentId);
       if (!agent || !session) continue;
       const department = shDepartment(agent.department);
+      // Permission waits are the owner's decision, not a task phase. Preserve the real
+      // OpenCode waiting state so the hidden employee surfaces in the approval bridge.
+      const waiting = status.officeState === 'waiting';
       this.options.engine.patchManaged(session.id, {
         managed: true,
-        state: status.state,
-        stateReason: 'software-house.task',
+        state: waiting ? 'waiting' : status.state,
+        stateReason: waiting ? 'software-house.permission' : 'software-house.task',
         currentTask: status.currentTask ?? null,
         role: agent.role,
         department: department?.short ?? agent.department,
