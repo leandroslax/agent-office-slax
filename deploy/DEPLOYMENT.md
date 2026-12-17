@@ -35,7 +35,7 @@
   `scripts/apply-team-when-idle.py`, que agora aguarda sessões, decisões, pesquisa
   diária e tarefas em execução da Software House, faz backup, aplica e valida os
   23 agentes + equipe + MCP. Ele exige o token local gerado pelo serviço Office.
-- **Imagem:** `agent-office-3d:software-house-20261217`. Imagem anterior:
+- **Imagem:** `agent-office-3d:software-house-20261217.2`. Imagem anterior:
   `agent-office-3d:team-20261216`. Publicar somente `office`.
 - **Limitação desta fase:** a representação 3D persistente dos 23 em salas por
   departamento e mesas dedicadas ainda é a fase 2. O 3D continua mostrando agentes

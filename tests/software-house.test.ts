@@ -184,6 +184,23 @@ describe('Software House operations', () => {
     expect((await owner(`approvals/${approvalId}`, { decision: 'rejected' }, 'wrong-token')).status).toBe(403);
   });
 
+  it('hands off a manager turn with open children and frees the queue', async () => {
+    const project = await makeProject();
+    const managerTask = await makeTask('alex', 'marina', project.id, { title: 'Coordenar entrega', phase: 'scope' });
+    await mcp('update_task', { agent: 'marina', taskId: managerTask.id, status: 'in_progress' });
+    const child = await makeTask('marina', 'rafael', project.id, { title: 'Implementar site', parentId: managerTask.id });
+    sessions.set('marina', { id: 'ses_manager', project: 'software-house', title: 'Marina — Gerente de Projetos', createdAt: 1, agent: 'marina', employee: true, hidden: true });
+    statuses.set('marina', 'busy');
+    (service as unknown as { options: { managerHandoffMs?: number } }).options.managerHandoffMs = 1;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string }[]; events: { type: string; taskId?: string }[] } }>().state;
+    expect(state.tasks.find((task) => task.id === managerTask.id)?.status).toBe('waiting');
+    expect(state.events.some((event) => event.type === 'task.handoff' && event.taskId === managerTask.id)).toBe(true);
+    expect(state.tasks.find((task) => task.id === child.id)?.status).toBe('in_progress');
+    expect(prompts.some((prompt) => prompt.text.includes(String(child.id)))).toBe(true);
+  });
+
   it('dispatches a manager task, nudges the reviewer when it enters review, and persists the result', async () => {
     const project = await makeProject();
     const task = await makeTask('alex', 'marina', project.id, { title: 'Coordenar entrega', phase: 'scope' });

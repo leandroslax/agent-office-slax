@@ -66,6 +66,7 @@ export interface SoftwareHouseOptions {
   file: string;
   now?: () => number;
   tickMs?: number;
+  managerHandoffMs?: number;
 }
 
 interface TickStatus { at: number; status: string }
@@ -371,7 +372,22 @@ export class SoftwareHouse {
       const timedOut = now - task.startedAt > this.state.settings.taskTimeoutMs;
       const status = timedOut ? 'idle' : await this.agentStatus(task.assigneeId);
       if (status === undefined) continue;
-      if (status !== 'idle') {
+      const children = this.childrenOf(task.id);
+      const openChildren = children.filter((child) => !['done', 'cancelled'].includes(child.status));
+      let handoff = false;
+      // A manager who has already delegated often keeps polling instead of ending the
+      // turn. Free its concurrency slot after a grace period; it will be reactivated
+      // when the children finish. This is loop prevention, not a task failure.
+      if (status !== 'idle' && !timedOut && children.length && openChildren.length) {
+        const latestChildAt = Math.max(...children.map((child) => child.createdAt));
+        if (now - latestChildAt > (this.options.managerHandoffMs ?? 45_000)) {
+          const session = this.options.workbench.findEmployeeSession(task.assigneeId);
+          if (session) {
+            try { await this.options.workbench.abortEmployee(session.id); handoff = true; } catch { /* already idle */ }
+          }
+        }
+      }
+      if (status !== 'idle' && !handoff) {
         if (!timedOut) continue;
         const session = this.options.workbench.findEmployeeSession(task.assigneeId);
         if (session) { try { await this.options.workbench.abortEmployee(session.id); } catch { /* already idle */ } }
@@ -379,8 +395,11 @@ export class SoftwareHouse {
       if (timedOut) {
         this.event('task.timeout', `${task.id} excedeu ${Math.round(this.state.settings.taskTimeoutMs / 60000)} min.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
       }
-      const children = this.childrenOf(task.id);
-      const openChildren = children.filter((child) => !['done', 'cancelled'].includes(child.status));
+      if (handoff) {
+        task.status = 'waiting'; task.blockedReason = 'Gestor aguardando as tarefas-filhas.'; task.updatedAt = now;
+        this.event('task.handoff', `${task.id}: turno do gestor encerrado para liberar as tarefas-filhas.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+        continue;
+      }
       if (!timedOut && children.length) {
         if (openChildren.length) {
           task.status = 'waiting'; task.blockedReason = 'Aguardando tarefas-filhas.'; task.updatedAt = now;
@@ -525,7 +544,9 @@ export class SoftwareHouse {
       ...(task.attempt > 1 ? [`Esta é a tentativa ${task.attempt} de ${task.maxAttempts}. Se houver falha, registre o bloqueio com clareza.`, ``] : []),
       `## Ações obrigatórias`,
       `- Use as ferramentas softwarehouse_* com agent='${agent.id}'. Consulte o estado antes de decidir.`,
-      agent.managerId ? `- Como gestor, se precisar de trabalho de especialistas, crie tarefas-filhas para seus subordinados diretos (${reports.join(', ') || 'nenhum'}) usando softwarehouse_create_task com parentId='${task.id}'. Não use o tool task nativo.` : `- Você não tem subordinados diretos. Faça o trabalho dentro do escopo ou registre o bloqueio.`,
+      reports.length > 0
+        ? `- Como gestor, se precisar de trabalho de especialistas, crie tarefas-filhas para seus subordinados diretos (${reports.join(', ')}) usando softwarehouse_create_task com parentId='${task.id}'. Não use o tool task nativo. Depois de criar as tarefas-filhas necessárias, encerre este turno imediatamente: não aguarde, não monitore e não chame get_state/update_task repetidamente. A orquestração reativará sua sessão quando as tarefas-filhas terminarem; só então revise as evidências e conclua a tarefa-mãe.`
+        : `- Você não tem subordinados diretos. Execute o trabalho dentro do escopo ou registre o bloqueio; não crie tarefas para outras pessoas.`,
       `- Mantenha o trabalho no diretório do projeto indicado. Não acesse diretórios externos, credenciais ou segredos.`,
       `- Ao terminar, chame softwarehouse_complete_task com taskId='${task.id}', um resumo e evidências reais (arquivos, comandos, testes, links). O seu gestor valida; você não pode marcar a tarefa como done.`,
       `- Se estiver bloqueado, use softwarehouse_update_task com status='blocked' e blockedReason.`,
