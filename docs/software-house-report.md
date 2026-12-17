@@ -169,3 +169,10 @@ Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 t
 - **Problema:** o Alex respondeu às 01:12 com o estado das 00:36 (`reviewNudges: 3`, Rafael em `waiting`), apesar de `e36b62` já estar `done`, a revisão ter sido escalada para Marina e o Service Desk estar em deploy. A sessão persistente repetiu o contexto antigo sem chamar `get_state`; o runner ainda estava com o prompt/ferramenta anuais.
 - **Correção:** a cada pergunta do proprietário no canal do Alex, o app envia um **snapshot operacional atual** (tarefas abertas, últimas entregas, aprovações, agentes ativos, últimos eventos) no campo `system` do OpenCode; a mensagem do usuário permanece limpa. O prompt do Alex proíbe reutilizar estados anteriores e exige `get_state` para detalhes.
 - **Verificação:** testes do snapshot e da injeção `system`; `.14` publicado. O runner com `decide_approval` + snapshot será aplicado na janela ociosa.
+
+## 15. Permitir tudo para os agentes e fluxo sem interrupções (17/12/2026 01:25 UTC)
+
+- **Botão Permitir tudo** agora disponível aos 23 funcionários (antes só para sessões comuns): concede `fullAccess` revogável ao agente, aprova automaticamente esta e as próximas permissões e mostra o banner de acesso total com revogação. O chat direto dos 22 continua indisponível.
+- **Fluxo automático:** os 5 agentes ativos do deploy do Service Desk (Marina, Rafael, Bruno, Felipe e Renata) receberam acesso total para executar o restante do deploy sem novas solicitações.
+- **Retaguarda:** revisões escalam (Rafael → Marina), aprovações de publicação são herdadas e revisões/aprovações aprovadas são promovidas; o orquestrador segue até o fim do projeto.
+- **Testes:** cobertura de `Allow everything` para funcionário, sem exposição de chat, e de `fullAccess` concedido/revogado para sessões de funcionários.

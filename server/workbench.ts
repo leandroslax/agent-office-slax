@@ -855,7 +855,6 @@ export class Workbench {
       }
       if (match[2] === 'abort') { await this.api(`/session/${session.id}/abort`, session.project, {}); this.active.delete(session.id); json(res, 200, { ok: true }); return; }
       if (match[2] === 'access') {
-        if (session.employee) throw new WorkError(403, 'Aprovações da Software House são gerenciadas individualmente pelo proprietário.');
         if (body.enabled === true && this.registry.projects.find(p => p.name === session.project)?.archivedAt) throw new WorkError(409, 'Restaure o projeto antes de conceder acesso.');
         if (typeof body.enabled !== 'boolean') throw new WorkError(400, 'Informe enabled verdadeiro ou falso.');
         if (body.enabled) {

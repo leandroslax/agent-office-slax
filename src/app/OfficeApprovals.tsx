@@ -138,9 +138,9 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
               <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" onClick={() => reply(first.entry, first.permission, 'once')}>
                 {t('work.permission.once')}
               </button>
-              {!first.entry.session.employee && <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" title={t('work.permission.allHint')} onClick={() => access(first.entry, true)}>
+              <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" title={t('work.permission.allHint')} onClick={() => access(first.entry, true)}>
                 {t('work.permission.all')}
-              </button>}
+              </button>
               <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" onClick={() => reply(first.entry, first.permission, 'reject')}>
                 {t('work.permission.deny')}
               </button>
@@ -176,7 +176,7 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
           <div key={entry.session.id} role="status" className="pointer-events-auto flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-state-waiting/60 bg-ink-900/95 px-3 py-2 text-xs shadow-xl shadow-black/50 backdrop-blur">
             <strong className="text-state-waiting">{t('work.fullAccess')}</strong>
             <span className="min-w-0 flex-1 truncate text-ink-300">{root?.name ?? entry.session.title}</span>
-            {root && (
+            {root && !entry.session.employee && (
               <button type="button" className="text-ink-200 underline" onClick={() => openChat(root.key)}>
                 {t('work.approval.openChat')}
               </button>

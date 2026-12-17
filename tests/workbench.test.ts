@@ -387,7 +387,8 @@ describe('real OpenCode workbench gateway', () => {
     expect(sent.at(-1)?.body.agent).toBe('alex');
     expect(sent.at(-1)?.body.system).toBe('SNAPSHOT ATUAL');
     expect(sent.at(-1)?.body.parts).toEqual([{ type: 'text', text: 'Status real?' }]);
-    expect((await request(`/sessions/${alex.id}/access`, { enabled: true })).status).toBe(403);
+    expect((await request(`/sessions/${alex.id}/access`, { enabled: true })).status).toBe(200);
+    expect((await request(`/sessions/${alex.id}/access`, { enabled: false })).status).toBe(200);
   });
 
   it('surfaces pending permissions from hidden company employees for individual owner approval', async () => {
@@ -403,7 +404,8 @@ describe('real OpenCode workbench gateway', () => {
     const reply = await request(`/sessions/${marina.id}/permissions/perm_emp`, { reply: 'once' });
     expect(reply.status).toBe(200);
     expect(sent.some((item) => item.path === '/permission/perm_emp/reply' && item.body.reply === 'once')).toBe(true);
-    expect((await request(`/sessions/${marina.id}/access`, { enabled: true })).status).toBe(403);
+    expect((await request(`/sessions/${marina.id}/access`, { enabled: true })).status).toBe(200);
+    expect((await request(`/sessions/${marina.id}/access`, { enabled: false })).status).toBe(200);
   });
 
   it('surfaces employee permissions even when the task state masks the OpenCode waiting state', async () => {

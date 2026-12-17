@@ -214,14 +214,14 @@ describe('OpenCode integration in the UI', () => {
     expect(opened).toBe(true);
   });
 
-  it('shows an employee permission for individual approval without offering full access or chat', async () => {
+  it('offers allow-everything to an employee without exposing a direct chat', async () => {
     employeeSession = true;
     await render(<OfficeApprovals enabled />);
     await waitForText('Permission request from Ada');
     expect(container.textContent).toContain('npm test');
     expect(button('Allow')).toBeTruthy();
     expect(button('Deny')).toBeTruthy();
-    expect([...container.querySelectorAll('button')].some((element) => element.textContent?.trim() === 'Allow everything')).toBe(false);
+    expect([...container.querySelectorAll('button')].some((element) => element.textContent?.trim() === 'Allow everything')).toBe(true);
     expect(container.textContent).not.toContain('Open chat');
   });
 
