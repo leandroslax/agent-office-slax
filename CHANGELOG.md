@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+- Added the comprehensive audit/reference set: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/AGENTS.md`](docs/AGENTS.md), [`docs/OPENCODE.md`](docs/OPENCODE.md), [`docs/AI_PROVIDERS.md`](docs/AI_PROVIDERS.md), [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), [`docs/SECURITY.md`](docs/SECURITY.md), [`docs/CAPABILITIES.md`](docs/CAPABILITIES.md) and [`docs/TECHNICAL_AUDIT.md`](docs/TECHNICAL_AUDIT.md); root README/README.pt-BR rewritten in English/Portuguese with diagrams, audit findings and the real agent count (23 company / 30 OpenCode definitions, no 24-agent roster).
 - Added [`docs/AGENTES.md`](docs/AGENTES.md): generated catalog of all 23 agents (role, manager, team, responsibilities, skills, limits, access and phase ownership), plus `npm run software-house:agents`.
 - Added [`docs/STATUS.md`](docs/STATUS.md): current image/commit, autonomy policy, team-in-office rule, Deploy→post-deploy sequence and latest snapshot.
 - Updated READMEs, `docs/AGENT-ARCHITECTURE.md`, `docs/software-house-report.md`, `deploy/DEPLOYMENT.md` and `docs/software-house.md` for the `.57` autonomy, agent routing and current public-repository metadata.

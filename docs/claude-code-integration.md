@@ -70,7 +70,7 @@ Time-based rules (in the engine): a **working** agent with no events for 5 minut
 after ~12 s; a session with **no events at all for 3 hours** (any state, e.g. its terminal was
 killed without `SessionEnd`) is **removed** together with its subagents. Activity inside a
 subagent keeps its session alive, and a removed session that sends another event simply comes
-back. See [architecture.md](architecture.md#state-machine) for the full table.
+back. See [original-architecture.md](original-architecture.md#state-machine) for the full table.
 
 ## Privacy: exactly what is sent
 
