@@ -14,10 +14,10 @@
 
 ## Último caso de uso (snapshot)
 
-- Projeto **`arkanoid-test`** — “Arkanoid de Teste — https://test.slax.com.br” — **ativo**.
-- O jogo está servido em **https://test.slax.com.br** (HTML do Arkanoid); o HTTPS respondeu 200, mas o cliente de teste reportou validação de certificado pendente.
-- A **validação pós-publicação** está com a **Renata** (SRE); a raiz ainda aguarda o fechamento das tarefas de pós-deploy. O relógio de entrega foi iniciado em **17:44:26 UTC**.
-- O DNS foi corrigido pelo proprietário (`test.slax.com.br` → `18.191.27.52`).
+- Projeto **`arkanoid-test`** — “Arkanoid de Teste — https://test.slax.com.br” — **CONCLUÍDO**, com entrega registrada, deploy verificado e **0 tarefas abertas**.
+- O jogo está servido em **https://test.slax.com.br**; HTTPS Let's Encrypt válido (até 17/03/2027). O logo e o card Open Graph foram publicados.
+- O loop pós-deploy (`.58`) e o bloqueio de auto-closeout por deploy cancelado (`.59`) foram corrigidos; o projeto saiu de `active` e foi entregue automaticamente. Atraso total registrado: ~1h50min.
+- O caso deixou 141 tarefas post-deploy duplicadas durante o loop; todas as tentativas antigas foram canceladas e a entrega registrada usa o deploy concluído (Felipe).
 
 ## Histórico recente
 

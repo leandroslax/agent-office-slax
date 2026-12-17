@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`.58`** Sync the image pin in `compose.ec2.yaml` to `.58`, matching the reference deployment (previously `.21` while the host ran `.57`).
 - **`.59`** Auto-closeout now selects a completed deploy instead of the first deploy task in creation order; cancelled duplicate deploy attempts no longer block project completion. Regression test added.
 - **`.59`** Lists and filters put currently working agents first while they are working: Sidebar groups (project/session/subagent), indicator lists and the Home Office panel. Working agents return to normal order when idle. New-order tests added.
+- **`.59`** Operational result: `arkanoid-test` completed after the routing/auto-closeout fixes; delivery registered with 0 open tasks.
 
 ### Documentation
 
