@@ -1,6 +1,6 @@
 # Architecture — Agent Office 3D
 
-**Audited:** 2026-12-17 · **Reference image:** `.57` · **Reference code:** `139742c` (plus the docs commits) · **Tests:** 524 passed / 2 skipped
+**Audited:** 2026-12-17 · **Reference image:** `.58` · **Reference code:** `139742c` + `.58` fix · **Tests:** 525 passed / 2 skipped
 
 This document describes the implementation found in the source tree: the original hook-driven Agent Office 3D, the optional AI Software House layer, the OpenCode/NVIDIA runtime, persistence, real-time events, process management and the 3D visualisation. The Portuguese architecture of the 23-agent layer is in [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md); the generated agent catalog is [AGENTES.md](AGENTES.md).
 
@@ -153,7 +153,7 @@ flowchart LR
   W --> Data["/opt/agent-office-host/data/opencode"]
 ```
 
-The repository's `compose.ec2.yaml` pins an older image tag (`.21`) while the reference EC2 deployment runs `.57` and the docs describe `.57`; this is a release-pinning inconsistency, not an application logic change. See [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings). Local mode uses `http://127.0.0.1:4317` (`scripts/lib/paths.mjs`), not the EC2 port.
+The repository's `compose.ec2.yaml` now pins `.58`, matching the reference EC2 deployment (the previous `.57` drift from `.21` was fixed in `.58`). See [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings). Local mode uses `http://127.0.0.1:4317` (`scripts/lib/paths.mjs`), not the EC2 port.
 
 ## 10. Security and limitations
 

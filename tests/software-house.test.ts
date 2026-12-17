@@ -353,6 +353,19 @@ describe('Software House operations', () => {
     expect(child?.reviewerId).toBe('bruno');
   });
 
+  it('does not recreate the specialist child after it is completed', async () => {
+    const project = await makeProject();
+    const internal = (service as unknown as { state: { projects: (Record<string, unknown> & { id: string })[]; tasks: (TaskLike & { id: string; parentId?: string; assigneeId?: string; status: string })[] } }).state;
+    internal.projects.find((item) => item.id === project.id)!.url = 'https://test.slax.test';
+    const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA do jogo' });
+    await service.tick();
+    const first = internal.tasks.find((item) => item.parentId === task.id && item.assigneeId === 'thiago');
+    expect(first).toBeTruthy();
+    first!.status = 'done';
+    await service.tick();
+    expect(internal.tasks.filter((item) => item.parentId === task.id && item.assigneeId === 'thiago')).toHaveLength(1);
+  });
+
   it('lets a lead create a deploy child after the parent approval was auto-approved', async () => {
     await owner('settings', { autoDeploy: true });
     const project = await makeProject();

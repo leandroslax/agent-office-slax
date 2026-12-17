@@ -1,6 +1,6 @@
 # Deployment and installation
 
-**Reference:** image `agent-office-3d:software-house-20261217.57`; code `139742c`; tests 524/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
+**Reference:** image `agent-office-3d:software-house-20261217.58`; code `139742c` + `.58` fix; tests 525/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
 
 ## 1. Prerequisites
 
@@ -46,7 +46,7 @@ flowchart LR
 - Nginx serves the private Office at `office.slax.com.br` (Basic Auth; reference deployment 401 without credentials). Published project sites are separate Nginx vhosts (e.g. `coffee.slax.com.br`, `test.slax.com.br`); their DNS/TLS remains owned by the operator/owners.
 - The host runtime is `~/.agent-office-3d` on the host, mounted at `/app/runtime`; runtime files include `workbench.json`, `software-house.json`, `permissions.json`, `config.json`, `daily-ideas.json`, `agent-profiles.json`. Secrets (`nvidia.key`, OpenCode password) are read-only mounts/secrets; never commit them.
 
-> **Release pin finding:** the repository's `compose.ec2.yaml` currently pins image `.21`, while the running reference dispatch/work and this documentation are `.57`. The deployment was updated with `sed` on the host, so the repo file is stale. Sync the image tag before deploying from the repository; see [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings).
+> **Release pin:** the repository's `compose.ec2.yaml` now pins image `.58`, and the reference deployment is `.58`. The previous `.57` drift from `.21` was fixed in `.58`; see [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings).
 
 ## 4. Environment variables
 

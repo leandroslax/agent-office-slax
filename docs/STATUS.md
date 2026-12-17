@@ -1,6 +1,6 @@
 # AI Software House — estado atual
 
-**Atualizado:** 17/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.57` · **Código:** `main` (`139742c` e este commit de documentação) · **Validação:** `npm run check` → **524 testes aprovados, 2 ignorados**
+**Atualizado:** 17/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.58` · **Código:** `main` (`139742c` + correção `.58`) · **Validação:** `npm run check` → **525 testes aprovados, 2 ignorados**
 
 ## O que está no ar
 
@@ -23,6 +23,7 @@
 
 | Imagem | Entrega |
 | --- | --- |
+| `.58` | Corrige o loop de roteamento de especialistas após filha concluída; o projeto volta a fechar e o auto-closeout consegue registrar a entrega. |
 | `.57` | Autonomia permanente dos agentes; perguntas técnicas auto-respondidas; permissões sensíveis técnicas autoaprovadas. |
 | `.56` | Card de decisão também no chat do agente. |
 | `.55` | Decisão no painel lateral do agente (permissão/pergunta/decisão do proprietário). |

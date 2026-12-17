@@ -33,7 +33,7 @@ The UI can show extra project-level/Claude Code agents when a Workbench/Central 
 ## 5. Findings
 
 1. **Agent count mismatch in request/docs:** 23 company agents, 30 OpenCode definitions, not 24. Fixed in this documentation set.
-2. **Release pin drift:** `compose.ec2.yaml` pins image `.21` while the reference deployment and docs are `.57`; the host was updated with `sed`, so the repo file is stale. `docs/DEPLOYMENT` notes this. Do not deploy from the repo compose without syncing the image tag.
+2. **Release pin drift (resolved in `.58`):** at audit time `compose.ec2.yaml` pinned image `.21` while the reference deployment and docs were `.57`; the host was updated with `sed`, so the repo file was stale. `.58` syncs the pin to `.58`; see the post-audit note below.
 3. **Provider/model throughput:** one large NVIDIA model (`nvidia/nemotron-3-ultra-550b-a55b`) via a serialised local queue; observed `provider_error`/300 s response-header timeouts, tasks stuck `in_progress` with zero tools until the watchdog restarts. No fallback model/provider. This is the main delivery-latency risk.
 4. **Persistence:** JSON files, no database, no transactions; state corruption/backup responsibility on the host. No SQL/Redis for Agent Office.
 5. **Security/isolation:** full-access employees execute on the host as `ubuntu`; no per-agent/per-project sandbox; `.57` auto-approves technical sensitive permissions; prompt injection risk; secrets on host; no native secret manager. Office container hardening does not apply to the host runner.
@@ -68,9 +68,16 @@ The UI can show extra project-level/Claude Code agents when a Workbench/Central 
 
 Created: `docs/ARCHITECTURE.md`, `docs/AGENTS.md`, `docs/OPENCODE.md`, `docs/AI_PROVIDERS.md`, `docs/DEPLOYMENT.md`, `docs/SECURITY.md`, `docs/CAPABILITIES.md`, `docs/TECHNICAL_AUDIT.md`. Updated: root `README.md`, `README.pt-BR.md`, `docs/AGENT-ARCHITECTURE.md`/`AGENTES.md`/`STATUS.md` as cross-links, `CHANGELOG.md`, and documentation links. Historical/Portuguese records remain available; no application logic changed.
 
-## 9. Status
+## 9. Post-audit release `.58`
 
-- Documentation commit: **this docs-only commit** (see git log; suggested message `docs: comprehensive architecture and multi-agent capabilities documentation`).
+- **Fix:** `ensureSpecialistRouting()` in `server/software-house.ts` now skips a lead task when a phase-owner child already exists, even if that child is `done`. Previously it only checked open children, so after Renata's post-deploy child was approved the Bruno parent became `ready`, was routed again, and created another child indefinitely. Only a **cancelled** child may be replaced (the deploy-before-post-deploy path still works).
+- **Regression test:** `does not recreate the specialist child after it is completed` in `tests/software-house.test.ts`; `npm run check` now reports **525 passed, 2 skipped** (41 files).
+- **Release pin:** `compose.ec2.yaml` now pins `agent-office-3d:software-house-20261217.58`.
+- **Operational follow-up:** the `.57` loop left `arkanoid-test` with repeated post-deploy children; after deploying `.58` the existing parent has a completed child and is no longer rerouted, allowing the project closeout. The provider-throughput risk (finding 3) remains open.
+
+## 10. Status
+
+- Documentation: the audit documents are in this repository; `.58` adds the routing-loop fix and release pin, with 525 tests.
 - Tests: **524 passed, 2 skipped**.
-- Current running reference: image `.57`; 23 company agents; Mode Autonomous; no code changes by this audit.
+- Current reference: image `.58`; 23 company agents; Mode Autonomous; the `.57` audit baseline had 524 tests; the `.58` fix adds the regression test.
 - **Do not infer production readiness from this audit.** See [CAPABILITIES.md](CAPABILITIES.md) and [SECURITY.md](SECURITY.md) for the limits of the complex scenario.

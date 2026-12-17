@@ -1309,7 +1309,12 @@ export class SoftwareHouse {
         const phase = SH_PHASES.find((item) => item.id === task.phase);
         const target = phase ? shAgent(phase.owner) : undefined;
         if (!target || SH_MANAGEMENT_IDS.includes(target.id) || leads.has(target.id) || target.id === task.assigneeId) continue;
-        if (this.childrenOf(task.id).some((child) => child.assigneeId === target.id && !['done', 'cancelled'].includes(child.status))) continue;
+        // Once a specialist child exists (including one already done/approved), the lead
+        // owns the review/closeout. Only a cancelled child may be replaced (for example,
+        // a post-deploy child superseded because the deploy had not finished). Re-routing
+        // after a completed child recreates children forever and prevents the project
+        // from ever closing.
+        if (this.childrenOf(task.id).some((child) => child.assigneeId === target.id && child.status !== 'cancelled')) continue;
         this.routeTaskToSpecialist(task, target.id);
       }
     }

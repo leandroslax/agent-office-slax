@@ -1,8 +1,8 @@
 # Agent Office 3D — AI Software House
 
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green.svg)](LICENSE)
-[![Imagem](https://img.shields.io/badge/imagem%20de%20refer%C3%AAncia-.57-f6c177.svg)](deploy/DEPLOYMENT.md)
-[![Testes](https://img.shields.io/badge/testes-524%20aprovados%20%C2%B7%202%20ignorados-34d399.svg)](docs/TECHNICAL_AUDIT.md)
+[![Imagem](https://img.shields.io/badge/imagem%20de%20refer%C3%AAncia-.58-f6c177.svg)](deploy/DEPLOYMENT.md)
+[![Testes](https://img.shields.io/badge/testes-525%20aprovados%20%C2%B7%202%20ignorados-34d399.svg)](docs/TECHNICAL_AUDIT.md)
 
 O **Agent Office 3D** é um escritório 3D local-first para agentes de código, com um fork opcional **AI Software House** que o transforma em uma empresa virtual de 23 agentes. O escritório original movido a hooks do Claude Code continua disponível; o fork adiciona runtime OpenCode/NVIDIA, quadro de tarefas persistente, hierarquia, aprovações/auditoria, Workbench/Central e entrega web.
 
@@ -10,12 +10,12 @@ O **Agent Office 3D** é um escritório 3D local-first para agentes de código, 
 
 ## Estado atual (auditoria 17/12/2026)
 
-- **Imagem de referência:** `agent-office-3d:software-house-20261217.57`; código `139742c` + commit de documentação.
-- **Testes:** `npm run check` → **524 aprovados, 2 ignorados** (40 arquivos; typecheck, lint, build).
+- **Imagem de referência:** `agent-office-3d:software-house-20261217.58`; base `139742c` + correção `.58`.
+- **Testes:** `npm run check` → **525 aprovados, 2 ignorados** (41 arquivos; typecheck, lint, build).
 - **AI Software House:** **23 agentes** em **6 departamentos** — não são 24. O `deploy/host-runner/opencode.json` tem **30 definições** = 23 da empresa + 7 legadas/centrais (`build`, `plan`, `projetos`, `frontend`, `backend`, `qa`, `devops`).
 - **Runtime:** OpenCode 1.19.6 no host; um modelo NVIDIA (`nvidia/nemotron-3-ultra-550b-a55b`, contexto/saída 262.144/16.384); fila local `:4097`; API OpenCode `:14522`; Office `:14521`; Nginx/Basic Auth.
 - **Autonomia (`.57`):** os 23 funcionários com Acesso total recebem permissões técnicas e perguntas técnicas automaticamente; o proprietário pode revogar. Decisões de negócio irreversíveis continuam com o proprietário.
-- **Divergência de release:** `compose.ec2.yaml` no repositório ainda fixa `.21`, enquanto a referência roda `.57`; ver [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md). Nenhuma funcionalidade foi alterada nesta auditoria.
+- **Correção de release (`.58`):** `compose.ec2.yaml` agora fixa `.58` (a divergência `.57` foi corrigida) e o loop de roteamento de especialistas que mantinha o `arkanoid-test` em pós-deploy foi corrigido com teste de regressão. Ver [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
 
 ## Índice
 
@@ -81,7 +81,7 @@ Aprofundamento: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (EN) · OpenCode: [
 | Agentes | OpenCode 1.19.6; NVIDIA OpenAI-compatible; hooks Claude Code (legado); MCP stdio |
 | AI House | `server/software-house.ts`; `server/workbench.ts`; catálogo de 23 agentes; fases; estado JSON |
 | Persistência | JSON no host; diretório OpenCode; sem SQL/Redis no Agent Office |
-| Testes/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 40 arquivos / 524 pass / 2 skip |
+| Testes/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 41 arquivos / 525 pass / 2 skip |
 | Deploy | Docker, compose, systemd, Nginx, referência AWS EC2 |
 
 ## Sistema multiagente
@@ -164,7 +164,7 @@ npm run software-house:config
 sudo python3 scripts/apply-team-when-idle.py
 ```
 
-Nenhuma credencial está no repositório. O `compose.ec2.yaml` do repositório fixa `.21`; sincronize com a release desejada antes de usar ([achado](docs/TECHNICAL_AUDIT.md)).
+Nenhuma credencial está no repositório. O `compose.ec2.yaml` do repositório fixa `.58` (sincronizado com a release de referência; a divergência `.57` foi corrigida nesta versão).
 
 ## Exemplos
 
@@ -217,7 +217,7 @@ npm run check     # typecheck + lint + testes + build
 npm test          # Vitest
 ```
 
-Resultado auditado: **524 aprovados, 2 ignorados**, 40 arquivos de teste. Ver [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md).
+Resultado mais recente: **525 aprovados, 2 ignorados**, 41 arquivos de teste (a auditoria `.57` tinha 524/40). Ver [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md).
 
 ## Licença
 

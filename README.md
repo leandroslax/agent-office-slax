@@ -1,8 +1,8 @@
 # Agent Office 3D — AI Software House
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Image](https://img.shields.io/badge/reference%20image-.57-f6c177.svg)](deploy/DEPLOYMENT.md)
-[![Tests](https://img.shields.io/badge/tests-524%20passed%20%C2%B7%202%20skipped-34d399.svg)](docs/TECHNICAL_AUDIT.md)
+[![Image](https://img.shields.io/badge/reference%20image-.58-f6c177.svg)](deploy/DEPLOYMENT.md)
+[![Tests](https://img.shields.io/badge/tests-525%20passed%20%C2%B7%202%20skipped-34d399.svg)](docs/TECHNICAL_AUDIT.md)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A520.19-339933.svg)](docs/installation.md)
 
 **Agent Office 3D** is a local-first 3D office for AI coding agents, with an optional **AI Software House** fork that turns it into a 23-agent virtual software company. The original hook-driven Claude Code office remains available; the fork adds an OpenCode/NVIDIA runtime, a persistent task board, hierarchy, approvals/audit, a Workbench/Central project hub, deployment flows and a 3D management experience.
@@ -11,12 +11,12 @@
 
 ## Current state (audited 2026-12-17)
 
-- **Reference image:** `agent-office-3d:software-house-20261217.57`; code commit `139742c` (plus the documentation commit).
-- **Tests:** `npm run check` → **524 passed, 2 skipped** (40 files; typecheck, lint, build).
+- **Reference image:** `agent-office-3d:software-house-20261217.58`; code base `139742c` plus the `.58` fix.
+- **Tests:** `npm run check` → **525 passed, 2 skipped** (41 files; typecheck, lint, build).
 - **AI Software House:** **23** company agents in **6 departments** — not 24. `deploy/host-runner/opencode.json` has **30** definitions = 23 company + 7 legacy/central (`build`, `plan`, `projetos`, `frontend`, `backend`, `qa`, `devops`).
 - **Runtime:** OpenCode 1.19.6 on the host, one NVIDIA model (`nvidia/nemotron-3-ultra-550b-a55b`, 262,144/16,384 context/output), local queue on `127.0.0.1:4097`, OpenCode API `14522`, Office `14521`, Nginx/Basic Auth public entry.
 - **Autonomy (`.57`):** the 23 full-access employees get technical permissions auto-approved and technical questions auto-answered; the owner can revoke. Irreversible business decisions remain with the owner.
-- **Known release drift:** `compose.ec2.yaml` in the repo still pins `.21` although the reference deployment runs `.57`; see [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#5-findings). No code behavior was changed by this audit.
+- **Release fix (`.58`):** `compose.ec2.yaml` now pins `.58` (the `.57` drift was fixed), and the specialist-routing loop that kept `arkanoid-test` in post-deploy was fixed with a regression test. See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
 
 ## Table of contents
 
@@ -92,7 +92,7 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · OpenCode: [docs/OPENC
 | Providers/agents | OpenCode 1.19.6 host runner; NVIDIA OpenAI-compatible provider; Claude Code hooks (legacy); MCP stdio bridge |
 | AI House | `server/software-house.ts`; `server/workbench.ts`; 23-agent catalog; phases; JSON state |
 | Persistence | JSON files on host; OpenCode data dir; no SQL/Redis in Agent Office |
-| Tests/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 40 test files / 524 pass / 2 skip |
+| Tests/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 41 test files / 525 pass / 2 skip |
 | Deployment | Docker (`Dockerfile`/`Dockerfile.runner`), compose, systemd, Nginx, AWS EC2 reference |
 
 ## Multi-agent system
@@ -176,7 +176,7 @@ npm run software-house:config
 sudo python3 scripts/apply-team-when-idle.py
 ```
 
-No credentials are included in this repository. The current repo `compose.ec2.yaml` image pin is `.21`; sync it to the intended release before using it for a deployment ([audit finding](docs/TECHNICAL_AUDIT.md#5-findings)).
+No credentials are included in this repository. The repository `compose.ec2.yaml` image pin is `.58` (synced with the reference release; the `.57` drift was fixed in this release).
 
 ## Usage examples
 
@@ -235,7 +235,7 @@ The original product roadmap is in [ROADMAP.md](ROADMAP.md). Recommended next st
 - [docs/SECURITY.md](docs/SECURITY.md) — trust model, risks, concurrency, audit, mitigations.
 - [docs/CAPABILITIES.md](docs/CAPABILITIES.md) — capability matrix + complex scenario assessment.
 - [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md) — this audit: counts, evidence, findings, tests, recommendations.
-- [docs/STATUS.md](docs/STATUS.md) — current reference status (`.57`, tests, Arkanoid snapshot).
+- [docs/STATUS.md](docs/STATUS.md) — current reference status (`.58`, tests, Arkanoid snapshot).
 - [docs/original-architecture.md](docs/original-architecture.md) — original hook-driven architecture (preserved).
 - [docs/installation.md](docs/installation.md), [docs/agent-chat.md](docs/agent-chat.md), [docs/nvidia-opencode.md](docs/nvidia-opencode.md), [docs/team.md](docs/team.md), [docs/software-house.md](docs/software-house.md), [docs/software-house-report.md](docs/software-house-report.md), [docs/OPERATIONS.md](docs/OPERATIONS.md), [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md).
 
@@ -246,7 +246,7 @@ npm run check     # typecheck + lint + tests + build
 npm test          # Vitest
 ```
 
-Audited result: **524 passed, 2 skipped**, 40 test files. See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#3-test-result).
+Latest result: **525 passed, 2 skipped**, 41 test files (the `.57` audit baseline was 524/40). See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#3-test-result).
 
 ## Contributing
 

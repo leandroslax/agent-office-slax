@@ -1,6 +1,6 @@
 # Capability assessment
 
-**Method:** source audit (2026-12-17), reference image `.57`, 524 tests. These are capabilities of the **Agent Office/AI Software House platform**, not general claims about the models. “Tested” means exercised by the repository test suite or a recorded real project; “configuration-dependent” means the platform can do it through OpenCode shell/credentials but has no dedicated, governed feature.
+**Method:** source audit (2026-12-17), reference image `.58`, 525 tests. These are capabilities of the **Agent Office/AI Software House platform**, not general claims about the models. “Tested” means exercised by the repository test suite or a recorded real project; “configuration-dependent” means the platform can do it through OpenCode shell/credentials but has no dedicated, governed feature.
 
 | Capability | Classification | Evidence / limits |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | Install Docker and dependencies | **Configuration-dependent** | Host has Docker; agents can run compose/docker/npm/pip through shell. No project-level container orchestrator, quotas or reproducible images. |
 | Deploy to Linux servers | **Implemented and tested** | Reference EC2 + Nginx; deploy routing (Felipe), autoDeploy, `verifyPublishedBuild`; Aurora/Arkanoid evidence. Host Nginx/SSL still external to the Office code. |
 | Configure domains and HTTPS | **Configuration-dependent** | DNS is external/owner-controlled; agents can configure Nginx and Let's Encrypt via shell (documented deploy task); no domain registrar API/credential vault. HTTPS validation of the reference Arkanoid was still pending at audit time. |
-| Run automated tests | **Partially implemented** | Agent Office: **524 tests**, 40 files, `npm run check`. Delivered projects: agents/QA run tests and record evidence; no built-in CI runner or mandatory test gate for target projects. |
+| Run automated tests | **Partially implemented** | Agent Office: **525 tests**, 41 files, `npm run check`. Delivered projects: agents/QA run tests and record evidence; no built-in CI runner or mandatory test gate for target projects. |
 | Identify and fix bugs | **Partially implemented** | QA/review/security roles, retries/checkpoints and incident postmortems; no automated bug tracker, static-analysis pipeline or guaranteed regression suite for target projects. |
 | Create commits and push | **Configuration-dependent** | Via OpenCode shell and host Git credentials; no built-in GitHub tool/PR workflow. The base prompt does not enforce branch/commit policy. |
 | Monitor deployed applications | **Partially implemented** | `/api/health`, post-deploy URL/build checks, SRE/DevOps roles, logs; no production metrics/alerting/tracing stack for delivered apps. |
