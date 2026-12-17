@@ -489,9 +489,25 @@ export class SoftwareHouse {
         task.lastError = 'Aguardando validação do gestor após três avisos.'; task.updatedAt = now;
         this.event('task.review_stalled', `${task.id} aguarda validação do gestor.`, { agentId: reviewer, projectId: task.projectId, taskId: task.id });
       }
-      if (!eligible.length) continue;
       const status = await this.agentStatus(reviewer);
-      if (status !== 'idle') continue;
+      if (status !== 'idle') {
+        // Same loop-prevention rule as manager delegation: a reviewer can be stuck in a
+        // monitoring turn. Only abort when the reviewer has no task actually in_progress;
+        // the next tick re-sends the review prompt.
+        const busyOwnTask = this.state.tasks.some((item) => item.assigneeId === reviewer && item.status === 'in_progress');
+        const lastActivity = Math.max(...all.map((item) => item.reviewNudgeAt || item.updatedAt));
+        if (!busyOwnTask && now - lastActivity > (this.options.managerHandoffMs ?? 45_000)) {
+          const stuck = this.options.workbench.findEmployeeSession(reviewer);
+          if (stuck) {
+            try {
+              await this.options.workbench.abortEmployee(stuck.id);
+              this.event('task.review_handoff', `Turno de revisão de ${shAgent(reviewer)?.name || reviewer} interrompido para reenviar a validação.`, { agentId: reviewer });
+            } catch { /* already idle */ }
+          }
+        }
+        continue;
+      }
+      if (!eligible.length) continue;
       let session: WorkSession;
       try { session = await this.ensureSession(reviewer); } catch { continue; }
       const prompt = this.reviewPrompt(reviewer, all);

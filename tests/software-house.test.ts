@@ -233,6 +233,20 @@ describe('Software House operations', () => {
     expect(prompts.some((prompt) => prompt.text.includes(String(child.id)))).toBe(true);
   });
 
+  it('interrupts a stuck reviewer turn and re-sends the validation prompt', async () => {
+    const project = await makeProject();
+    const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'Teste para revisão' });
+    expect((await mcp('update_task', { agent: 'bruno', taskId: task.id, status: 'in_progress' })).status).toBe(200);
+    expect((await mcp('complete_task', { agent: 'bruno', taskId: task.id, summary: 'Teste feito.', evidence: { tests: [{ command: 'test', result: 'passed', summary: 'ok' }] } })).status).toBe(200);
+    statuses.set('marina', 'busy');
+    (service as unknown as { options: { managerHandoffMs?: number } }).options.managerHandoffMs = 1;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { events: { type: string }[] } }>().state;
+    expect(state.events.some((event) => event.type === 'task.review_handoff')).toBe(true);
+    expect(statuses.get('marina')).toBe('idle');
+  });
+
   it('does not let an unrelated waiting task block a ready task for the same specialist', async () => {
     const project = await makeProject();
     const deploy = await makeTask('marina', 'bruno', project.id, { phase: 'deploy', title: 'Deploy aguardando aprovação' });

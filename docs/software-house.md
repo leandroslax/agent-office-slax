@@ -164,6 +164,7 @@ Fases canônicas:
 - O gestor direto valida. Eficiência operacional: tarefas-filhas abertas mantêm a
   tarefa-mãe aguardando; quando todas terminam, o gestor é reacionado para revisar.
 - O scheduler considera um agente ocupado apenas por tarefa `in_progress`; tarefas `waiting` (aprovação/dependência) ou em `review` não bloqueiam outro trabalho pronto do mesmo especialista.
+- Prevenção de loop na revisão: se o revisor estiver ocupado com uma revisão vencida e não tiver tarefa própria `in_progress`, o serviço interrompe o turno após o período de graça e reenvia o aviso de revisão.
 
 ## 5. Governança e segurança
 
