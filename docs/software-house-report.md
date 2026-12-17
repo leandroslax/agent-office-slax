@@ -202,3 +202,10 @@ Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 t
 - **3D:** somente agentes ativos aparecem no escritório; ociosos/disponíveis ficam no painel/lista, não no piso.
 - **Projetos criados:** `central-projetos` e `software-house` são internos e não aparecem na lista de projetos do Workbench; o “Site Legal”, que estava como subpasta do Central, virou projeto próprio `/workspace/site-legal`.
 - **Chat do Alex:** rascunho persistido por conversa e histórico carregado até 300 mensagens; trocar de tela não perde o texto/histórico recente.
+
+## 20. Deploy automático e motivo real de espera (17/12/2026 08:55 UTC)
+
+- **Autorização permanente de deploy:** `settings.autoDeploy` (padrão ligado) faz o sistema registrar automaticamente a aprovação de publicação com o proprietário como decisor e nota de auditoria (“Aprovação automática: autorização permanente do proprietário para publicação (deploy automático)”). Alex e a equipe são instruídos a não pedir nova confirmação e seguir até o deploy após os testes; o proprietário pode desligar em Software House → Configurações.
+- **Alvo de publicação:** o caminho registrado no projeto (`repo`/`url`) passa a ser permitido somente em tarefa de deploy autorizada; outros diretórios externos continuam proibidos. O projeto Aurora Coffee foi apontado para `/home/ubuntu/projects/site` e `https://coffee.slax.com.br`.
+- **Motivo de espera:** `SHAgentStatus.waitingReason` e o `stateReason` do engine deixam de usar o rótulo genérico `software-house.permission`; mostram bloqueio (ex.: acesso negado), tarefas-filhas, aprovação pendente/rejeitada, dependências, revisão ou erro do provedor. A sidebar, o Home Office e o painel de detalhes exibem o motivo.
+- **Testes:** novo caso de autoaprovação de deploy e de motivo real para agentes bloqueados/aguardando.

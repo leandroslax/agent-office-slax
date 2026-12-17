@@ -48,7 +48,7 @@ export function decideSoftwareHouseApproval(id: string, decision: 'approved' | '
   return mutation<SHApproval>(`/approvals/${encodeURIComponent(id)}`, { decision, note });
 }
 
-export function updateSoftwareHouseSettings(settings: Partial<Pick<SHSettings, 'pauseDispatch' | 'enabled' | 'maxConcurrent'>>): Promise<{ settings: SHSettings }> {
+export function updateSoftwareHouseSettings(settings: Partial<Pick<SHSettings, 'pauseDispatch' | 'enabled' | 'maxConcurrent' | 'autoDeploy'>>): Promise<{ settings: SHSettings }> {
   return mutation<{ settings: SHSettings }>('/settings', settings);
 }
 

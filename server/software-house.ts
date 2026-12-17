@@ -185,8 +185,8 @@ export class SoftwareHouse {
   }
 
   private agentStatuses(): SHAgentStatus[] {
-    const office = new Map<string, string>();
-    for (const agent of this.options.engine.snapshot().agents) if (agent.provider === 'opencode') office.set(agent.sessionId, agent.state);
+    const office = new Map<string, { state: string; lastError?: string }>();
+    for (const agent of this.options.engine.snapshot().agents) if (agent.provider === 'opencode') office.set(agent.sessionId, { state: agent.state, lastError: agent.lastError ? [agent.lastError.tool, agent.lastError.kind].filter(Boolean).join(' · ') : undefined });
     return SH_AGENTS.map((agent) => {
       const assigned = this.state.tasks.filter((task) => task.assigneeId === agent.id && ['in_progress', 'waiting', 'review', 'blocked'].includes(task.status));
       const pendingReviews = this.state.tasks.filter((task) => task.status === 'review' && this.reviewerOf(task) === agent.id);
@@ -201,10 +201,32 @@ export class SoftwareHouse {
             : ['test', 'postdeploy'].includes(inProgress.phase) ? 'testing' : 'working';
       } else if (assigned.some((task) => task.status === 'waiting')) state = 'waiting';
       else if (pendingReviews.length) state = 'reviewing';
+      const blockedTask = assigned.find((task) => task.status === 'blocked');
+      const waitingTask = assigned.find((task) => task.status === 'waiting');
+      const reasonTask = blockedTask || waitingTask || pendingReviews[0];
+      const waitingReason = reasonTask ? this.taskReason(reasonTask) : undefined;
       const session = this.options.workbench.findEmployeeSession(agent.id);
+      const live = session ? office.get(session.id) : undefined;
       return { agentId: agent.id, state, ...(current ? { currentTaskId: current.id, currentTask: current.title } : {}),
-        ...(session ? { officeState: office.get(session.id) } : {}), workplace: this.workplaceOf(agent.id) };
+        ...(waitingReason ? { waitingReason } : {}), ...(current?.lastError ? { lastError: current.lastError } : live?.lastError ? { lastError: live.lastError } : {}),
+        ...(session ? { officeState: live?.state } : {}), workplace: this.workplaceOf(agent.id) };
     });
+  }
+
+  /** Why a task is blocked/waiting, in the owner's language. */
+  private taskReason(task: SHTask): string {
+    const children = this.childrenOf(task.id).filter((child) => !['done', 'cancelled'].includes(child.status));
+    if (task.blockedReason) return task.blockedReason.slice(0, 400);
+    if (task.requiresApproval) {
+      const approval = this.state.approvals.find((item) => item.id === task.approvalId) || this.inheritedApproval(task);
+      if (approval?.status === 'pending') return `Aguardando aprovação: ${approval.action}.`;
+      if (approval?.status === 'rejected') return `Aprovação rejeitada: ${approval.note || approval.action}.`;
+    }
+    if (children.length) return `Aguardando ${children.length} tarefa(s)-filha(s).`;
+    if (task.dependencies.length) return 'Aguardando dependências.';
+    if (task.status === 'review') return 'Aguardando revisão do gestor.';
+    if (task.status === 'waiting') return 'Aguardando aprovação ou liberação de dependência.';
+    return 'Aguardando execução.';
   }
 
   private reviewerOf(task: SHTask): string | undefined {
@@ -286,13 +308,14 @@ export class SoftwareHouse {
       if (pathname === '/api/software-house/settings') {
         if (typeof body.pauseDispatch === 'boolean') this.state.settings.pauseDispatch = body.pauseDispatch;
         if (typeof body.enabled === 'boolean') this.state.settings.enabled = body.enabled;
+        if (typeof body.autoDeploy === 'boolean') this.state.settings.autoDeploy = body.autoDeploy;
         if (body.maxConcurrent !== undefined) {
           const value = Number(body.maxConcurrent);
           if (!Number.isFinite(value) || value < 1 || value > 8) throw new SHError(400, 'maxConcurrent deve ficar entre 1 e 8.');
           this.state.settings.maxConcurrent = Math.trunc(value);
         }
         this.save();
-        this.event('settings.updated', this.state.settings.pauseDispatch ? 'Despacho pausado pelo proprietário.' : 'Configuração operacional atualizada.');
+        this.event('settings.updated', `${this.state.settings.pauseDispatch ? 'Despacho pausado pelo proprietário.' : 'Configuração operacional atualizada.'} Deploy automático: ${this.state.settings.autoDeploy ? 'ativado (autorização permanente de publicação)' : 'desativado'}.`);
         this.requestTick();
         json(res, 200, { settings: this.state.settings }); return;
       }
@@ -380,14 +403,15 @@ export class SoftwareHouse {
       const session = this.options.workbench.findEmployeeSession(status.agentId);
       if (!agent || !session) continue;
       const department = shDepartment(agent.department);
-      // Permission waits are the owner's decision, not a task phase. Preserve the real
-      // OpenCode waiting state so the hidden employee surfaces in the approval bridge.
-      const waiting = status.officeState === 'waiting';
+      // The AI Software House task board is authoritative for why the employee waits:
+      // blocked reason, pending approval, child tasks or dependencies. Do not collapse all
+      // of them into a generic 'software-house.permission' label.
+      const waiting = status.state === 'waiting' || status.state === 'blocked' || status.officeState === 'waiting';
       const workplace = this.workplaceOf(agent.id);
       this.options.engine.patchManaged(session.id, {
         managed: true,
-        state: waiting ? 'waiting' : status.state,
-        stateReason: waiting ? 'software-house.permission' : 'software-house.task',
+        state: status.state === 'blocked' ? 'blocked' : waiting ? 'waiting' : status.state,
+        stateReason: status.waitingReason || (waiting ? 'Aguardando liberação de tarefa.' : status.currentTask || 'software-house.task'),
         currentTask: status.currentTask ?? null,
         role: agent.role,
         department: department?.short ?? agent.department,
@@ -666,11 +690,11 @@ export class SoftwareHouse {
       reports.length > 0
         ? `- Como gestor, se precisar de trabalho de especialistas, crie tarefas-filhas para seus subordinados diretos (${reports.join(', ')}) usando softwarehouse_create_task com parentId='${task.id}'. Não use o tool task nativo. Depois de criar as tarefas-filhas necessárias, encerre este turno imediatamente: não aguarde, não monitore e não chame get_state/update_task repetidamente. A orquestração reativará sua sessão quando as tarefas-filhas terminarem; só então revise as evidências e conclua a tarefa-mãe.`
         : `- Você não tem subordinados diretos. Execute o trabalho dentro do escopo ou registre o bloqueio; não crie tarefas para outras pessoas.`,
-      `- Mantenha o trabalho no diretório do projeto indicado. Não acesse diretórios externos, credenciais ou segredos.`,
+      `- Mantenha o trabalho no diretório do projeto indicado. O alvo de publicação registrado no projeto (repo/url) pode ser acessado somente em tarefa de deploy autorizada; outros diretórios externos, credenciais e segredos continuam proibidos.`,
       `- Local de trabalho: ${shIsManagement(agent.id) ? 'você é agente de gestão e permanece no escritório 3D.' : 'seu local de trabalho é uma decisão sua. Use softwarehouse_set_workplace com office ou home; a gestão permanece no escritório e há até 5 vagas extras de escritório além dos gestores.'}`,
       `- Ao terminar, chame softwarehouse_complete_task com taskId='${task.id}', um resumo e evidências reais (arquivos, comandos, testes, links). O seu gestor valida; você não pode marcar a tarefa como done.`,
       `- Se estiver bloqueado, use softwarehouse_update_task com status='blocked' e blockedReason.`,
-      `- Tarefas de publicação, ação destrutiva ou externa exigem softwarehouse_request_approval antes. Não execute enquanto não estiver approved.`,
+      `- Tarefas de publicação, ação destrutiva ou externa exigem softwarehouse_request_approval antes. Se o deploy automático estiver ativo (autorização permanente do proprietário), a aprovação de publicação é registrada automaticamente e você deve prosseguir até o deploy após os testes; não peça nova confirmação.`,
       `- Responda em português do Brasil, de forma breve e verificável.`,
     ];
     return lines.join('\n').slice(0, 15_500);
@@ -829,6 +853,7 @@ export class SoftwareHouse {
         const taskId = this.newId('tsk');
         const inherited = requiresApproval && parent ? this.inheritedApproval(parent) : undefined;
         const approval = requiresApproval ? (inherited || this.createApproval(actor.id, project.id, taskId, phase === 'deploy' ? 'Publicação em ambiente autorizado' : 'Operação crítica', title)) : undefined;
+        if (approval && phase === 'deploy' && this.state.settings.autoDeploy) this.decideApproval(approval.id, 'approved', 'Aprovação automática: autorização permanente do proprietário para publicação (deploy automático).');
         const dependenciesReady = dependencies.every((id) => this.task(id).status === 'done');
         const task: SHTask = {
           id: taskId, projectId: project.id, ...(parent ? { parentId: parent.id } : {}), title, description: str(args.description, 8000), phase,
@@ -934,6 +959,7 @@ export class SoftwareHouse {
         if (inherited && inherited.action === action) return inherited;
         const approval = this.createApproval(actor.id, projectId, taskId, action, reason);
         if (taskId) { const task = this.task(taskId); task.requiresApproval = true; task.approvalId = approval.id; if (['backlog', 'ready', 'waiting'].includes(task.status)) { task.status = 'waiting'; task.blockedReason = 'Aguardando aprovação humana.'; } task.updatedAt = this.now(); }
+        if (parentTask?.phase === 'deploy' && this.state.settings.autoDeploy && approval.status === 'pending') this.decideApproval(approval.id, 'approved', 'Aprovação automática: autorização permanente do proprietário para publicação (deploy automático).');
         this.save(); this.requestTick();
         return approval;
       }

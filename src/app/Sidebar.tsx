@@ -268,7 +268,7 @@ function AgentRow({ agent, now, nested = false, onPicked }: { agent: AgentSnapsh
   const follow = useOfficeStore((s) => s.follow);
   const hover = useOfficeStore((s) => s.hover);
   const gone = agent.state === 'disconnected';
-  const activityLine = agent.currentTool ?? agent.currentTask;
+  const activityLine = agent.currentTool ?? ((agent.state === 'waiting' || agent.state === 'blocked') && agent.stateReason ? agent.stateReason : agent.currentTask);
   const pickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(

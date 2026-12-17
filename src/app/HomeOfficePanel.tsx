@@ -69,7 +69,7 @@ function HomeRow({ agent, selected, onSelect }: { agent: AgentSnapshot; selected
             <StateBadge state={agent.state} compact />
           </span>
           <span className="block truncate text-[10px] text-ink-400">
-            {agent.currentTask ?? agent.role ?? t('app.homeOffice')}
+            {(agent.state === 'waiting' || agent.state === 'blocked') && agent.stateReason ? agent.stateReason : (agent.currentTask ?? agent.role ?? t('app.homeOffice'))}
           </span>
         </span>
       </button>

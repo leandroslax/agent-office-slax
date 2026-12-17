@@ -81,6 +81,7 @@ beforeEach(async () => {
   server = http.createServer((req, res) => { void service.handle(req, res, new URL(req.url || '/', 'http://local').pathname); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   port = (server.address() as { port: number }).port;
+  await owner('settings', { autoDeploy: false });
 });
 afterEach(async () => {
   service.close();
@@ -202,6 +203,38 @@ describe('Software House operations', () => {
     expect(state.state.tasks.find((task) => task.id === deploy.id)?.status).toBe('in_progress');
     expect(prompts.some((prompt) => prompt.text.includes(deploy.id))).toBe(true);
     expect((await owner(`approvals/${approvalId}`, { decision: 'rejected' }, 'wrong-token')).status).toBe(403);
+  });
+
+  it('auto-approves publication under the standing owner deploy authorization', async () => {
+    await owner('settings', { autoDeploy: true });
+    const project = await makeProject();
+    const deploy = await makeTask('bruno', 'felipe', project.id, { title: 'Publicar aplicação', phase: 'deploy' });
+    expect(deploy.status).toBe('waiting');
+    expect(typeof deploy.approvalId).toBe('string');
+    const approvalId = String(deploy.approvalId);
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { approvals: { id: string; status: string; note?: string; decidedBy?: string }[]; tasks: { id: string; approvalId?: string }[] } }>();
+    const approval = state.state.approvals.find((item) => item.id === approvalId);
+    expect(approval?.status).toBe('approved');
+    expect(approval?.decidedBy).toBe('owner');
+    expect(approval?.note).toContain('deploy automático');
+    await service.tick();
+    expect(prompts.some((prompt) => prompt.text.includes(deploy.id))).toBe(true);
+  });
+
+  it('exposes the real reason for blocked and waiting agents', async () => {
+    const project = await makeProject();
+    const lucasTask = await makeTask('rafael', 'lucas', project.id, { title: 'Revisar imagens', phase: 'design' });
+    expect((await mcp('update_task', { agent: 'lucas', taskId: lucasTask.id, status: 'blocked', blockedReason: 'Sem acesso ao diretório externo indicado.' })).status).toBe(200);
+    const parent = await makeTask('marina', 'sofia', project.id, { title: 'Validar imagens', phase: 'test' });
+    await makeTask('sofia', 'julia', project.id, { title: 'Criar SVG', phase: 'design', parentId: parent.id });
+    const response = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; state: string; waitingReason?: string }[] }>();
+    const lucas = response.agentStatuses.find((item) => item.agentId === 'lucas');
+    expect(lucas?.state).toBe('blocked');
+    expect(lucas?.waitingReason).toContain('Sem acesso ao diretório externo');
+    const sofia = response.agentStatuses.find((item) => item.agentId === 'sofia');
+    expect(sofia?.state).toBe('waiting');
+    expect(sofia?.waitingReason).toBeTruthy();
+    expect(sofia?.waitingReason).not.toBe('software-house.permission');
   });
 
   it('creates a persistent session for every one of the 23 employees on the tick', async () => {

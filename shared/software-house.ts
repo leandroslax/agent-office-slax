@@ -139,6 +139,8 @@ export interface SHSessionRef { agentId: string; sessionId: string; hidden: bool
 export interface SHSettings {
   enabled: boolean; maxConcurrent: number; maxAttempts: number; taskTimeoutMs: number; maxTasksPerProject: number;
   maxChildDepth: number; autoRetry: boolean; pauseDispatch: boolean;
+  /** Standing owner authorization: publication approvals are recorded automatically. */
+  autoDeploy: boolean;
 }
 
 export interface SHState {
@@ -152,7 +154,7 @@ export interface SHState {
 
 export const SH_DEFAULT_SETTINGS: SHSettings = {
   enabled: true, maxConcurrent: 2, maxAttempts: 2, taskTimeoutMs: 15 * 60 * 1000, maxTasksPerProject: 500,
-  maxChildDepth: 6, autoRetry: true, pauseDispatch: false,
+  maxChildDepth: 6, autoRetry: true, pauseDispatch: false, autoDeploy: true,
 };
 
 export interface SHAgentStatus {
@@ -162,6 +164,9 @@ export interface SHAgentStatus {
   currentTask?: string;
   officeState?: string;
   workplace?: 'office' | 'home';
+  /** Human-readable reason while the task is blocked or waiting. */
+  waitingReason?: string;
+  lastError?: string;
 }
 
 export interface SoftwareHouseView {
@@ -210,7 +215,8 @@ export function alexStateContext(info: { state?: SHState; agentStatuses?: SHAgen
     `[SNAPSHOT OPERACIONAL — ${new Date(now).toISOString()}]`,
     'Fonte: API atual da AI Software House. Este snapshot é a verdade do estado agora. NÃO reutilize números, revisores ou status de mensagens anteriores. Se precisar de detalhe, chame softwarehouse_get_state nesta resposta; se não conseguir, diga que não consultou.',
     'Ambiente real: o runner OpenCode e os 23 agentes rodam na EC2 do proprietário (host Linux). O diretório /workspace/software-house é real deste host e os agentes executam comandos aqui. NÃO é workspace simulado. O .pem do Mac não é necessário nem acessível. Antes de afirmar que algo não está publicado, verifique hostname, docker ps, DNS e HTTP reais.',
-    `Projetos: ${state.projects.map((project) => `${project.name} (${project.status})`).join(', ') || 'nenhum'}`,
+    `Projetos: ${state.projects.map((project) => `${project.name} (${project.status}${project.repo ? `; alvo de deploy: ${project.repo}` : ''}${project.url ? `; URL: ${project.url}` : ''})`).join(', ') || 'nenhum'}`,
+    `Deploy automático: ${state.settings?.autoDeploy ? 'ATIVADO — o proprietário autorizou publicar após os testes; a aprovação de publicação é registrada automaticamente; não peça nova confirmação e siga até o deploy.' : 'desativado — aplique a aprovação humana normal antes de publicar.'}`,
     `Tarefas abertas (${open.length}):`, tasks(open),
     `Últimas entregas concluídas:`, tasks(recent),
     `Aprovações pendentes (${pending.length}): ${pending.map((approval) => `${approval.id} — ${approval.action} (${approval.status})`).join('; ') || 'nenhuma'}`,

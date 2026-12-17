@@ -43,7 +43,7 @@
   funcionários presenciais. Os outros 13 são home office, marcados na sidebar,
   topbar, detalhe e dashboard; não são desenhados no piso 3D. A hierarquia é
   operacionalmente garantida pela orquestração, não por delegação nativa aninhada.
-- **Status em 17/12/2026 02:45 UTC:** Office `.19` publicado. Separação: os 23 da Software House aparecem só no filtro `software-house` (não em “Todos” nem nos projetos do usuário); Central de projetos/Software House saem da lista de projetos do Workbench; somente agentes ativos aparecem no 3D. O “Site Legal” foi movido de `central-projetos/site-legal` para `/workspace/site-legal` e registrado como projeto. Chat do Alex mantém rascunho por conversa e carrega até 300 mensagens. Service Desk permanece em `sd.slax.com.br`.
+- **Status em 17/12/2026 08:55 UTC:** Office `.20` publicado. **Deploy automático** (padrão ligado, autorização permanente do proprietário) registra aprovação de publicação automaticamente e a equipe segue até o deploy; o proprietário pode desligar na aba de configurações. O alvo de publicação registrado no projeto (`repo`/`url`) é permitido somente em deploy autorizado. O status “Aguardando” agora mostra o motivo real (tarefa bloqueada, tarefas-filhas, aprovação, dependência, revisão ou erro do provedor) em vez de `software-house.permission`.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`
