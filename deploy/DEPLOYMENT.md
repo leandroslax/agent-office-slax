@@ -1,5 +1,12 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Estado ao vivo consistente — 17/12/2026 (`.48`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.48`.
+- `agentStatuses`/`syncOfficeRoster`: sessão OpenCode ocupada sem tarefa da Software House vira `working`/`planning`/`reviewing`/`testing` na tela principal, com motivo “Sessão ativa no OpenCode”.
+- Corrige “Alex disponível na tela principal / Trabalhando no chat” enquanto ele lê o pedido.
+- **Validação:** 515 testes aprovados, 2 ignorados; imagem `.48` saudável.
+
 ## Instalador seguro com sudo — 17/12/2026 (`.47`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.47`.

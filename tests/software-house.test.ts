@@ -268,6 +268,17 @@ describe('Software House operations', () => {
     expect(engine.getAgent(`opencode:${lucas.id}`)?.state).toBe('waiting');
   });
 
+  it('mirrors an agent working in the OpenCode session even when it has no Software House task', async () => {
+    await service.tick();
+    const alex = sessions.get('alex')!;
+    engine.ingest({ provider: 'opencode', kind: 'session.start', sessionId: alex.id, ts: 1 });
+    engine.patchManaged(alex.id, { managed: true, state: 'working', stateReason: 'tool.start' });
+    const before = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; state: string }[] }>().agentStatuses;
+    expect(before.find((item) => item.agentId === 'alex')?.state).toBe('working');
+    await service.tick();
+    expect(engine.getAgent(`opencode:${alex.id}`)?.state).toBe('working');
+  });
+
   it('hands off a manager turn with open children and frees the queue', async () => {
     const project = await makeProject();
     const managerTask = await makeTask('alex', 'marina', project.id, { title: 'Coordenar entrega', phase: 'scope' });

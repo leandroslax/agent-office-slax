@@ -266,7 +266,11 @@ export class SoftwareHouse {
       const blocking = this.blockingFor(agent.id);
       const session = this.options.workbench.findEmployeeSession(agent.id);
       const live = session ? office.get(session.id) : undefined;
-      return { agentId: agent.id, state, ...(current ? { currentTaskId: current.id, currentTask: current.title } : {}),
+      // The OpenCode session can be working on the owner's chat/planning before a Software
+      // House task exists. Surface that live state instead of showing the agent available.
+      const liveBusy = Boolean(live && state === 'available' && ['working', 'planning', 'reviewing', 'testing'].includes(live.state));
+      const effectiveState = liveBusy ? live!.state as SHAgentState : state;
+      return { agentId: agent.id, state: effectiveState, ...(current ? { currentTaskId: current.id, currentTask: current.title } : {}),
         ...(waitingReason ? { waitingReason } : {}), ...(waitingFor.length ? { waitingFor } : {}), ...(blocking.length ? { blocking } : {}),
         ...(current?.lastError ? { lastError: current.lastError } : live?.lastError ? { lastError: live.lastError } : {}),
         ...(session ? { officeState: live?.state } : {}), workplace: this.workplaceOf(agent.id) };
@@ -801,7 +805,7 @@ export class SoftwareHouse {
       this.options.engine.patchManaged(session.id, {
         managed: true,
         state: status.state === 'blocked' ? 'blocked' : waiting ? 'waiting' : status.state,
-        stateReason: status.waitingReason || (waiting ? 'Aguardando liberação de tarefa.' : status.currentTask || 'software-house.task'),
+        stateReason: status.waitingReason || (waiting ? 'Aguardando liberação de tarefa.' : status.currentTask || (['working', 'planning', 'reviewing', 'testing'].includes(status.officeState || '') ? 'Sessão ativa no OpenCode' : 'software-house.task')),
         currentTask: status.currentTask ?? null,
         waitingFor: status.waitingFor,
         blocking: status.blocking,
