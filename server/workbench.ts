@@ -113,6 +113,14 @@ export class Workbench {
     return undefined;
   }
 
+  /** A deploy task in progress for the employee, covered by the standing autoDeploy authorization. */
+  private deployAuthorized(session: WorkSession): boolean {
+    const view = this.options.softwareHouseSnapshot?.();
+    if (!view?.state?.settings?.autoDeploy || !session.employee || !session.agent) return false;
+    return (view.state.tasks || []).some((task) => task.assigneeId === session.agent && task.phase === 'deploy'
+      && ['in_progress', 'waiting', 'review'].includes(task.status));
+  }
+
   private matchingGrant(session: WorkSession, permission: WorkPermission): WorkPermissionGrant | undefined {
     const grants = this.permissionPolicy.grants;
     const exact = grants.find((grant) => grant.scope === 'operation' && grant.project === session.project
@@ -435,6 +443,9 @@ export class Workbench {
           const publicPerm = { ...permission, sensitivity: this.sensitivity(permission) };
           if (!this.matchingGrant(session, publicPerm)) continue;
         }
+        // Even the legacy full-access flag protects destructive/sensitive operations;
+        // the only standing exception is a deploy task covered by autoDeploy.
+        if (session.fullAccess && this.sensitivity(permission) && !this.deployAuthorized(session)) continue;
         try {
           // "once" keeps OpenCode's persisted allow-list untouched, so revoking access is immediate.
           await this.api(`/permission/${permission.id}/reply`, session.project, { reply: 'once' });

@@ -1,17 +1,17 @@
 # AI Software House — relatório técnico de entrega e validação
 
-**Data:** 17/12/2026 (UTC) — atualizado após a otimização operacional e autonomia (`.22`)
+**Data:** 17/12/2026 (UTC) — atualizado após a otimização operacional e autonomia (`.23`)
 **Status geral:** AI Software House **entregue, publicada e validada**. A única pendência externa é a publicação do projeto Service Desk SLAX, que depende de aprovação do proprietário.
 
 ## 0. Otimização operacional e autonomia — `.22`
 
 - **Equipe mínima permanente:** 1 coordenador + 2 analistas configuráveis (padrão Marina, Camila e Isabela); 3 no escritório, 20 em home office, limite de 10 mesas, substituição automática. Localização e estado operacional são independentes; filtros não movem agentes.
 - **Indicadores clicáveis:** Total, Trabalhando, Ociosos, Aguardando, Bloqueados, Disponíveis, No escritório, Home office, com lista expansível por agente (cargo, departamento, localização, estado, projeto, tarefa, tempo no estado, motivo).
-- **Permissões persistentes:** Permitir uma vez, Permitir sempre esta operação, Permitir todas as operações autorizadas deste projeto, Permitir todas as operações autorizadas da Software House, Permitir tudo (legado) e Negar. Auditoria em `permissions.json`, persistência entre reinícios/novas sessões, revogação, isolamento por projeto/empresa e Modo Autônomo. Operações destrutivas/sensíveis não são cobertas por autorizações amplas de projeto/Software House.
+- **Permissões persistentes:** Permitir uma vez, Permitir sempre esta operação, Permitir todas as operações autorizadas deste projeto, Permitir todas as operações autorizadas da Software House, Permitir tudo (legado) e Negar. O acesso total legado também protege operações destrutivas/sensíveis; a exceção é uma tarefa de deploy coberta pelo autoDeploy. Auditoria em `permissions.json`, persistência entre reinícios/novas sessões, revogação, isolamento por projeto/empresa e Modo Autônomo. Operações destrutivas/sensíveis não são cobertas por autorizações amplas de projeto/Software House.
 - **Recuperação:** backoff exponencial (30/60/120… até 10 min), checkpoint por tarefa, retomada na mesma sessão persistente, recuperação de tarefas interrompidas após restart, prevenção de duplicadas, prioridade/caminho crítico, concorrência adaptativa, redistribuição para par disponível, tratamento de falhas NVIDIA/OpenCode.
 - **Monitoramento:** fila de inferência, tarefas em execução/aguardando, tempo médio, retries, falhas do provedor, sessões interrompidas, motivos de bloqueio, última atividade e tokens por agente/projeto.
 - **Entrega automática:** resumo, agentes, diretório absoluto, repositório, URL, portas, containers, testes, status verificado do deploy e pendências no painel do projeto e no snapshot do Alex; conclusão exige todas as tarefas done/cancelled.
-- **Validação:** `npm run check` com **482 testes aprovados e 2 ignorados**; 6 novos testes de recuperação/permissões/entrega e testes de UI dos indicadores.
+- **Validação:** `npm run check` com **483 testes aprovados e 2 ignorados**; 6 novos testes de recuperação/permissões/entrega e testes de UI dos indicadores.
 
 ## 1. Resumo
 

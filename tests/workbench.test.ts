@@ -341,6 +341,27 @@ describe('real OpenCode workbench gateway', () => {
     expect(policy.grants.some((grant) => grant.scope === 'software-house')).toBe(true);
   });
 
+  it('protects sensitive operations even under legacy full access, except an authorized deploy task', async () => {
+    const session = await create();
+    await request(`/sessions/${session}/access`, { enabled: true });
+    sent.length = 0;
+    permissions = [{ id: 'perm_sudo', sessionID: session, permission: 'bash', patterns: ['sudo rm -rf /tmp/x'] }];
+    work.consume({ payload: { type: 'permission.asked', properties: { sessionID: session } } });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(sent.some((entry) => entry.path === '/permission/perm_sudo/reply')).toBe(false);
+
+    const employee = await work.ensureEmployeeSession('felipe');
+    await request(`/sessions/${employee.id}/access`, { enabled: true });
+    work.setSoftwareHouseSnapshot(() => ({
+      state: { settings: { autoDeploy: true }, tasks: [{ assigneeId: 'felipe', phase: 'deploy', status: 'in_progress' }] } as never,
+      agentStatuses: [],
+    }));
+    sent.length = 0;
+    permissions = [{ id: 'perm_deploy_ssh', sessionID: employee.id, permission: 'bash', patterns: ['ssh ubuntu@host deploy'] }];
+    work.consume({ payload: { type: 'permission.asked', properties: { sessionID: employee.id } } });
+    await expect.poll(() => sent.some((entry) => entry.path === '/permission/perm_deploy_ssh/reply' && entry.body.reply === 'once')).toBe(true);
+  });
+
   it('enables revocable full access for the root and its verified children, without auto-answering questions', async () => {
     const session = await create();
     ancestors['/session/ses_child'] = { parentID: session, directory: fs.realpathSync(path.join(root, 'projects', 'demo')) };

@@ -66,7 +66,7 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
   if (!enabled) return null;
 
   // Individual permission actions would race the automatic approval of a full-access root.
-  const pending = sessions.flatMap((entry) => entry.session.fullAccess ? [] : entry.permissions.map((permission) => ({ entry, permission })));
+  const pending = sessions.flatMap((entry) => entry.permissions.filter((permission) => !entry.session.fullAccess || !!permission.sensitivity).map((permission) => ({ entry, permission })));
   const questions = sessions.flatMap((entry) => entry.questions.map((question) => ({ entry, question })));
   const first = pending[0];
   const firstQuestion = questions[0];
@@ -147,9 +147,9 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
               <button type="button" disabled={!!busy || !token || !!first.permission.sensitivity} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" title={first.permission.sensitivity || ''} onClick={() => reply(first.entry, first.permission, 'once', 'software-house')}>
                 {t('work.permission.softwareHouse')}
               </button>
-              <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" title={t('work.permission.allHint')} onClick={() => access(first.entry, true)}>
+              {!first.entry.session.fullAccess && <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" title={t('work.permission.allHint')} onClick={() => access(first.entry, true)}>
                 {t('work.permission.all')}
-              </button>
+              </button>}
               <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" onClick={() => reply(first.entry, first.permission, 'reject')}>
                 {t('work.permission.deny')}
               </button>
