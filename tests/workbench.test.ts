@@ -293,6 +293,54 @@ describe('real OpenCode workbench gateway', () => {
     expect(engine.snapshot().agents.some(a => a.agentId === 'ses_child' && a.state === 'waiting')).toBe(true);
   });
 
+  it('persists scoped permission grants, honors autonomous mode and protects sensitive operations', async () => {
+    const session = await create();
+    const permission = (id: string, patterns: string[]) => ({ id, sessionID: session, permission: 'bash', patterns });
+    permissions = [permission('perm_project', ['npm test'])];
+    expect((await request(`/sessions/${session}/permissions/perm_project`, { reply: 'once', grant: 'project' })).status).toBe(200);
+    let policy = (await request('/permissions')).json<{ permissions: { autonomous: boolean; grants: { id: string; scope: string; project?: string }[] } }>().permissions;
+    expect(policy.grants).toEqual(expect.arrayContaining([expect.objectContaining({ scope: 'project', project: 'demo' })]));
+    const projectGrant = policy.grants.find((grant) => grant.scope === 'project')!;
+
+    sent.length = 0;
+    permissions = [permission('perm_off', ['npm run build'])];
+    work.consume({ payload: { type: 'permission.asked', properties: { sessionID: session } } });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sent.some((entry) => entry.path === '/permission/perm_off/reply')).toBe(false);
+
+    expect((await request('/permissions', { autonomous: true })).status).toBe(200);
+    work.consume({ payload: { type: 'permission.asked', properties: { sessionID: session } } });
+    await expect.poll(() => sent.some((entry) => entry.path === '/permission/perm_off/reply' && entry.body.reply === 'once')).toBe(true);
+    const stored = JSON.parse(fs.readFileSync(path.join(root, 'permissions.json'), 'utf8')) as { autonomous: boolean; grants: { id: string }[] };
+    expect(stored.autonomous).toBe(true);
+    expect(stored.grants.some((grant) => grant.id === projectGrant.id)).toBe(true);
+
+    permissions = [permission('perm_sudo', ['sudo rm -rf /'])];
+    expect((await request(`/sessions/${session}/permissions/perm_sudo`, { reply: 'once', grant: 'project' })).status).toBe(409);
+    expect((await request(`/sessions/${session}/permissions/perm_sudo`, { reply: 'once', grant: 'software-house' })).status).toBe(409);
+    expect((await request(`/sessions/${session}/permissions/perm_sudo`, { reply: 'once', grant: 'operation' })).status).toBe(200);
+    const inspected = (await request(`/sessions/${session}`)).json<{ permissions: { id: string; sensitivity?: string }[] }>();
+    expect(inspected.permissions.find((item) => item.id === 'perm_sudo')?.sensitivity).toBeTruthy();
+
+    expect((await request('/permissions', { revoke: projectGrant.id })).status).toBe(200);
+    const reloaded = new Workbench({ engine, token, root: path.join(root, 'projects'), file: path.join(root, 'registry.json'), model: 'nvidia/test', url: 'http://127.0.0.1:14522', password: 'private-test-password-123456789', fetchFn, monitor: false });
+    const persisted = (reloaded as unknown as { permissionPolicy: { grants: { id: string }[]; autonomous: boolean } }).permissionPolicy;
+    expect(persisted.autonomous).toBe(true);
+    expect(persisted.grants.some((grant) => grant.id === projectGrant.id)).toBe(false);
+    reloaded.close();
+  });
+
+  it('restricts the Software House grant to the 23 employees', async () => {
+    const normal = await create();
+    permissions = [{ id: 'perm_normal', sessionID: normal, permission: 'bash', patterns: ['npm test'] }];
+    expect((await request(`/sessions/${normal}/permissions/perm_normal`, { reply: 'once', grant: 'software-house' })).status).toBe(409);
+    const employee = await work.ensureEmployeeSession('alex');
+    permissions = [{ id: 'perm_employee', sessionID: employee.id, permission: 'bash', patterns: ['npm test'] }];
+    expect((await request(`/sessions/${employee.id}/permissions/perm_employee`, { reply: 'once', grant: 'software-house' })).status).toBe(200);
+    const policy = (await request('/permissions')).json<{ permissions: { grants: { scope: string }[] } }>().permissions;
+    expect(policy.grants.some((grant) => grant.scope === 'software-house')).toBe(true);
+  });
+
   it('enables revocable full access for the root and its verified children, without auto-answering questions', async () => {
     const session = await create();
     ancestors['/session/ses_child'] = { parentID: session, directory: fs.realpathSync(path.join(root, 'projects', 'demo')) };

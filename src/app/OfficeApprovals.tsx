@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AgentSnapshot } from '../../shared/protocol.ts';
-import type { WorkApprovalSession, WorkPermission } from '../../shared/workbench.ts';
+import type { WorkApprovalSession, WorkPermission, WorkPermissionGrantScope } from '../../shared/workbench.ts';
 import { getWorkbenchApprovals, getWorkbenchInfo, setFullAccess, workbenchRequest } from '../data/workbench.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore } from '../state/store.ts';
@@ -80,11 +80,11 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
     else useOfficeStore.getState().openChat(agentKey);
   };
 
-  const reply = (entry: WorkApprovalSession, permission: WorkPermission, value: 'once' | 'reject') => {
-    void act(`perm:${permission.id}:${value}`, async () => {
+  const reply = (entry: WorkApprovalSession, permission: WorkPermission, value: 'once' | 'reject', grant?: WorkPermissionGrantScope) => {
+    void act(`perm:${permission.id}:${value}:${grant || ''}`, async () => {
       await workbenchRequest(`/sessions/${encodeURIComponent(entry.session.id)}/permissions/${encodeURIComponent(permission.id)}`, {
         token,
-        body: { reply: value },
+        body: { reply: value, ...(grant ? { grant } : {}) },
       });
     });
   };
@@ -131,9 +131,21 @@ export function OfficeApprovals({ enabled, onOpenChat }: Props) {
                 </button>
               )}
             </div>
+            {first.permission.sensitivity && (
+              <p className="mt-1.5 text-[11px] text-state-waiting">{t('work.permission.sensitive', { reason: first.permission.sensitivity })}</p>
+            )}
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" onClick={() => reply(first.entry, first.permission, 'once')}>
                 {t('work.permission.once')}
+              </button>
+              <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" onClick={() => reply(first.entry, first.permission, 'once', 'operation')}>
+                {t('work.permission.operation')}
+              </button>
+              <button type="button" disabled={!!busy || !token || !!first.permission.sensitivity} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" title={first.permission.sensitivity || ''} onClick={() => reply(first.entry, first.permission, 'once', 'project')}>
+                {t('work.permission.project')}
+              </button>
+              <button type="button" disabled={!!busy || !token || !!first.permission.sensitivity} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" title={first.permission.sensitivity || ''} onClick={() => reply(first.entry, first.permission, 'once', 'software-house')}>
+                {t('work.permission.softwareHouse')}
               </button>
               <button type="button" disabled={!!busy || !token} className="rounded-lg border border-ink-600 px-3 py-1.5 text-sm text-ink-100 hover:bg-ink-700 disabled:opacity-40" title={t('work.permission.allHint')} onClick={() => access(first.entry, true)}>
                 {t('work.permission.all')}

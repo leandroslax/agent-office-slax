@@ -6,7 +6,7 @@
  * additionally need the per-run chat token returned by GET /api/workbench.
  */
 import { CHAT_TOKEN_HEADER } from '../../shared/chat.ts';
-import type { WorkbenchApprovals, WorkbenchInfo } from '../../shared/workbench.ts';
+import type { WorkbenchApprovals, WorkbenchInfo, WorkPermissionPolicy } from '../../shared/workbench.ts';
 
 let infoPromise: Promise<WorkbenchInfo> | null = null;
 
@@ -87,6 +87,14 @@ async function request<T>(route: string, options: WorkbenchRequestOptions, retri
     throw new Error(message || 'request_failed');
   }
   return result as T;
+}
+
+export function getWorkbenchPermissions(): Promise<{ permissions: WorkPermissionPolicy }> {
+  return workbenchRequest<{ permissions: WorkPermissionPolicy }>('/permissions');
+}
+
+export function updateWorkbenchPermissions(token: string, patch: { autonomous?: boolean; revoke?: string }): Promise<{ permissions: WorkPermissionPolicy }> {
+  return workbenchRequest<{ permissions: WorkPermissionPolicy }>('/permissions', { token, body: patch });
 }
 
 export function getWorkbenchApprovals(): Promise<WorkbenchApprovals> {

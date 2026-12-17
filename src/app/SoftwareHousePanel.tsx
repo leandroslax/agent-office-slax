@@ -8,6 +8,8 @@ import {
   abortSoftwareHouseTask, decideSoftwareHouseApproval, fetchSoftwareHouse, openAlexChat, updateSoftwareHouseSettings,
   type SoftwareHouseInfo,
 } from '../data/software-house.ts';
+import { getWorkbenchInfo, getWorkbenchPermissions, updateWorkbenchPermissions } from '../data/workbench.ts';
+import type { WorkPermissionPolicy } from '../../shared/workbench.ts';
 import { ChatMarkdown } from './ChatMarkdown.tsx';
 import { trapTabKey, useRestoreFocus } from './hooks.ts';
 import { IconClose } from './icons.tsx';
@@ -64,13 +66,14 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('overview');
   const [busy, setBusy] = useState('');
+  const [permissionPolicy, setPermissionPolicy] = useState<WorkPermissionPolicy | null>(null);
   const [selectedTask, setSelectedTask] = useState<string | null>(null);
   useRestoreFocus(true);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      const value = await fetchSoftwareHouse(signal);
-      if (!signal?.aborted) { setInfo(value); setError(''); }
+      const [value, permissions] = await Promise.all([fetchSoftwareHouse(signal), getWorkbenchPermissions()]);
+      if (!signal?.aborted) { setInfo(value); setPermissionPolicy(permissions.permissions); setError(''); }
     } catch (caught) {
       if (!signal?.aborted) setError((caught as Error).message || 'Não foi possível consultar a Software House.');
     }
@@ -351,6 +354,27 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
                 <div className="grid grid-cols-2 gap-2"><Stat label="Tokens" value={number(state.usage.tokens)} /><Stat label="Custo" value={state.usage.cost ? `US$ ${state.usage.cost.toFixed(2)}` : 'n/d'} /></div>
                 <div className="mt-3 space-y-1 text-xs">{Object.entries(state.usageByAgent).filter(([, value]) => value.tokens > 0).sort((a, b) => b[1].tokens - a[1].tokens).slice(0, 23).map(([agentId, value]) => <div key={agentId} className="flex items-center justify-between gap-2"><span className="text-ink-300">{shAgent(agentId)?.name || agentId}</span><span className="font-mono text-[11px] text-ink-500">{number(value.tokens)} tokens{value.cost ? ` · US$ ${value.cost.toFixed(2)}` : ''}</span></div>)}</div>
                 <p className="mt-3 text-[11px] text-ink-500">Custo em USD pode não estar preenchido pelo provedor; tokens são medidos quando a API os reporta.</p>
+              </section>
+              <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3">
+                <h3 className="mb-2 text-sm font-semibold text-ink-100">Modo Autônomo e permissões persistentes</h3>
+                <p className="mb-2 text-[11px] text-ink-500">Quando o Modo Autônomo está ativo, permissões cobertas por autorizações persistentes são respondidas automaticamente. Operações destrutivas/sensíveis nunca são cobertas pelas autorizações amplas de projeto/Software House. O “Acesso total” legado continua sendo uma autorização explícita separada.</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" disabled={!!busy} onClick={() => { void run('autonomous', async () => { const workbench = await getWorkbenchInfo(true); if (!workbench.token) throw new Error('Workbench indisponível.'); await updateWorkbenchPermissions(workbench.token, { autonomous: !(permissionPolicy?.autonomous === true) }); await load(); }); }} className={cx('rounded-lg border px-3 py-2 text-xs disabled:opacity-40', permissionPolicy?.autonomous ? 'border-state-done/60 text-state-done' : 'border-ink-600 text-ink-200')}>{permissionPolicy?.autonomous ? 'Modo Autônomo: ativo' : 'Modo Autônomo: desativado'}</button>
+                  <span className="text-[11px] text-ink-500">{permissionPolicy?.grants.length || 0} autorização(ões) persistente(s)</span>
+                </div>
+                {permissionPolicy?.grants.length ? (
+                  <ul className="mt-2 space-y-1.5">
+                    {permissionPolicy.grants.map((grant) => (
+                      <li key={grant.id} className="flex flex-wrap items-center gap-2 rounded border border-ink-700 p-2 text-[11px]">
+                        <span className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-[10px] text-brand-200">{grant.scope}</span>
+                        <span className="min-w-0 flex-1 text-ink-300">
+                          {grant.scope === 'software-house' ? 'Todas as operações autorizadas da Software House' : grant.scope === 'project' ? `Projeto ${grant.project}` : `${grant.permission || ''} ${grant.patterns?.join(' ').slice(0, 120) || ''}`}
+                        </span>
+                        <button type="button" disabled={!!busy || !permissionPolicy} onClick={() => { void run('revokeGrant', async () => { const workbench = await getWorkbenchInfo(true); if (!workbench.token) throw new Error('Workbench indisponível.'); await updateWorkbenchPermissions(workbench.token, { revoke: grant.id }); await load(); }); }} className="text-state-error underline disabled:opacity-40">Revogar</button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="mt-2 text-[11px] text-ink-500">Nenhuma autorização persistente. Use as opções do cartão de permissão para criar.</p>}
               </section>
               <section className="rounded-xl border border-ink-700 bg-ink-950/35 p-3">
                 <h3 className="mb-2 text-sm font-semibold text-ink-100">Equipe mínima permanente</h3>

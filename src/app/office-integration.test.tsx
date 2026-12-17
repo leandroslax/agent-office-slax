@@ -243,6 +243,14 @@ describe('OpenCode integration in the UI', () => {
     expect(useOfficeStore.getState().selectedKey).toBe('c:in');
   });
 
+  it('creates a persistent project grant from the permission card', async () => {
+    pendingPermission = true;
+    await render(<OfficeApprovals enabled />);
+    await waitForText('Permission request from Ada');
+    await act(async () => { button('Always allow this operation').click(); });
+    await waitForRequest((entry) => entry.path === '/api/workbench/sessions/ses_1/permissions/perm_1' && (entry.body as { grant?: string })?.grant === 'operation');
+  });
+
   it('keeps full access in the top-bar warnings area and revokes it there', async () => {
     fullAccess = true;
     pendingPermission = false;

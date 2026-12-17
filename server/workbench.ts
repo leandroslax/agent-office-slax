@@ -1,8 +1,9 @@
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { OfficeEngine } from '../shared/engine.ts';
-import type { WorkSession, WorkProject, WorkMessage, WorkPart, WorkPermission, WorkQuestion, WorkRunState, WorkbenchApprovals, WorkApprovalSession } from '../shared/workbench.ts';
+import type { WorkSession, WorkProject, WorkMessage, WorkPart, WorkPermission, WorkQuestion, WorkRunState, WorkbenchApprovals, WorkApprovalSession, WorkPermissionGrant, WorkPermissionGrantScope, WorkPermissionPolicy } from '../shared/workbench.ts';
 import { readBody } from './core/body.ts';
 import { headerValue, tokensEqual } from './core/security.ts';
 import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
@@ -46,6 +47,8 @@ export class Workbench {
   private readonly pendingNotified = new Set<string>();
   private readonly autoSweeping = new Set<string>();
   private autoTimer: ReturnType<typeof setInterval> | undefined;
+  private readonly permissionFile: string;
+  private permissionPolicy: WorkPermissionPolicy = { autonomous: false, grants: [] };
   private creating = false;
   private readonly partInfo = new Map<string, { type: string; messageID: string; sessionID: string }>();
   private readonly liveText = new Map<string, LiveText>();
@@ -68,6 +71,8 @@ export class Workbench {
       }
       this.registry = data;
     } else this.registry = { projects: [], sessions: [] };
+    this.permissionFile = path.join(path.dirname(options.file), 'permissions.json');
+    this.permissionPolicy = this.loadPermissions();
     this.ensureAutoApproval();
     if (options.monitor !== false) void this.monitor();
   }
@@ -75,6 +80,68 @@ export class Workbench {
   isBusy() { return this.active.size > 0 || this.submitting.size > 0 || this.creating; }
 
   setSoftwareHouseSnapshot(provider: () => SoftwareHouseView | undefined) { this.options.softwareHouseSnapshot = provider; }
+
+  // ---- Persistent permission grants and autonomous mode ---------------------
+
+  private loadPermissions(): WorkPermissionPolicy {
+    try {
+      if (!fs.existsSync(this.permissionFile)) return { autonomous: false, grants: [] };
+      const data = JSON.parse(fs.readFileSync(this.permissionFile, 'utf8')) as WorkPermissionPolicy;
+      const grants = Array.isArray(data.grants) ? data.grants.filter((grant) => grant && id(grant.id) && ['operation', 'project', 'software-house'].includes(grant.scope)) : [];
+      return { autonomous: data.autonomous === true, grants };
+    } catch { return { autonomous: false, grants: [] }; }
+  }
+
+  private savePermissions() {
+    const tmp = this.permissionFile + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(this.permissionPolicy), { mode: 0o600 });
+    fs.renameSync(tmp, this.permissionFile);
+  }
+
+  /** Sensitive operations are never covered by broad project/company grants. */
+  private sensitivity(permission: Pick<WorkPermission, 'permission' | 'patterns'>): string | undefined {
+    const tool = permission.permission.toLowerCase();
+    const text = permission.patterns.join('\n').toLowerCase();
+    const bash = tool === 'bash' || tool === 'shell';
+    if (/\b(\.ssh|id_rsa|\.pem|\.env|\.agent-office-3d|password|secret|token|credential)\b/.test(text)) return 'credencial ou segredo';
+    if (bash) {
+      if (/(^|[\s;&|])(sudo|rm\s+-[rf]|rm\s+--force|mkfs|dd\s+if=|shutdown|reboot|halt|poweroff|fdisk|parted|truncate|chmod\s+-r|chown\s+-r|kill\s+-9|pkill|systemctl\s+(stop|disable|mask)|docker\s+(rm|system\s+prune|volume\s+rm)|git\s+push\s+--force)(\s|$)/.test(text)) return 'comando destrutivo ou de sistema';
+      if (/(^|[\s;&|])(ssh|scp|rsync|nc|ncat|telnet)(\s|$)/.test(text)) return 'acesso externo/rede';
+      if (/(^|[\s;&|])(curl|wget)\s/.test(text)) return 'requisição externa';
+    }
+    if (['edit', 'write', 'multiedit', 'read'].includes(tool) && /(^|[\s'"`])(\/etc|\/root|\/usr|\/bin|\/sbin|\/boot|\/var\/lib)(\/|$)/.test(text)) return 'diretório de sistema';
+    return undefined;
+  }
+
+  private matchingGrant(session: WorkSession, permission: WorkPermission): WorkPermissionGrant | undefined {
+    const grants = this.permissionPolicy.grants;
+    const exact = grants.find((grant) => grant.scope === 'operation' && grant.project === session.project
+      && grant.permission === permission.permission && (grant.patterns || []).join('\n') === permission.patterns.join('\n'));
+    if (exact) return exact;
+    if (permission.sensitivity) return undefined;
+    return grants.find((grant) => grant.scope === 'project' && grant.project === session.project)
+      || (session.employee ? grants.find((grant) => grant.scope === 'software-house') : undefined);
+  }
+
+  private createGrant(scope: WorkPermissionGrantScope, session: WorkSession, permission: WorkPermission, note?: string): WorkPermissionGrant {
+    if (scope === 'software-house' && !session.employee) throw new WorkError(409, 'A autorização da Software House vale apenas para os 23 funcionários da empresa.');
+    if (permission.sensitivity && scope !== 'operation') throw new WorkError(409, `Operação sensível (${permission.sensitivity}) não pode ser liberada por projeto/empresa; permita uma vez ou autorize exatamente esta operação.`);
+    const existing = this.permissionPolicy.grants.find((grant) => grant.scope === scope
+      && (scope !== 'project' || grant.project === session.project)
+      && (scope !== 'operation' || (grant.project === session.project && grant.permission === permission.permission && (grant.patterns || []).join('\n') === permission.patterns.join('\n'))));
+    if (existing) return existing;
+    const grant: WorkPermissionGrant = {
+      id: 'pgr_' + crypto.randomBytes(5).toString('hex'), scope, createdAt: Date.now(), createdBy: 'owner',
+      ...(scope === 'operation' ? { permission: permission.permission, patterns: [...permission.patterns], project: session.project } : {}),
+      ...(scope === 'project' ? { project: session.project } : {}),
+      ...(note ? { note } : {}),
+    };
+    this.permissionPolicy.grants.push(grant);
+    this.savePermissions();
+    this.ensureAutoApproval();
+    return grant;
+  }
+
 
   // ---- AI Software House employee sessions ---------------------------------
 
@@ -286,6 +353,7 @@ export class Workbench {
       sessionID: permission.sessionID,
       permission: clean(permission.permission, 128),
       patterns: Array.isArray(permission.patterns) ? permission.patterns.map((pattern) => clean(pattern, 4000)) : [],
+      ...(this.sensitivity(permission) ? { sensitivity: this.sensitivity(permission) } : {}),
     };
   }
   private async belongsTo(sessionID: string, root: WorkSession): Promise<boolean> {
@@ -334,7 +402,7 @@ export class Workbench {
   private headers() { return { Authorization: 'Basic ' + Buffer.from('opencode:' + this.options.password).toString('base64'), 'Content-Type': 'application/json' }; }
 
   private ensureAutoApproval() {
-    const enabled = this.registry.sessions.some(s => s.fullAccess);
+    const enabled = this.registry.sessions.some(s => s.fullAccess) || this.permissionPolicy.grants.length > 0;
     if (enabled && !this.autoTimer && !this.stop.signal.aborted) {
       this.autoTimer = setInterval(() => { void this.approveAllFullAccess(); }, 1500);
       this.autoTimer.unref?.();
@@ -345,22 +413,30 @@ export class Workbench {
 
   /** Reply only to permissions owned by a root/session marked as full access. Questions are never auto-answered. */
   private async approveAllFullAccess() {
-    for (const session of this.registry.sessions.filter(s => s.fullAccess)) {
+    for (const session of this.registry.sessions.filter(s => s.fullAccess || (this.permissionPolicy.autonomous && this.permissionPolicy.grants.length > 0))) {
       await this.approveOwnedPermissions(session);
     }
   }
 
   private async approveOwnedPermissions(session: WorkSession): Promise<number> {
-    if (!session.fullAccess || this.autoSweeping.has(session.id) || this.stop.signal.aborted) return 0;
+    const grantsEnabled = this.permissionPolicy.autonomous && this.permissionPolicy.grants.length > 0;
+    if ((!session.fullAccess && !grantsEnabled) || this.autoSweeping.has(session.id) || this.stop.signal.aborted) return 0;
     this.autoSweeping.add(session.id);
     let approved = 0;
     try {
       const pending = await this.api<WorkPermission[]>('/permission', session.project);
       const owned = await this.ownedRequests(Array.isArray(pending) ? pending : [], session);
       for (const permission of owned) {
-        if (!session.fullAccess || this.stop.signal.aborted) break;
+        if (this.stop.signal.aborted) break;
+        if (!session.fullAccess) {
+          // Persistent grants only apply while Modo Autônomo is active; sensitive broad
+          // grants are ignored by matchingGrant (operation grants remain exact).
+          if (!grantsEnabled) break;
+          const publicPerm = { ...permission, sensitivity: this.sensitivity(permission) };
+          if (!this.matchingGrant(session, publicPerm)) continue;
+        }
         try {
-          // "once" keeps OpenCode's persisted allow-list untouched, so revoking full access is immediate.
+          // "once" keeps OpenCode's persisted allow-list untouched, so revoking access is immediate.
           await this.api(`/permission/${permission.id}/reply`, session.project, { reply: 'once' });
           approved += 1;
         } catch { /* Still pending (or another client answered first); the UI or next tick can retry. */ }
@@ -373,7 +449,7 @@ export class Workbench {
   private autoApproveIfNeeded(sessionID: string) {
     // Only API-verified parent links authorize auto-approval; the periodic sweep retries as a fallback.
     const root = this.registry.sessions.find(s => s.id === (this.verifiedParents.get(sessionID) || sessionID));
-    if (root?.fullAccess) void this.approveOwnedPermissions(root);
+    if (root && (root.fullAccess || (this.permissionPolicy.autonomous && this.permissionPolicy.grants.length > 0))) void this.approveOwnedPermissions(root);
   }
 
   /** After a runner reconnect there is no event replay: rebuild the root "waiting" state from live pending requests. */
@@ -690,6 +766,18 @@ export class Workbench {
       if (pathname === '/api/workbench' && method === 'GET') {
         json(res, 200, { enabled: true, token: this.options.token, projects: this.registry.projects, sessions: this.registry.sessions, team: TEAM, model: this.options.model }); return;
       }
+      if (pathname === '/api/workbench/permissions' && method === 'GET') {
+        json(res, 200, { permissions: this.permissionPolicy }); return;
+      }
+      if (pathname === '/api/workbench/permissions' && method === 'POST') {
+        if (typeof body.autonomous === 'boolean') { this.permissionPolicy.autonomous = body.autonomous; this.savePermissions(); this.ensureAutoApproval(); this.event('PermissionPolicy', this.registry.sessions.find(s => s.employee)?.id || 'unknown', { autonomous: body.autonomous }); }
+        if (typeof body.revoke === 'string') {
+          const before = this.permissionPolicy.grants.length;
+          this.permissionPolicy.grants = this.permissionPolicy.grants.filter((grant) => grant.id !== body.revoke);
+          if (this.permissionPolicy.grants.length !== before) { this.savePermissions(); this.ensureAutoApproval(); }
+        }
+        json(res, 200, { permissions: this.permissionPolicy }); return;
+      }
       if (pathname === '/api/workbench/coordination' && method === 'POST') {
         if (fs.existsSync(path.join(path.dirname(this.options.file), 'runner-maintenance'))) throw new WorkError(503, 'A equipe está sendo configurada. Aguarde alguns segundos.');
         const existing = this.registry.sessions.find(s => s.agent === 'projetos');
@@ -878,6 +966,10 @@ export class Workbench {
         if (!permission || !await this.belongsTo(permission.sessionID, session)) throw new WorkError(404, 'Permissão não encontrada.');
         if (!['once', 'reject'].includes(String(body.reply))) throw new WorkError(400, 'Escolha permitir ou negar.');
         if (body.reply === 'reject' && session.fullAccess) throw new WorkError(409, 'Revogue o acesso total antes de negar uma solicitação.');
+        const grantScope = body.grant === undefined ? undefined : String(body.grant);
+        if (grantScope !== undefined && !['operation', 'project', 'software-house'].includes(grantScope)) throw new WorkError(400, 'Escopo de permissão inválido.');
+        if (grantScope && body.reply !== 'once') throw new WorkError(400, 'Uma autorização persistente exige permitir esta solicitação.');
+        if (grantScope) this.createGrant(grantScope as WorkPermissionGrantScope, session, { ...permission, patterns: permission.patterns.map((pattern) => clean(pattern, 4000)), sensitivity: this.sensitivity(permission) });
         await this.api(`/permission/${match[3]}/reply`, session.project, { reply: body.reply }); json(res, 200, { ok: true }); return;
       }
       if (match[2] === 'questions' && match[3]) {

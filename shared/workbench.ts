@@ -15,7 +15,10 @@ export interface WorkbenchInfo {
 export interface WorkPart { type: 'text' | 'tool'; id?: string; text?: string; tool?: string; status?: string; input?: string; output?: string; error?: string; label?: string }
 export interface WorkRunState { id: string; label: string; status: string; attempt?: number; next?: number; message?: string }
 export interface WorkMessage { id: string; role: 'user' | 'assistant'; parts: WorkPart[]; error?: string; createdAt?: number; completedAt?: number }
-export interface WorkPermission { id: string; sessionID: string; permission: string; patterns: string[]; metadata?: Record<string, unknown> }
+export type WorkPermissionGrantScope = 'operation' | 'project' | 'software-house';
+export interface WorkPermissionGrant { id: string; scope: WorkPermissionGrantScope; permission?: string; patterns?: string[]; project?: string; createdAt: number; createdBy: 'owner'; note?: string }
+export interface WorkPermissionPolicy { autonomous: boolean; grants: WorkPermissionGrant[] }
+export interface WorkPermission { id: string; sessionID: string; permission: string; patterns: string[]; metadata?: Record<string, unknown>; sensitivity?: string }
 export interface WorkQuestion {
   id: string; sessionID: string;
   questions: { question: string; header?: string; multiple?: boolean; options?: { label: string; description?: string }[] }[];
