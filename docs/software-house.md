@@ -1,5 +1,7 @@
 # AI Software House — diagnóstico e plano técnico
 
+> **Documento histórico de diagnóstico/plano.** O estado corrente está em [STATUS.md](STATUS.md); a arquitetura atual em [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md); o catálogo dos 23 agentes em [AGENTES.md](AGENTES.md). Alguns números e decisões abaixo refletem o momento inicial.
+
 ## 1. Diagnóstico do ambiente existente
 
 Estado observado em 2026-12-17 (horário da EC2):

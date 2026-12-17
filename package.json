@@ -6,13 +6,13 @@
   "license": "MIT",
   "type": "module",
   "private": true,
-  "homepage": "https://vitormenoli.github.io/agent-office-3d/",
+  "homepage": "https://github.com/leandroslax/agent-office-slax",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vitormenoli/agent-office-3d.git"
+    "url": "git+https://github.com/leandroslax/agent-office-slax.git"
   },
   "bugs": {
-    "url": "https://github.com/vitormenoli/agent-office-3d/issues"
+    "url": "https://github.com/leandroslax/agent-office-slax/issues"
   },
   "keywords": [
     "claude-code",
@@ -43,6 +43,7 @@
     "uninstall": "node scripts/uninstall.mjs",
     "simulate": "node scripts/simulate-events.mjs",
     "software-house:config": "node scripts/build-software-house-config.mjs",
+    "software-house:agents": "node scripts/generate-agent-catalog.mjs",
     "software-house:config:check": "node scripts/build-software-house-config.mjs --check",
     "test": "vitest run",
     "test:watch": "vitest",

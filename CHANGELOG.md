@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- Added [`docs/AGENTES.md`](docs/AGENTES.md): generated catalog of all 23 agents (role, manager, team, responsibilities, skills, limits, access and phase ownership), plus `npm run software-house:agents`.
+- Added [`docs/STATUS.md`](docs/STATUS.md): current image/commit, autonomy policy, team-in-office rule, Deploy→post-deploy sequence and latest snapshot.
+- Updated READMEs, `docs/AGENT-ARCHITECTURE.md`, `docs/software-house-report.md`, `deploy/DEPLOYMENT.md` and `docs/software-house.md` for the `.57` autonomy, agent routing and current public-repository metadata.
+
 ## [0.2.1] — 2026-12-17 — AI Software House stability
 
 - **`.24`** Physical office keeps the minimum team visible; company counts aligned.

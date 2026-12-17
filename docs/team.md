@@ -1,6 +1,6 @@
 # Central e equipe da Slax
 
-> A Central de projetos e a equipe de 6 papéis continuam disponíveis. A **AI Software House** é uma camada separada com 23 funcionários nomeados, hierarquia, quadro de tarefas, aprovações e dashboard próprios. O canal executivo com o proprietário é o chat com **Alex**; a Central continua sendo o hub de produto e escopo. Veja [AI Software House](software-house.md).
+> A Central de projetos e a equipe de 6 papéis continuam disponíveis. A **AI Software House** é uma camada separada com 23 funcionários nomeados, hierarquia, quadro de tarefas, aprovações e dashboard próprios. O canal executivo com o proprietário é o chat com **Alex**; a Central continua sendo o hub de produto e escopo. Veja [AI Software House](software-house.md), o [catálogo dos 23 agentes](AGENTES.md) e o [estado atual](STATUS.md).
 
 Use **Central de projetos**, no topo do Office, para conversar com o especialista
 em projetos e produto. O botão sempre reabre a mesma sessão; não cria um novo

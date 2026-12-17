@@ -30,7 +30,7 @@ driven by real Claude Code hook events, entirely on your own machine.
 
 ---
 
-> **AI Software House fork.** This private fork adds a 23-agent virtual software company on top of the same 3D office: OpenCode/NVIDIA orchestration, approval and audit, home office, project separation, automatic deploy and real waiting reasons. The original Claude Code office, hooks, first-person view and demo remain intact. See [AI Software House](#ai-software-house-fork) and the current [technical report](docs/software-house-report.md).
+> **AI Software House fork.** This fork adds a 23-agent virtual software company on top of the same 3D office: OpenCode/NVIDIA orchestration, approval and audit, home office, project separation, automatic deploy and real waiting reasons. The original Claude Code office, hooks, first-person view and demo remain intact. See [AI Software House](#ai-software-house-fork), the [catalog of the 23 agents](docs/AGENTES.md), the [current state](docs/STATUS.md) and the [technical report](docs/software-house-report.md).
 
 ![The Agent Office 3D office in demo mode with several Claude Code agents and a subagent](docs/screenshots/office.png)
 
@@ -55,7 +55,7 @@ This fork turns the office into a **virtual software company**. The original hoo
 - **Hierarchy:** Alex → Marina → Rafael/Sofia/Bruno → specialists. Each agent has a fixed role, limits, individual instructions and a direct manager.
 - **Alex** is the owner's single channel (`Perguntar ao Alex`); the other 22 work sessions are hidden from the normal history but are monitored in the office. Every agent has a persistent OpenCode session.
 - Technical roles can edit code; design/documentation/QA roles do not edit production code. The direct manager validates; specialists cannot mark their own work as done.
-- See [docs/team.md](docs/team.md), [docs/software-house.md](docs/software-house.md) and the current [report](docs/software-house-report.md).
+- See the [catalog of the 23 agents](docs/AGENTES.md) (role, manager, team, responsibilities, skills, limits and phase ownership), the [current state](docs/STATUS.md), the [architecture](docs/AGENT-ARCHITECTURE.md), [docs/team.md](docs/team.md), [docs/software-house.md](docs/software-house.md) and the [report](docs/software-house-report.md).
 
 ### Office, home office and 3D
 
@@ -75,7 +75,7 @@ This fork turns the office into a **virtual software company**. The original hoo
 - The only external directory allowed for a deploy is the publication target registered in the project (`repo`/`url`); all other directories remain blocked.
 - **Waiting reasons are real:** the generic `software-house.permission` label was replaced by blocked task, child tasks, pending/rejected approval, dependencies, review, or provider error. The reason appears in the detail panel, sidebar and Home Office.
 - The review handoff no longer aborts an active review turn (`.21`); the top reviewer (Alex) keeps receiving validation after the three-nudge cap so a review cannot stall forever.
-- **Persistent permissions and Autonomous Mode:** the permission card offers Allow once, Always allow this operation, All authorized operations of this project, All authorized operations of the Software House, Allow everything (legacy full access) and Deny. Persistent grants live in `permissions.json` on the host, survive restarts/new sessions, and can be revoked in the dashboard. Autonomous Mode auto-answers only what is covered by a persistent grant; destructive/sensitive operations (sudo, rm -rf, credentials, external access, system directories) are never covered by broad project/Software House grants. Legacy full access remains a separate, explicit authorization, but it no longer covers destructive/sensitive operations except an authorized deploy task.
+- **Permissions, autonomy and owner decisions:** the permission card offers Allow once, Always allow this operation, All authorized operations of this project, All authorized operations of the Software House, Allow everything (full access) and Deny. Persistent grants live in `permissions.json` on the host and can be revoked in the dashboard. Since `.57`, **Autonomous Mode is on** and the 23 Software House agents have full access: technical permissions (including `sudo`, `/etc/nginx`, vhost, DNS, SSL and deploy) are auto-approved and technical questions are auto-answered. Irreversible business decisions remain with the owner; the owner can revoke access. See [STATUS](docs/STATUS.md) and [architecture](docs/AGENT-ARCHITECTURE.md).
 - **Operational recovery:** exponential backoff (30s → 60s → 120s…, capped at 10 min), per-task checkpoint, resume in the same persistent session, recovery of interrupted tasks after restart, duplicate prevention, urgency/critical-path priority, adaptive concurrency (reduces on recent provider failures), redistribution to an available peer and handling of NVIDIA/OpenCode failures.
 - **Blocked-child escalation (`.26`):** when a child task is blocked (e.g. timeout after using all attempts), the system prompts the direct manager with the task, reason and options (reopen with checkpoint, split, cancel/recreate or redistribute) instead of leaving the whole chain parked. The owner can tune **Attempts** and **Timeout** in Software House → Resources; very large tasks should be split.
 - **Standing agent autonomy (`.57`):** with full access, the 23 Software House agents get technical permissions (including sensitive deploy/infra) auto-approved and technical questions auto-answered; the base prompt stops asking for permission. Irreversible business decisions remain recorded.
@@ -119,17 +119,17 @@ This fork turns the office into a **virtual software company**. The original hoo
 - The AI Software House uses the **OpenCode host runner** (`agent-office-runner.service`) with 23 custom agents and a **15-tool `softwarehouse` MCP** (including `update_task.checkpoint`).
 - Native `task` delegation is disabled because OpenCode 1.19.6 does not support nested delegation; the orchestration layer assigns and dispatches tasks instead.
 - Inference uses the configured **NVIDIA** model (shared inference queue). The host runner config is generated by `npm run software-house:config`; the safe installer `scripts/apply-team-when-idle.py` applies it when prior work is idle.
-- The fork's private deployment is at [office.slax.com.br](https://office.slax.com.br) (behind Basic Auth). [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md) documents the EC2 deployment, images and rollback.
+- The fork's deployment is at [office.slax.com.br](https://office.slax.com.br) (behind Basic Auth). [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md) documents the EC2 deployment, images and rollback.
 
 ### Projects and examples
 
-Projects worked in this fork include **Service Desk SLAX**, **Site Legal** and **Aurora Coffee**. Their operational state is on the host and is not committed. The AI Software House creates and tracks its own projects through Alex; the Workbench/Central can track the user's created projects. Neither list includes the other's internal meta entries.
+Projects worked in this fork include **Service Desk SLAX**, **Site Legal**, **Aurora Coffee** and **Arkanoid de Teste** (`test.slax.com.br`). Their operational state is on the host and is not committed. The AI Software House creates and tracks its own projects through Alex; the Workbench/Central can track the user's created projects. Neither list includes the other's internal meta entries.
 
 ### Current state
 
-- Release: `agent-office-3d:software-house-20261217.57` (`.22`).
+- Release: `agent-office-3d:software-house-20261217.57`.
 - `npm run check`: **524 passing tests, 2 skipped** at the `.57` baseline, including dedicated tests for orchestration, permissions/autonomous mode, recovery/backoff/checkpoint, minimum team, location/state filters, clickable indicators, delivery and deploy authorization.
-- Known limits: the AI Software House needs the OpenCode/NVIDIA runner and host state; it is not a static browser demo. Deploy automation can be disabled by the owner; the deployment target must be registered per project. The fork is private.
+- Known limits: the AI Software House needs the OpenCode/NVIDIA runner and host state; it is not a static browser demo. Deploy automation can be disabled by the owner; the deployment target must be registered per project. The fork is public at [leandroslax/agent-office-slax](https://github.com/leandroslax/agent-office-slax).
 
 ## What's new in v0.2
 
@@ -186,7 +186,7 @@ Requirements: **Node.js >= 20.19**, **Git**, and **Claude Code >= 2.1** for live
 `npm run check`) needs **Node.js 22.22.2+ or 24.15+**.
 
 ```bash
-# this fork is private; use your GitHub access
+# this fork is public
 # upstream: https://github.com/vitormenoli/agent-office-3d
 git clone https://github.com/leandroslax/agent-office-slax.git agent-office-3d
 cd agent-office-3d
@@ -418,7 +418,7 @@ Contributions of every size are welcome — bugs, adapters, translations, office
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md), then run
 `npm run check` before opening a pull request.
 
-This fork is private; for the original project use the upstream links. For this fork, use [leandroslax/agent-office-slax](https://github.com/leandroslax/agent-office-slax).
+This fork is public at [leandroslax/agent-office-slax](https://github.com/leandroslax/agent-office-slax); for the original project use the upstream links.
 
 ## Acknowledgements
 
