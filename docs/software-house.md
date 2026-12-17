@@ -195,7 +195,7 @@ Fases canônicas:
 
 ### Fase 2 — Presença 3D e home office (implementada)
 
-- Escritório original de 10 mesas para 10 presenciais; 13 funcionários em home office.
+- Escritório original de 10 mesas: **5 gestores sempre presentes** (Alex, Marina, Rafael, Sofia, Bruno) e **18 em home office por padrão**. Os não gestores decidem via `softwarehouse_set_workplace`; até 5 especialistas podem ocupar as vagas extras.
 - Nomes reais, cargo, tarefa atual, departamento, cor e states operacionais no 3D.
 - Home office explícito na sidebar, topbar, detalhe e dashboard; os 13 não aparecem
   no piso. Sem cenário de home office e sem salas departamentais.
@@ -216,6 +216,6 @@ Fases canônicas:
   arquivos precisa evitar edições concorrentes; worktrees são uma evolução futura.
 - O custo em USD da NVIDIA pode não vir preenchido; tokens serão registrados quando
   a API fornecê-los.
-- Os 13 agentes em home office aparecem na interface e no dashboard, mas não no piso 3D; as 10 mesas são dos 10 presenciais.
+- Os home office aparecem em um painel explícito no 3D (nome, estado, tarefa) e o painel/sidebar/dashboard mostram todos os 23 em qualquer filtro de projeto.
 - Nenhum projeto será declarado concluído sem evidências, testes e validação do
   gestor (e do proprietário quando a fase exigir aprovação).

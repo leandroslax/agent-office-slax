@@ -348,7 +348,9 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
 
 /** True when an agent passes the current project/session filters. */
 export function matchesFilters(agent: AgentSnapshot, filters: Filters): boolean {
-  if (filters.project && agent.projectName !== filters.project) return false;
+  // The 23 AI Software House employees are company-level and stay visible under every
+  // project filter; only legacy project agents are filtered by project.
+  if (filters.project && agent.projectName !== filters.project && !agent.managed) return false;
   if (filters.session && agent.sessionId !== filters.session) return false;
   return true;
 }

@@ -72,6 +72,7 @@ const tools = [
   tool('record_artifact', 'Registra um arquivo, URL, container, porta, comando ou entregável do projeto/tarefa.', {
     taskId: { type: 'string' }, projectId: { type: 'string' }, kind: { type: 'string', enum: ['file', 'artifact', 'url', 'command', 'container', 'port', 'deliverable', 'note'] }, value: { type: 'string' }, label: { type: 'string' },
   }, ['kind', 'value']),
+  tool('set_workplace', 'Decide se você trabalha no escritório 3D ou em home office. Gestores permanecem sempre no escritório; os demais podem alternar, respeitando o limite de mesas.', { workplace: { type: 'string', enum: ['office', 'home'] } }, ['workplace']),
   tool('get_usage', 'Consulta o consumo acumulado de tokens e custo, por agente e total.', {}),
 ];
 

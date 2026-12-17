@@ -171,6 +171,15 @@ describe('grouping', () => {
     expect(groupAgents(agents, { project: 'nope', session: null })).toEqual([]);
   });
 
+  it('keeps managed company employees visible under another project filter', () => {
+    const company = agent({ key: 'c:sw', sessionId: 'sw', name: 'Lucas', projectName: 'software-house', managed: true });
+    const legacy = agent({ key: 'c:legacy', sessionId: 'legacy', name: 'Ada', projectName: 'servide-desk' });
+    const groups = groupAgents([company, legacy], { project: 'servide-desk', session: null });
+    expect(groups.map((group) => group.project)).toEqual(['servide-desk', 'software-house']);
+    expect(groups.find((group) => group.project === 'software-house')?.agentCount).toBe(1);
+    expect(groups.find((group) => group.project === 'servide-desk')?.agentCount).toBe(1);
+  });
+
   it('builds filter options from present agents', () => {
     const o = filterOptions(agents, { project: null, session: null });
     expect(o.projects.map((p) => p.value)).toEqual(['api', 'shop']);

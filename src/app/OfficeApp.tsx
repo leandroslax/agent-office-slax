@@ -22,6 +22,7 @@ import { TopBar, type OpenMenu } from './TopBar.tsx';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts.ts';
 import { cx } from './ui.tsx';
 import { DailyIdeasPanel } from './DailyIdeasPanel.tsx';
+import { HomeOfficePanel } from './HomeOfficePanel.tsx';
 import { getWorkbenchInfo, workbenchRequest } from '../data/workbench.ts';
 import type { WorkSession } from '../../shared/workbench.ts';
 import { SoftwareHousePanel } from './SoftwareHousePanel.tsx';
@@ -202,6 +203,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
           {showOffline && <OfflineOverlay onDismiss={() => setOfflineDismissed(true)} />}
 
           <OfficeApprovals enabled={workbenchEnabled && mode === 'live'} />
+          {mode === 'live' && <HomeOfficePanel />}
 
           {overview && (
             <CameraControls

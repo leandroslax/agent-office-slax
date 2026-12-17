@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SoftwareHouse } from '../server/software-house.ts';
 import { OfficeEngine } from '../shared/engine.ts';
-import { SH_AGENTS, SH_DEPARTMENTS, SH_HOME_AGENT_IDS, SH_OFFICE_AGENT_IDS, SH_OFFICE_DESK_BY_AGENT, shReports } from '../shared/software-house.ts';
+import { SH_AGENTS, SH_DEPARTMENTS, SH_HOME_AGENT_IDS, SH_MANAGEMENT_IDS, SH_OFFICE_AGENT_IDS, SH_OFFICE_DESK_BY_AGENT, shReports } from '../shared/software-house.ts';
 import type { Workbench } from '../server/workbench.ts';
 import type { WorkSession } from '../shared/workbench.ts';
 import { rawRequest } from './helpers/http.ts';
@@ -104,13 +104,14 @@ describe('AI Software House catalog', () => {
     }
   });
 
-  it('keeps 10 on-site employees on the 10 original desks and 13 home-office agents off the 3D floor', () => {
-    expect(SH_OFFICE_AGENT_IDS).toHaveLength(10);
-    expect(SH_HOME_AGENT_IDS).toHaveLength(13);
-    expect(SH_HOME_AGENT_IDS).toEqual(expect.arrayContaining(['victor', 'gabriel', 'marcelo', 'renata']));
+  it('keeps only management in the office by default and leaves the other 18 in home office', () => {
+    expect(SH_MANAGEMENT_IDS).toEqual(['alex', 'marina', 'rafael', 'sofia', 'bruno']);
+    expect(SH_OFFICE_AGENT_IDS).toEqual(['alex', 'marina', 'rafael', 'sofia', 'bruno']);
+    expect(SH_HOME_AGENT_IDS).toHaveLength(18);
+    expect(SH_HOME_AGENT_IDS).toEqual(expect.arrayContaining(['victor', 'gabriel', 'marcelo', 'renata', 'lucas', 'camila', 'clara', 'thiago', 'felipe']));
     const officeDesks = SH_OFFICE_AGENT_IDS.map((id) => SH_OFFICE_DESK_BY_AGENT[id]);
-    expect([...officeDesks].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(SH_AGENTS.filter((agent) => agent.workplace === 'home')).toHaveLength(13);
+    expect([...officeDesks].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4]);
+    expect(SH_AGENTS.filter((agent) => agent.workplace === 'home')).toHaveLength(18);
   });
 
   it('generated OpenCode config has all 23 agents, blocks native task delegation, allows MCP, and keeps existing builders', () => {
@@ -120,8 +121,9 @@ describe('AI Software House catalog', () => {
       mcp?: Record<string, { command?: string[] }>;
     };
     expect(SH_AGENTS.every((agent) => Boolean(config.agent[agent.id]))).toBe(true);
-    expect(config.agent.alex.prompt).toContain('escritório presencial');
+    expect(config.agent.alex.prompt).toContain('gestão — você permanece sempre no escritório');
     expect(config.agent.victor.prompt).toContain('home office');
+    expect(config.agent.victor.prompt).toContain('softwarehouse_set_workplace');
     expect(config.agent.alex.mode).toBe('primary');
     expect(config.agent.marina.hidden).toBe(true);
     expect(config.agent.marina.permission?.task).toBe('deny');
@@ -256,6 +258,18 @@ describe('Software House operations', () => {
     await service.tick();
     expect(prompts.some((prompt) => prompt.text.includes(String(ready.id)))).toBe(true);
     expect(prompts.some((prompt) => prompt.text.includes(String(deploy.id)))).toBe(false);
+  });
+
+  it('enforces management in the office, lets specialists choose, and caps the 10 desks', async () => {
+    await service.tick();
+    expect((await mcp('set_workplace', { agent: 'rafael', workplace: 'home' })).status).toBe(400);
+    expect((await mcp('set_workplace', { agent: 'lucas', workplace: 'office' })).status).toBe(200);
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ agentStatuses: { agentId: string; workplace?: string }[] }>();
+    expect(state.agentStatuses.find((item) => item.agentId === 'lucas')?.workplace).toBe('office');
+    expect(state.agentStatuses.find((item) => item.agentId === 'rafael')?.workplace).toBe('office');
+    for (const id of ['camila', 'clara', 'thiago', 'felipe']) expect((await mcp('set_workplace', { agent: id, workplace: 'office' })).status).toBe(200);
+    expect((await mcp('set_workplace', { agent: 'victor', workplace: 'office' })).status).toBe(409);
+    expect((await mcp('set_workplace', { agent: 'victor', workplace: 'home' })).status).toBe(200);
   });
 
   it('dispatches a manager task, nudges the reviewer when it enters review, and persists the result', async () => {

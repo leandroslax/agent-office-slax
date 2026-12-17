@@ -38,6 +38,8 @@ export const SH_AGENTS: readonly SHSeedAgent[] = parsed.agents;
 export const SH_AGENT_COUNT = SH_AGENTS.length;
 /** Stable order for dashboards and 3D. */
 export const SH_AGENT_IDS = SH_AGENTS.map((agent) => agent.id) as readonly string[];
+export const SH_MANAGEMENT_IDS = SH_AGENTS.filter((agent) => SH_AGENTS.some((item) => item.managerId === agent.id)).map((agent) => agent.id);
+export const shIsManagement = (id: string | undefined): boolean => Boolean(id && SH_MANAGEMENT_IDS.includes(id));
 export const SH_OFFICE_AGENT_IDS = SH_AGENTS.filter((agent) => agent.workplace === 'office').map((agent) => agent.id);
 export const SH_HOME_AGENT_IDS = SH_AGENTS.filter((agent) => agent.workplace === 'home').map((agent) => agent.id);
 export const shIsHomeOffice = (id: string | undefined): boolean => Boolean(shAgent(id)?.workplace === 'home');
@@ -143,6 +145,8 @@ export interface SHState {
   version: 1; createdAt: number;
   projects: SHProject[]; tasks: SHTask[]; decisions: SHDecision[]; approvals: SHApproval[]; events: SHEvent[];
   sessions: SHSessionRef[]; settings: SHSettings; usage: { tokens: number; cost?: number; updatedAt: number };
+  /** Per-agent office/home decision, overriding the catalog default (management is always office). */
+  workplaces?: Record<string, 'office' | 'home'>;
   usageByAgent: Record<string, { tokens: number; cost: number; updatedAt: number }>;
 }
 
@@ -157,6 +161,7 @@ export interface SHAgentStatus {
   currentTaskId?: string;
   currentTask?: string;
   officeState?: string;
+  workplace?: 'office' | 'home';
 }
 
 export interface SoftwareHouseView {
@@ -166,7 +171,7 @@ export interface SoftwareHouseView {
 
 export const SH_QUEUE_TOOLS = [
   'get_state', 'get_project', 'create_project', 'update_project', 'create_task', 'update_task', 'complete_task', 'approve_task',
-  'request_approval', 'record_decision', 'record_test', 'record_artifact', 'get_usage',
+  'request_approval', 'record_decision', 'record_test', 'record_artifact', 'get_usage', 'set_workplace',
 ] as const;
 export type SHMcpTool = typeof SH_QUEUE_TOOLS[number];
 

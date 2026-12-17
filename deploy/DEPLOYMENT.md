@@ -23,7 +23,7 @@
   sessão do responsável. O gestor direto valida; especialistas nunca marcam
   `done`; deploy exige aprovação humana no quadro.
 - **MCP:** `deploy/host-runner/software-house-mcp.mjs` (stdio, Node do host) expõe
-  13 ferramentas `softwarehouse_*`, disponíveis apenas aos 23 agentes da empresa
+  14 ferramentas `softwarehouse_*`, disponíveis apenas aos 23 agentes da empresa
   (permissão global `softwarehouse_*: deny`; os legados build/plan/team não veem).
   O token local fica em
   `~/.agent-office-3d/software-house-token` (0600). O endpoint interno é
@@ -43,7 +43,7 @@
   funcionários presenciais. Os outros 13 são home office, marcados na sidebar,
   topbar, detalhe e dashboard; não são desenhados no piso 3D. A hierarquia é
   operacionalmente garantida pela orquestração, não por delegação nativa aninhada.
-- **Status em 17/12/2026 02:55 UTC:** Office `.10` publicado com 10 presenciais nas 10 mesas originais e 13 home office sem cenário 3D. O runner recebeu a configuração `c213979` em janela ociosa: 23 agentes + 6 legados, `softwarehouse_*: deny` global, prompts com home office, MCP conectado e 35 agentes reportados. O projeto `software-house-demo` está **completed**: HTML, README e `test_validation.sh` com teste `passed`; aprovações de Rafael, Sofia, Bruno, Marina e Alex. A entrega foi validada. Fica pendente apenas a **publicação do Service Desk SLAX**, que depende de aprovação do proprietário; o comando amplo com `pkill` foi rejeitado por segurança. Evidências: `docs/evidence/software-house-home-office-3d.png`, `docs/evidence/software-house-home-office-dashboard.png` e `docs/evidence/ask-alex-owner-channel.png`.
+- **Status em 17/12/2026 00:2x UTC:** Office `.11` publicado com a política dinâmica: **5 gestores sempre no escritório** (Alex, Marina, Rafael, Sofia, Bruno) e **18 em home office por padrão**. Os não gestores podem ir ao escritório via `softwarehouse_set_workplace` (até 5 vagas extras, total de 10 mesas). A empresa inteira fica visível em qualquer filtro de projeto, inclusive no filtro legado `servide-desk`, e os home office aparecem em painel próprio no 3D. Runner com `c213979` + ferramenta/prompt novos aplicados na janela ociosa. Projeto `software-house-demo` validado. Pendência externa: publicação do Service Desk SLAX.
 
 - **Rollback:** restaurar a imagem `team-20261216` no Compose e a cópia
   `backups/software-house-*/opencode-before.json`, reiniciar `agent-office-runner`

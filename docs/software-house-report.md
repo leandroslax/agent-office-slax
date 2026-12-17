@@ -10,7 +10,8 @@ O Agent Office 3D foi transformado em uma **AI Software House** operando sobre o
 O proprietário decidiu, após a implementação, que **parte dos agentes ficaria em home office** e que não era necessário estruturar salas por departamento. O resultado final é:
 
 - **10 funcionários presenciais** nas 10 mesas originais do Agent Office 3D.
-- **13 em home office**, marcados na sidebar, topbar, detalhe e dashboard, sem cenário 3D de home office.
+- **5 gestores sempre no escritório** e **18 em home office por padrão**. Os não gestores decidem, usando `softwarehouse_set_workplace`, se vão ao escritório (até 5 vagas extras, total de 10 mesas) ou permanecem em home office.
+- A empresa inteira (23) aparece em qualquer filtro de projeto, inclusive no legado `servide-desk`, e os home office têm um **painel Home Office** explícito no 3D, com nome, estado e tarefa.
 - **23 sessões persistentes** e 23 funcionários orquestrados, independentemente de estarem presenciais ou remotos.
 
 A validação de ponta a ponta foi feita com um projeto web simples real, criado pelo Alex via MCP, delegado e executado pelos agentes, validado por gestores e pelo proprietário no board.
@@ -33,13 +34,13 @@ Os demais funcionários permanecem no catálogo dos 23 e na operação da empres
 - **23 agentes nomeados** com papel, responsabilidades, competências, limites, instruções, gestor direto e permissões individuais.
 - Hierarquia: Alex → Marina → Rafael/Sofia/Bruno → especialistas.
 - **Orquestração própria** sobre sessões OpenCode persistentes: fila, dependências, concorrência configurável, timeout, tentativas, evidências, validação pelo gestor, aprovação do proprietário e auditoria.
-- **MCP `softwarehouse`** com 13 ferramentas operacionais, usado pelos 23 agentes; `task` nativo negado.
+- **MCP `softwarehouse`** com 14 ferramentas operacionais (incluindo `set_workplace`), usado pelos 23 agentes; `task` nativo negado.
 - **Dashboard Software House**: organograma, projetos, Kanban, agentes, atividades, decisões, erros/bloqueios, aprovações, consumo, entregas e chat com Alex.
 - **Alex** como canal oficial do proprietário; botão **Perguntar ao Alex** no topo, no aviso dos workers e no chat de agente ocupado. Os 22 funcionários não têm chat direto por desenho.
 - **Governança**: aprovações individuais das sessões ocultas (Allow/Deny, sem full access), aprovação de publicação, interrupção de tarefa, pausa do despacho, decisões e auditoria.
 - **Prevenção de loops**: handoff de gestor com filhas abertas; guard de revisor preso; scheduler não considera `waiting`/`review` como ocupação.
 - **Persistência** de estado, tarefas, sessões e evidências em `~/.agent-office-3d/software-house.json`; sobrevive a reinícios do Office e do runner.
-- **3D**: 10 presenciais nas mesas originais, cores por departamento, cargo, tarefa e estado; 13 home office fora do piso, com marcação explícita; 23 sessões persistentes.
+- **3D**: 5 gestores nas mesas originais; até 5 especialistas que escolherem o escritório; cores por departamento, cargo, tarefa e estado; painel Home Office com os demais; 23 sessões persistentes.
 - **Preservação**: Central de projetos, equipe de 6 papéis, Workbench, projetos legados e OpenCode/NVIDIA continuam operando.
 
 ## 4. Validação real
@@ -120,7 +121,7 @@ Backups: `/opt/agent-office-3d/backups/software-house-pre-20261217` e `/opt/agen
 
 1. **Service Desk SLAX** (projeto separado `servicedesk-slax`): backend/frontend em fila; a publicação aguarda aprovação do proprietário; há um comando amplo pendente (`node server.js` + `pkill -f "node server.js"`) que não foi aprovado automaticamente por poder atingir outros processos.
 2. **Worktrees/isolamento de edição** por tarefa: evolução futura; hoje os agentes compartilham o diretório do projeto.
-3. **3D por departamentos** foi substituído por decisão do proprietário por **10 presenciais + 13 home office**, sem salas/ala departamental.
+3. **3D por departamentos** foi substituído por decisão do proprietário por um escritório de 10 mesas **dinâmico**: 5 gestores sempre presentes e os demais escolhendo escritório/home office, sem salas/ala departamental.
 
 ## 8. Limitações conhecidas
 

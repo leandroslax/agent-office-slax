@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { OfficeEngine } from '../shared/engine.ts';
+import { DESK_COUNT } from '../shared/protocol.ts';
 import type { WorkSession } from '../shared/workbench.ts';
 import type { Workbench } from './workbench.ts';
 import { readBody } from './core/body.ts';
@@ -12,7 +13,7 @@ import { CHAT_TOKEN_HEADER } from '../shared/chat.ts';
 import {
   SH_AGENTS, SH_DEFAULT_SETTINGS, SH_MCP_TOKEN_HEADER, SH_PHASES, SH_PHASE_LABEL, SH_PRIORITY_LABEL, SH_QUEUE_TOOLS,
   SH_STATUS_LABEL, SH_TASK_STATUSES,
-  SH_OFFICE_DESK_BY_AGENT, shAgent, shCanCreateFor, shCanValidate, shDepartment,
+  SH_OFFICE_DESK_BY_AGENT, shAgent, shCanCreateFor, shCanValidate, shDepartment, shIsManagement,
   type SHAgentState, type SHAgentStatus, type SHApproval, type SHDecision, type SHEvidence, type SHMcpTool, type SHPhase,
   type SHProject, type SHState, type SHTask, type SHTaskStatus, type SHTestResult, type SoftwareHouseView,
   type SHSeedAgent,
@@ -105,7 +106,7 @@ export class SoftwareHouse {
   private baseState(): SHState {
     return {
       version: 1, createdAt: this.now(), projects: [], tasks: [], decisions: [], approvals: [], events: [], sessions: [],
-      settings: { ...SH_DEFAULT_SETTINGS }, usage: { tokens: 0, updatedAt: 0 }, usageByAgent: {},
+      settings: { ...SH_DEFAULT_SETTINGS }, usage: { tokens: 0, updatedAt: 0 }, usageByAgent: {}, workplaces: {},
     };
   }
 
@@ -125,6 +126,7 @@ export class SoftwareHouse {
       settings: { ...SH_DEFAULT_SETTINGS, ...(parsed.settings || {}) },
       usage: { tokens: 0, updatedAt: 0, ...(parsed.usage || {}) },
       usageByAgent: obj(parsed.usageByAgent) as SHState['usageByAgent'],
+      workplaces: obj(parsed.workplaces) as SHState['workplaces'],
     };
   }
 
@@ -198,7 +200,7 @@ export class SoftwareHouse {
       else if (pendingReviews.length) state = 'reviewing';
       const session = this.options.workbench.findEmployeeSession(agent.id);
       return { agentId: agent.id, state, ...(current ? { currentTaskId: current.id, currentTask: current.title } : {}),
-        ...(session ? { officeState: office.get(session.id) } : {}) };
+        ...(session ? { officeState: office.get(session.id) } : {}), workplace: this.workplaceOf(agent.id) };
     });
   }
 
@@ -319,6 +321,30 @@ export class SoftwareHouse {
     this.save();
   }
 
+  /**
+   * Workplace policy: management stays in the office; every other employee starts in
+   * home office and decides through softwarehouse_set_workplace when a desk is free.
+   */
+  private workplaceOf(agentId: string): 'office' | 'home' {
+    const agent = shAgent(agentId);
+    if (!agent) return 'home';
+    if (shIsManagement(agentId)) return 'office';
+    const chosen = this.state.workplaces?.[agentId];
+    return chosen === 'office' || chosen === 'home' ? chosen : agent.workplace;
+  }
+
+  private officeAgents(): SHSeedAgent[] {
+    return SH_AGENTS.filter((agent) => this.workplaceOf(agent.id) === 'office');
+  }
+
+  private deskFor(agentId: string): number {
+    const office = this.officeAgents();
+    const management = office.filter((agent) => shIsManagement(agent.id));
+    if (management.some((agent) => agent.id === agentId)) return SH_OFFICE_DESK_BY_AGENT[agentId] ?? 0;
+    const index = office.filter((agent) => !shIsManagement(agent.id)).findIndex((agent) => agent.id === agentId);
+    return index >= 0 ? management.length + index : -1;
+  }
+
   /** Ensure all 23 company employees have a persistent Workbench/OpenCode session. */
   private async ensureRoster(): Promise<void> {
     for (const agent of SH_AGENTS) {
@@ -340,6 +366,7 @@ export class SoftwareHouse {
       // Permission waits are the owner's decision, not a task phase. Preserve the real
       // OpenCode waiting state so the hidden employee surfaces in the approval bridge.
       const waiting = status.officeState === 'waiting';
+      const workplace = this.workplaceOf(agent.id);
       this.options.engine.patchManaged(session.id, {
         managed: true,
         state: waiting ? 'waiting' : status.state,
@@ -347,8 +374,8 @@ export class SoftwareHouse {
         currentTask: status.currentTask ?? null,
         role: agent.role,
         department: department?.short ?? agent.department,
-        workplace: agent.workplace,
-        deskIndex: agent.workplace === 'office' ? SH_OFFICE_DESK_BY_AGENT[agent.id] : -1,
+        workplace,
+        deskIndex: workplace === 'office' ? this.deskFor(agent.id) : -1,
         ...(department?.color ? { color: department.color } : {}),
       });
     }
@@ -601,6 +628,7 @@ export class SoftwareHouse {
         ? `- Como gestor, se precisar de trabalho de especialistas, crie tarefas-filhas para seus subordinados diretos (${reports.join(', ')}) usando softwarehouse_create_task com parentId='${task.id}'. Não use o tool task nativo. Depois de criar as tarefas-filhas necessárias, encerre este turno imediatamente: não aguarde, não monitore e não chame get_state/update_task repetidamente. A orquestração reativará sua sessão quando as tarefas-filhas terminarem; só então revise as evidências e conclua a tarefa-mãe.`
         : `- Você não tem subordinados diretos. Execute o trabalho dentro do escopo ou registre o bloqueio; não crie tarefas para outras pessoas.`,
       `- Mantenha o trabalho no diretório do projeto indicado. Não acesse diretórios externos, credenciais ou segredos.`,
+      `- Local de trabalho: ${shIsManagement(agent.id) ? 'você é agente de gestão e permanece no escritório 3D.' : 'seu local de trabalho é uma decisão sua. Use softwarehouse_set_workplace com office ou home; a gestão permanece no escritório e há até 5 vagas extras de escritório além dos gestores.'}`,
       `- Ao terminar, chame softwarehouse_complete_task com taskId='${task.id}', um resumo e evidências reais (arquivos, comandos, testes, links). O seu gestor valida; você não pode marcar a tarefa como done.`,
       `- Se estiver bloqueado, use softwarehouse_update_task com status='blocked' e blockedReason.`,
       `- Tarefas de publicação, ação destrutiva ou externa exigem softwarehouse_request_approval antes. Não execute enquanto não estiver approved.`,
@@ -915,6 +943,22 @@ export class SoftwareHouse {
         this.event('artifact.recorded', `${actor.name} registrou ${kind}: ${value}.`, { agentId: actor.id, projectId, taskId });
         this.save();
         return { kind, value };
+      }
+      case 'set_workplace': {
+        const actor = this.actor(args);
+        const workplace = str(args.workplace, 10);
+        if (workplace !== 'office' && workplace !== 'home') throw new SHError(400, "Informe workplace 'office' ou 'home'.");
+        if (shIsManagement(actor.id)) {
+          if (workplace === 'home') throw new SHError(400, 'Agentes de gestão permanecem no escritório.');
+          return { agent: actor.id, workplace: 'office', office: this.officeAgents().length, capacity: DESK_COUNT };
+        }
+        if (workplace === 'office' && this.workplaceOf(actor.id) !== 'office' && this.officeAgents().length >= DESK_COUNT) {
+          throw new SHError(409, 'O escritório está lotado; permaneça em home office ou aguarde uma vaga.');
+        }
+        this.state.workplaces = { ...(this.state.workplaces || {}), [actor.id]: workplace };
+        this.event('workplace.updated', `${actor.name} escolheu ${workplace === 'office' ? 'trabalhar no escritório' : 'home office'}.`, { agentId: actor.id });
+        this.save(); this.requestTick();
+        return { agent: actor.id, workplace, office: this.officeAgents().length, capacity: DESK_COUNT };
       }
       case 'get_usage': {
         this.actor(args);
