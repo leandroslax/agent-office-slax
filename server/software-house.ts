@@ -872,6 +872,7 @@ export class SoftwareHouse {
         await this.escalateBlockedChildren();
         this.reconcileOwnerReviewDecisions();
         await this.nudgeReviews();
+        await this.ensureDeployBeforePostdeploy();
         this.ensureSpecialistRouting();
         await this.ensureDeployRouting();
         this.ensureOwnerBlockers();
@@ -1210,7 +1211,7 @@ export class SoftwareHouse {
     for (const project of this.state.projects.filter((item) => item.status === 'active')) {
       this.inferProjectUrl(project);
       const open = () => this.state.tasks.filter((task) => task.projectId === project.id && task.phase === 'deploy' && !['done', 'cancelled'].includes(task.status));
-      const liveDevOps = this.state.tasks.filter((task) => task.projectId === project.id && devops.has(task.assigneeId) && ['ready', 'in_progress'].includes(task.status));
+      const liveDevOps = this.state.tasks.filter((task) => task.projectId === project.id && task.phase === 'deploy' && devops.has(task.assigneeId) && ['ready', 'in_progress'].includes(task.status));
       if (liveDevOps.length) {
         const isAncestor = (task: SHTask, node: SHTask) => {
           let cursor: SHTask | undefined = node;
@@ -1274,10 +1275,37 @@ export class SoftwareHouse {
    * specialist child for the phase owner, with the lead as reviewer; the lead stays free
    * to review/coordinate instead of being the bottleneck. Deploy is handled separately.
    */
+  /** A post-deploy validation only starts after its deploy is done; otherwise deploy first. */
+  private async ensureDeployBeforePostdeploy(): Promise<void> {
+    for (const project of this.state.projects.filter((item) => item.status === 'active' && (item.url || item.repo))) {
+      const post = this.state.tasks.filter((task) => task.projectId === project.id && task.phase === 'postdeploy' && !['done', 'cancelled'].includes(task.status));
+      if (!post.length) continue;
+      const deployDone = this.state.tasks.some((task) => task.projectId === project.id && task.phase === 'deploy' && task.status === 'done');
+      if (deployDone) continue;
+      for (const task of post.filter((item) => {
+        const parent = item.parentId ? this.state.tasks.find((candidate) => candidate.id === item.parentId) : undefined;
+        return !parent || parent.phase !== 'postdeploy';
+      })) {
+        for (const child of this.childrenOf(task.id).filter((item) => item.phase === 'postdeploy' && !['done', 'cancelled'].includes(item.status))) {
+          const session = this.options.workbench.findEmployeeSession(child.assigneeId);
+          if (session) { try { await this.options.workbench.abortEmployee(session.id); } catch { /* already idle */ } }
+          child.status = 'cancelled'; child.blockedReason = 'Aguardando o deploy concluir antes da validação pós-publicação.'; child.updatedAt = this.now();
+          this.event('task.superseded', `Pós-deploy ${child.title} cancelado: deploy ainda não concluído.`, { projectId: project.id, taskId: child.id });
+        }
+        if (!this.childrenOf(task.id).some((child) => child.phase === 'deploy' && !['done', 'cancelled'].includes(child.status))) {
+          this.routeDeployToDevOps(task);
+        }
+      }
+      this.save();
+    }
+  }
+
   private ensureSpecialistRouting(): void {
     const leads = new Set(['rafael', 'sofia', 'bruno']);
     for (const project of this.state.projects.filter((item) => item.status === 'active' && (item.url || item.repo))) {
+      const deployDone = this.state.tasks.some((item) => item.projectId === project.id && item.phase === 'deploy' && item.status === 'done');
       for (const task of this.state.tasks.filter((item) => item.projectId === project.id && !['done', 'cancelled', 'deploy'].includes(item.phase) && !['done', 'cancelled'].includes(item.status) && leads.has(item.assigneeId))) {
+        if (task.phase === 'postdeploy' && !deployDone) continue;
         const phase = SH_PHASES.find((item) => item.id === task.phase);
         const target = phase ? shAgent(phase.owner) : undefined;
         if (!target || SH_MANAGEMENT_IDS.includes(target.id) || leads.has(target.id) || target.id === task.assigneeId) continue;
@@ -1334,17 +1362,27 @@ export class SoftwareHouse {
   }
 
   private routeDeployToDevOps(parent: SHTask): void {
+    if (['done', 'cancelled'].includes(parent.status)) return;
     if (this.childrenOf(parent.id).some((child) => child.phase === 'deploy' && !['done', 'cancelled'].includes(child.status))) return;
     const target = 'felipe';
     const now = this.now();
     const childId = this.newId('tsk');
+    let approvalId = parent.approvalId || this.inheritedApproval(parent)?.id;
+    if (!approvalId) {
+      const created = this.createApproval('marina', parent.projectId, childId, 'Publicação em ambiente autorizado', `Deploy de ${parent.title}.`);
+      if (this.state.settings.autoDeploy) {
+        const record = this.state.approvals.find((item) => item.id === created.id);
+        if (record?.status === 'pending') this.decideApproval(created.id, 'approved', 'Aprovação automática: autorização permanente do proprietário para publicação (deploy automático).');
+      }
+      approvalId = created.id;
+    }
     const child: SHTask = {
       id: childId, projectId: parent.projectId, parentId: parent.id,
       title: parent.title.replace(/\s*\(nova tentativa\)\s*$/i, ''),
       description: `Execução técnica de deploy pelo DevOps (${shAgent(target)?.name || target}); tarefa-mãe ${parent.id} (${parent.title}).\n${parent.description}`,
       phase: 'deploy', assigneeId: target, createdBy: parent.assigneeId, status: 'waiting', priority: parent.priority,
       acceptance: parent.acceptance, dependencies: parent.dependencies, requiresApproval: parent.requiresApproval ?? true,
-      approvalId: parent.approvalId, attempt: 0, maxAttempts: this.state.settings.maxAttempts,
+      approvalId, attempt: 0, maxAttempts: this.state.settings.maxAttempts,
       focus: parent.focus || 'Publicar e verificar o build novo', createdAt: now, updatedAt: now, reviewerId: parent.assigneeId,
     };
     this.state.tasks.push(child);

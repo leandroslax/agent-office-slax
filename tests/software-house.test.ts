@@ -372,6 +372,18 @@ describe('Software House operations', () => {
     expect(approval?.requestedBy).toBe('alex');
   });
 
+  it('does not run post-deploy validation before the deploy and routes the deploy to Felipe', async () => {
+    const project = await makeProject();
+    const internal = (service as unknown as { state: { projects: (Record<string, unknown> & { id: string })[] } }).state;
+    internal.projects.find((item) => item.id === project.id)!.url = 'https://test.slax.test';
+    const post = await makeTask('marina', 'bruno', project.id, { phase: 'postdeploy', title: 'Publicar e validar' });
+    const early = await makeTask('bruno', 'renata', project.id, { phase: 'postdeploy', title: 'Validar pós-deploy', parentId: post.id });
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: (TaskLike & { id: string; parentId?: string; phase?: string; assigneeId?: string })[] } }>().state;
+    expect(state.tasks.find((item) => item.id === early.id)?.status).toBe('cancelled');
+    expect(state.tasks.some((item) => item.parentId === post.id && item.phase === 'deploy' && item.assigneeId === 'felipe')).toBe(true);
+  });
+
   it('lets only Alex record the owner decision and audits it as owner', async () => {
     const project = await makeProject();
     const task = await makeTask('marina', 'bruno', project.id, { title: 'Publicar serviço' });

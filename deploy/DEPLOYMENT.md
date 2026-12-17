@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Sequência deploy → pós-deploy — 17/12/2026 (`.54`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.54`.
+- `ensureDeployBeforePostdeploy`: cancela filha de pós-deploy prematura e recria o deploy do Felipe; `ensureDeployRouting` só considera tarefas de fase `deploy` como caminho DevOps ativo.
+- **Validação:** 521 testes aprovados, 2 ignorados; imagem `.54` saudável.
+
 ## Especialista por fase e alerta de bloqueio — 17/12/2026 (`.53`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.53`.
