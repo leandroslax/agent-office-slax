@@ -1,7 +1,7 @@
 # AI Software House — relatório técnico de entrega e validação
 
 **Data:** 17/12/2026 (UTC)
-**Status geral:** fundação, operação, 3D e **validação real concluídos**; entrega geral ainda **não encerrada** por duas pendências de operação listadas abaixo.
+**Status geral:** AI Software House **entregue, publicada e validada**. A configuração `c213979` do runner foi aplicada. A única pendência externa é a publicação do projeto Service Desk SLAX, que depende de aprovação do proprietário.
 
 ## 1. Resumo
 
@@ -118,10 +118,9 @@ Backups: `/opt/agent-office-3d/backups/software-house-pre-20261217` e `/opt/agen
 
 ## 7. Pendências reais (não considerar a entrega encerrada)
 
-1. **Configuração `c213979` do runner:** prompts de handoff/base prompt e `softwarehouse_*: deny` global para os agentes legados. Está preparada no código/instalador, mas não foi aplicada porque o Linus mantém sessão ativa em `servide-desk`; o instalador aguarda janela ociosa.
-2. **Service Desk SLAX** (projeto separado `servicedesk-slax`): backend/frontend em fila; a publicação aguarda aprovação do proprietário; há um comando amplo pendente (`node server.js` + `pkill -f "node server.js"`) que não foi aprovado automaticamente por poder atingir outros processos.
-3. **Worktrees/isolamento de edição** por tarefa: evolução futura; hoje os agentes compartilham o diretório do projeto.
-4. **3D por departamentos** foi substituído por decisão do proprietário por **10 presenciais + 13 home office**, sem salas/ala departamental.
+1. **Service Desk SLAX** (projeto separado `servicedesk-slax`): backend/frontend em fila; a publicação aguarda aprovação do proprietário; há um comando amplo pendente (`node server.js` + `pkill -f "node server.js"`) que não foi aprovado automaticamente por poder atingir outros processos.
+2. **Worktrees/isolamento de edição** por tarefa: evolução futura; hoje os agentes compartilham o diretório do projeto.
+3. **3D por departamentos** foi substituído por decisão do proprietário por **10 presenciais + 13 home office**, sem salas/ala departamental.
 
 ## 8. Limitações conhecidas
 
@@ -135,4 +134,8 @@ Backups: `/opt/agent-office-3d/backups/software-house-pre-20261217` e `/opt/agen
 
 A AI Software House está implementada, publicada e **validada com um projeto real**. O proprietário já pode consultar status, pedir mudanças, aprovar/negar permissões, acompanhar tarefas e conversar com Alex.
 
-A entrega **não está globalmente encerrada** enquanto a configuração `c213979` do runner e as decisões do Service Desk SLAX não forem concluídas.
+A AI Software House está entregue e validada. O projeto Service Desk SLAX, adicional ao escopo da empresa, aguarda a decisão de publicação do proprietário; o comando amplo com `pkill` foi rejeitado por segurança.
+
+## 10. Configuração do runner aplicada
+
+Em 17/12/2026 02:5x UTC, na janela ociosa (0 sessões ativas, 0 pendências, 0 tarefas), o instalador seguro aplicou `c213979`: 30 agentes (23 da empresa + 6 legados + Alex), `softwarehouse_*: deny` global, permissões individuais dos 23 com `allow`, 13 prompts de home office, MCP `softwarehouse` conectado e 35 agentes reportados pelo runner. O backup/rollback permanece em `/opt/agent-office-3d/backups/software-house-pre-20261217`.
