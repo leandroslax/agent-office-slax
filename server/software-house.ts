@@ -517,7 +517,9 @@ export class SoftwareHouse {
     candidates.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.createdAt - b.createdAt);
     for (const task of candidates) {
       if (this.state.tasks.filter((item) => item.status === 'in_progress').length >= this.state.settings.maxConcurrent) break;
-      const assigned = this.state.tasks.filter((item) => item.assigneeId === task.assigneeId && ['in_progress', 'waiting', 'review'].includes(item.status));
+      // Waiting for approval/dependencies or awaiting review does not occupy the agent.
+      // Only a task actually running (in_progress) blocks another ready task for the same agent.
+      const assigned = this.state.tasks.filter((item) => item.assigneeId === task.assigneeId && item.status === 'in_progress');
       if (assigned.some((item) => item.id !== task.id)) continue;
       const status = await this.agentStatus(task.assigneeId);
       if (status !== 'idle') continue;

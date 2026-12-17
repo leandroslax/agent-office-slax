@@ -233,6 +233,17 @@ describe('Software House operations', () => {
     expect(prompts.some((prompt) => prompt.text.includes(String(child.id)))).toBe(true);
   });
 
+  it('does not let an unrelated waiting task block a ready task for the same specialist', async () => {
+    const project = await makeProject();
+    const deploy = await makeTask('marina', 'bruno', project.id, { phase: 'deploy', title: 'Deploy aguardando aprovação' });
+    const ready = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'Teste independente' });
+    const before = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string }[] } }>().state.tasks;
+    expect(before.find((task) => task.id === deploy.id)?.status).toBe('waiting');
+    await service.tick();
+    expect(prompts.some((prompt) => prompt.text.includes(String(ready.id)))).toBe(true);
+    expect(prompts.some((prompt) => prompt.text.includes(String(deploy.id)))).toBe(false);
+  });
+
   it('dispatches a manager task, nudges the reviewer when it enters review, and persists the result', async () => {
     const project = await makeProject();
     const task = await makeTask('alex', 'marina', project.id, { title: 'Coordenar entrega', phase: 'scope' });

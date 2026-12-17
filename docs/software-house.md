@@ -163,6 +163,7 @@ Fases canônicas:
   declaração do próprio especialista.
 - O gestor direto valida. Eficiência operacional: tarefas-filhas abertas mantêm a
   tarefa-mãe aguardando; quando todas terminam, o gestor é reacionado para revisar.
+- O scheduler considera um agente ocupado apenas por tarefa `in_progress`; tarefas `waiting` (aprovação/dependência) ou em `review` não bloqueiam outro trabalho pronto do mesmo especialista.
 
 ## 5. Governança e segurança
 
