@@ -435,6 +435,17 @@ describe('Software House operations', () => {
     expect(state.events.some((event) => event.type === 'task.owner_retry')).toBe(true);
   });
 
+  it('retries a blocked task using the owner configured attempt limit when it is higher', async () => {
+    const project = await makeProject();
+    const task = await makeTask('marina', 'bruno', project.id, { phase: 'test', title: 'QA com limite ampliado' });
+    const internal = (service as unknown as { state: { tasks: (TaskLike & { blockedReason?: string })[] } }).state.tasks.find((item) => item.id === task.id)!;
+    internal.status = 'blocked'; internal.attempt = 2; internal.maxAttempts = 2; internal.blockedReason = 'Tempo limite da tarefa excedido.';
+    expect((await owner('settings', { maxAttempts: 5 })).status).toBe(200);
+    expect((await owner(`tasks/${task.id}/retry`, {})).status).toBe(200);
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: TaskLike[] } }>().state;
+    expect(state.tasks.find((item) => item.id === task.id)?.maxAttempts).toBe(5);
+  });
+
   it('does not let an unrelated waiting task block a ready task for the same specialist', async () => {
     const project = await makeProject();
     const deploy = await makeTask('marina', 'bruno', project.id, { phase: 'deploy', title: 'Deploy aguardando aprovação' });

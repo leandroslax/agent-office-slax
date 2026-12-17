@@ -1,5 +1,11 @@
 # Agent Office 3D — EC2 + NVIDIA
 
+## Ampliar tentativas — 17/12/2026 (`.39`)
+
+- **Imagem:** `agent-office-3d:software-house-20261217.39`.
+- Seletor de Tentativas de 1 a 10; `resumeTask` usa `max(task.maxAttempts, task.attempt + 1, settings.maxAttempts)`.
+- **Validação:** 503 testes aprovados, 2 ignorados; imagem `.39` saudável.
+
 ## Retomar tarefa bloqueada — 17/12/2026 (`.38`)
 
 - **Imagem:** `agent-office-3d:software-house-20261217.38`.

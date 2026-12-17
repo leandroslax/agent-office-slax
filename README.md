@@ -78,6 +78,7 @@ This fork turns the office into a **virtual software company**. The original hoo
 - **Persistent permissions and Autonomous Mode:** the permission card offers Allow once, Always allow this operation, All authorized operations of this project, All authorized operations of the Software House, Allow everything (legacy full access) and Deny. Persistent grants live in `permissions.json` on the host, survive restarts/new sessions, and can be revoked in the dashboard. Autonomous Mode auto-answers only what is covered by a persistent grant; destructive/sensitive operations (sudo, rm -rf, credentials, external access, system directories) are never covered by broad project/Software House grants. Legacy full access remains a separate, explicit authorization, but it no longer covers destructive/sensitive operations except an authorized deploy task.
 - **Operational recovery:** exponential backoff (30s → 60s → 120s…, capped at 10 min), per-task checkpoint, resume in the same persistent session, recovery of interrupted tasks after restart, duplicate prevention, urgency/critical-path priority, adaptive concurrency (reduces on recent provider failures), redistribution to an available peer and handling of NVIDIA/OpenCode failures.
 - **Blocked-child escalation (`.26`):** when a child task is blocked (e.g. timeout after using all attempts), the system prompts the direct manager with the task, reason and options (reopen with checkpoint, split, cancel/recreate or redistribute) instead of leaving the whole chain parked. The owner can tune **Attempts** and **Timeout** in Software House → Resources; very large tasks should be split.
+- **More attempts (`.39`):** the Attempts selector goes from 1 to 10; resuming a blocked task sets its limit to the highest of task limit, attempt+1 and the configured value (previously it only added +1).
 - **Resume a blocked task (`.38`):** the owner can resume a blocked task in Software House → Tasks; it gains one extra attempt, leaves the block and unblocks its parent. The UI previously only offered abort.
 - **Owner decision applied to the review (`.37`):** approving “Validar entrega revisada” now concludes the review task (rejecting returns it to the assignee); the project reviewer, such as Alex, is included in the office team.
 - **Owner chat with the manager (`.36`):** the orchestrator no longer aborts the manager's review session when the review is paused awaiting the owner's decision, so Alex's chat replies no longer turn into “Aborted”.
@@ -108,8 +109,8 @@ Projects worked in this fork include **Service Desk SLAX**, **Site Legal** and *
 
 ### Current state
 
-- Release: `agent-office-3d:software-house-20261217.38` (`.22`).
-- `npm run check`: **502 passing tests, 2 skipped** at the `.38` baseline, including dedicated tests for orchestration, permissions/autonomous mode, recovery/backoff/checkpoint, minimum team, location/state filters, clickable indicators, delivery and deploy authorization.
+- Release: `agent-office-3d:software-house-20261217.39` (`.22`).
+- `npm run check`: **503 passing tests, 2 skipped** at the `.39` baseline, including dedicated tests for orchestration, permissions/autonomous mode, recovery/backoff/checkpoint, minimum team, location/state filters, clickable indicators, delivery and deploy authorization.
 - Known limits: the AI Software House needs the OpenCode/NVIDIA runner and host state; it is not a static browser demo. Deploy automation can be disabled by the owner; the deployment target must be registered per project. The fork is private.
 
 ## What's new in v0.2

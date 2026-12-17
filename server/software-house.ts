@@ -599,12 +599,13 @@ export class SoftwareHouse {
     const task = this.task(taskId);
     if (['done', 'cancelled'].includes(task.status)) throw new SHError(409, 'A tarefa já foi encerrada.');
     if (task.status !== 'blocked') throw new SHError(409, 'A tarefa não está bloqueada.');
-    if (task.attempt >= task.maxAttempts) task.maxAttempts = task.attempt + 1;
+    // The owner's configured default can raise the retry limit (never lower an existing one).
+    task.maxAttempts = Math.max(task.maxAttempts, task.attempt + 1, this.state.settings.maxAttempts);
     task.status = 'ready';
     delete task.blockedReason; delete task.lastError; delete task.retryAt; delete task.startedAt;
     delete task.reviewNudges; delete task.reviewNudgeAt; delete task.ownerReviewApprovalId;
     task.updatedAt = this.now();
-    this.event('task.owner_retry', `${task.title} retomada pelo proprietário (tentativa ${task.maxAttempts}).`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+    this.event('task.owner_retry', `${task.title} retomada pelo proprietário (limite de ${task.maxAttempts} tentativas).`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
     this.save(); this.requestTick();
     return task;
   }

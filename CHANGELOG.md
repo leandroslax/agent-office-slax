@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`.31`** Lounge TV + PS5, sofa console activity and controller pose.
 - **`.32`** Manager review loop bounded (3 cycles) and escalated; blocked parents with finished children recovered.
 - **`.33`** Stale busy sessions recovered; top-reviewer review is capped and escalates to the owner with an approval in Avisos; owner decisions are visible from the top bar.
+- **`.39`** Attempts selector 1–10; owner resume honors the configured attempt limit when higher than the task's current limit.
 - **`.38`** Owner “Resume task” for blocked tasks: clears the block, grants one extra attempt, reschedules and unblocks the parent.
 - **`.37`** Apply an approved owner review decision by concluding the task (rejection returns it to the assignee); include project reviewers in the on-site team.
 - **`.36`** Do not abort a reviewer's session when there are no eligible review tasks (owner decision pending); owner chat with Alex works instead of “Aborted”.
