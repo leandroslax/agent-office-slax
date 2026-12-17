@@ -205,6 +205,15 @@ describe('OpenCode integration in the UI', () => {
     await waitForText('Full access active');
   });
 
+  it('offers a direct Alex shortcut from a hidden Software House employee notice', async () => {
+    employeeSession = true;
+    let opened = false;
+    await render(<ChatPanel onClose={() => {}} onOpenAlex={() => { opened = true; }} />);
+    await waitForText('Perguntar ao Alex');
+    await act(async () => { button('Perguntar ao Alex').click(); });
+    expect(opened).toBe(true);
+  });
+
   it('shows an employee permission for individual approval without offering full access or chat', async () => {
     employeeSession = true;
     await render(<OfficeApprovals enabled />);

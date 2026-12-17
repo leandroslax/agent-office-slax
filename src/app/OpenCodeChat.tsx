@@ -21,12 +21,13 @@ interface Props {
   session: WorkSession;
   token?: string;
   onClose: () => void;
+  onOpenAlex?: () => void;
 }
 
 const field = 'w-full rounded-lg border border-ink-600 bg-ink-950 px-3 py-2 text-sm text-ink-100 outline-none placeholder:text-ink-400 focus:border-brand/70 disabled:opacity-50';
 const POLL_MS = 1500;
 
-export function OpenCodeChat({ agent, session, token, onClose }: Props) {
+export function OpenCodeChat({ agent, session, token, onClose, onOpenAlex }: Props) {
   const t = useT();
   const pt = useOfficeStore((s) => s.settings.locale === 'pt-BR');
   const [conversation, setConversation] = useState<WorkConversation | null>(null);
@@ -342,6 +343,12 @@ export function OpenCodeChat({ agent, session, token, onClose }: Props) {
         <p role="alert" className="border-t border-state-error/30 px-4 py-2 text-xs text-state-error">{errorMessage}</p>
       )}
 
+      {working && onOpenAlex && (
+        <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-brand-400/40 bg-brand-400/5 px-3 py-2 text-xs text-ink-300">
+          <span className="min-w-0 flex-1">{pt ? 'Enquanto este agente executa, peça status ou uma alteração ao Alex; ele consulta o quadro real e delega.' : 'While this agent is running, ask Alex for status or a change; Alex reads the real board and delegates.'}</span>
+          <button type="button" onClick={onOpenAlex} className="rounded-md bg-brand px-2.5 py-1.5 font-semibold text-ink-950">{pt ? 'Perguntar ao Alex' : 'Ask Alex'}</button>
+        </div>
+      )}
       <form onSubmit={(event) => { void send(event); }} className="border-t border-ink-700 p-3">
         {blocked && <p className="mb-2 text-[11px] text-state-waiting">{t('chat.opencodeBlocked')}</p>}
         <textarea

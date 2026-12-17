@@ -21,7 +21,7 @@ const EMPTY: ChatMessage[] = [];
 /**
  * "Talk" entry point. OpenCode conversations remain in the side panel and target the selected agent.
  */
-export function ChatPanel({ onClose, onOpenSoftwareHouse }: { onClose: () => void; onOpenSoftwareHouse?: () => void }) {
+export function ChatPanel({ onClose, onOpenSoftwareHouse, onOpenAlex }: { onClose: () => void; onOpenSoftwareHouse?: () => void; onOpenAlex?: () => void }) {
   const chatKey = useOfficeStore((s) => s.chatKey);
   const agent = useOfficeStore((s) => (s.chatKey ? s.agents[s.chatKey] : undefined));
   const mode = useOfficeStore((s) => s.connection.mode);
@@ -45,16 +45,16 @@ export function ChatPanel({ onClose, onOpenSoftwareHouse }: { onClose: () => voi
   if (needsWorkbench) {
     if (workbench === undefined) return <ChatLoadingPanel agent={agent} onClose={onClose} />;
     if (workbenchSession?.employee) {
-      return <SoftwareHouseNotice agent={agent} onClose={onClose} onOpenSoftwareHouse={onOpenSoftwareHouse} />;
+      return <SoftwareHouseNotice agent={agent} onClose={onClose} onOpenSoftwareHouse={onOpenSoftwareHouse} onOpenAlex={onOpenAlex} />;
     }
     if (workbenchSession) {
-      return <OpenCodeChat key={agent.key} agent={agent} session={workbenchSession} token={workbench?.token} onClose={onClose} />;
+      return <OpenCodeChat key={agent.key} agent={agent} session={workbenchSession} token={workbench?.token} onClose={onClose} onOpenAlex={onOpenAlex} />;
     }
   }
   return <ObservationChatPanel onClose={onClose} />;
 }
 
-function SoftwareHouseNotice({ agent, onClose, onOpenSoftwareHouse }: { agent: AgentSnapshot; onClose: () => void; onOpenSoftwareHouse?: () => void }) {
+function SoftwareHouseNotice({ agent, onClose, onOpenSoftwareHouse, onOpenAlex }: { agent: AgentSnapshot; onClose: () => void; onOpenSoftwareHouse?: () => void; onOpenAlex?: () => void }) {
   const t = useT();
   return (
     <aside
@@ -77,6 +77,7 @@ function SoftwareHouseNotice({ agent, onClose, onOpenSoftwareHouse }: { agent: A
       <div className="space-y-3 p-4 text-sm text-ink-300">
         <p>Este agente faz parte da AI Software House e recebe trabalho pelo quadro de tarefas, reportando ao seu gestor direto.</p>
         <p>O canal oficial do proprietário com a empresa é o chat com Alex. O histórico de execução, as tarefas e as decisões ficam no painel Software House.</p>
+        {onOpenAlex && <button type="button" onClick={onOpenAlex} className="rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-ink-950">Perguntar ao Alex</button>}
         {onOpenSoftwareHouse && <button type="button" onClick={onOpenSoftwareHouse} className="rounded-lg border border-brand-400/50 bg-brand-400/10 px-3 py-2 text-xs font-semibold text-brand-200">Abrir Software House</button>}
       </div>
     </aside>
