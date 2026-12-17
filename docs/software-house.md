@@ -174,7 +174,7 @@ Fases canônicas:
 - Publicação, ações destrutivas e alteração de ambientes externos exigem:
   aprovação no quadro + permissão OpenCode quando aplicável.
 - Toda alteração de tarefa, aprovação, decisão e evidência gera evento de auditoria.
-- As permissões do OpenCode das sessões ocultas dos 23 aparecem no cartão de aprovação do proprietário (Allow/Deny); o chat continua oculto e não é oferecido full access. O estado real `waiting` é preservado no 3D enquanto a permissão está pendente.
+- As permissões do OpenCode das sessões ocultas dos 23 aparecem no cartão de aprovação do proprietário (Allow/Deny); o chat continua oculto e não é oferecido full access. O estado real `waiting` é preservado no 3D enquanto a permissão está pendente. A consulta de aprovações sempre inclui as sessões dos 23 (com cache por projeto), mesmo quando o estado da tarefa é `testing`/`working`.
 - O proprietário pode interromper tarefas (abortar a sessão) e pausar o despacho.
 - O botão **Perguntar ao Alex** fica no topo do Agent Office e também aparece no aviso de qualquer worker e enquanto um agente está executando; ele abre o canal oficial do proprietário para consultar status ou pedir mudanças. O chat direto dos 22 funcionários continua desativado por desenho; Alex consulta o quadro real e delega via tarefas. Evidência: `docs/evidence/ask-alex-owner-channel.png`.
 - Acesso à dashboard continua protegido pelo Basic Auth do Nginx; mutações exigem

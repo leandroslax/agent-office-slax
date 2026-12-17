@@ -395,19 +395,30 @@ export class Workbench {
       if (agent.provider === 'opencode' && agent.state === 'waiting') waiting.add(agent.sessionId);
     }
     const sessions: WorkApprovalSession[] = [];
+    const requests = new Map<string, Promise<[WorkPermission[], WorkQuestion[]]>>();
+    const loadRequests = (project: string) => {
+      let value = requests.get(project);
+      if (!value) {
+        value = Promise.all([
+          this.api<WorkPermission[]>('/permission', project),
+          this.api<WorkQuestion[]>('/question', project),
+        ]) as Promise<[WorkPermission[], WorkQuestion[]]>;
+        requests.set(project, value);
+      }
+      return value;
+    };
     for (const session of this.registry.sessions) {
       const waitingRoot = waiting.has(session.id);
-      if (!session.fullAccess && !waitingRoot) continue;
+      // Hidden Software House employees are always checked: their task state (planning/
+      // testing/working) is not the OpenCode waiting state and must not hide an owner approval.
+      if (!session.fullAccess && !waitingRoot && !session.employee) continue;
       if (session.fullAccess && !waitingRoot) {
         // Nothing is blocked, but the main screen still needs to show/revoke the full-access warning.
         sessions.push({ session, permissions: [], questions: [] });
         continue;
       }
       try {
-        const [permissions, questions] = await Promise.all([
-          this.api<WorkPermission[]>('/permission', session.project),
-          this.api<WorkQuestion[]>('/question', session.project),
-        ]);
+        const [permissions, questions] = await loadRequests(session.project);
         const ownedPermissions = (await this.ownedRequests(Array.isArray(permissions) ? permissions : [], session)).map(p => this.publicPermission(p));
         const ownedQuestions = await this.ownedRequests(Array.isArray(questions) ? questions : [], session);
         if (session.fullAccess || ownedPermissions.length || ownedQuestions.length) {

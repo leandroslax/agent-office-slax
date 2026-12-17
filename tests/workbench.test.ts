@@ -404,6 +404,15 @@ describe('real OpenCode workbench gateway', () => {
     expect((await request(`/sessions/${marina.id}/access`, { enabled: true })).status).toBe(403);
   });
 
+  it('surfaces employee permissions even when the task state masks the OpenCode waiting state', async () => {
+    const thiago = await work.ensureEmployeeSession('thiago');
+    permissions = [{ id: 'perm_thiago', sessionID: thiago.id, permission: 'bash', patterns: ['ls -la'] }];
+    // No permission.asked event on purpose: the task board may hold the employee in testing.
+    const approval = await request('/approvals');
+    const sessions = approval.json<{ sessions: { session: { id: string; employee?: boolean }; permissions: { id: string }[] }[] }>().sessions;
+    expect(sessions.find((item) => item.session.id === thiago.id)?.permissions.map((item) => item.id)).toEqual(['perm_thiago']);
+  });
+
   it('does not count company employees against the owner work-chat limit but still blocks two user turns', async () => {
     const alex = await work.ensureEmployeeSession('alex');
     const first = await work.ensureEmployeeSession('marina');
