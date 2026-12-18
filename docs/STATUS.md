@@ -14,6 +14,7 @@
 
 ## Último caso de uso (snapshot)
 
+- **`media-slax` (em andamento):** ficou parado porque a tarefa de Nginx dependia de um deploy cancelado. A `.67` passou a liberar dependências canceladas; a `.68` alinhou automaticamente título/brief/tarefas de `media.islax.com.br` para a URL oficial `https://media.slax.com.br` e reenfileirou a tarefa com o prompt corrigido; a `.69` aceitou cancelamento com motivo na mesma chamada, normalizou a tarefa antiga substituída por 4 tarefas granulares e retirou o pedido obsoleto de decisão do proprietário. Nenhum ajuste manual foi feito no projeto: tudo foi executado pela automação do Agent Office.
 - Projeto **`arkanoid-test`** — “Arkanoid de Teste — https://test.slax.com.br” — **CONCLUÍDO**, com entrega registrada, deploy verificado e **0 tarefas abertas**.
 - O jogo está servido em **https://test.slax.com.br**; HTTPS Let's Encrypt válido (até 17/03/2027). O logo e o card Open Graph foram publicados.
 - O loop pós-deploy (`.58`) e o bloqueio de auto-closeout por deploy cancelado (`.59`) foram corrigidos; o projeto saiu de `active` e foi entregue automaticamente. Atraso total registrado: ~1h50min.
