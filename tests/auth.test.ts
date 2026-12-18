@@ -29,6 +29,12 @@ describe('Office owner login', () => {
     expect((await fetch(`${url}/api/state`, { headers: { cookie } })).status).toBe(401);
   });
 
+  it('lets only the Software House MCP handler validate its own token', async () => {
+    const mcp = await fetch(`${server.url}/api/software-house/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-office-software-house': 'invalid' }, body: JSON.stringify({ tool: 'get_state', args: {} }) });
+    expect(mcp.status).not.toBe(401);
+    expect((await fetch(`${server.url}/api/software-house`, { method: 'GET' })).status).toBe(401);
+  });
+
   it('still lets local agents use the per-run chat token', async () => {
     const login = await fetch(`${server.url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'leandro', password: 'test-password-123456' }) });
     const cookie = (login.headers.get('set-cookie') || '').split(';')[0];

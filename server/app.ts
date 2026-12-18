@@ -364,7 +364,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
       sendError(res, 404, 'not_found');
       return;
     }
-    if (auth?.enabled && !auth.isPublic(pathname) && !auth.hasSession(req) && !auth.hasChatToken(req, chatToken) && !pathname.startsWith('/api/events/')) {
+    if (auth?.enabled && !auth.isPublic(pathname) && !pathname.startsWith('/api/events/') && pathname !== '/api/software-house/mcp' && !auth.hasSession(req) && !auth.hasChatToken(req, chatToken)) {
       sendError(res, 401, 'unauthorized');
       return;
     }

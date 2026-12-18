@@ -1,6 +1,6 @@
 # Arquitetura dos 23 agentes — fluxo, autonomia e camadas
 
-> **Estado atual:** imagem `.63`, 517 testes, Modo Autônomo ativo. Catálogo detalhado dos 23: [AGENTES.md](AGENTES.md); estado corrente: [STATUS.md](STATUS.md).
+> **Estado atual:** imagem `.63`, 518 testes, Modo Autônomo ativo. Catálogo detalhado dos 23: [AGENTES.md](AGENTES.md); estado corrente: [STATUS.md](STATUS.md).
 
 ## Camadas
 
@@ -63,6 +63,6 @@ Garantias do orquestrador:
 
 ## Validação
 
-`npm run check` → **517 testes aprovados, 2 ignorados** (typecheck, lint, build). Cobertura em `tests/software-house.test.ts` (fluxo, fases, deploy, duplicatas, entrega, publicação), `tests/workbench.test.ts` (fullAccess, autonomia, perguntas, permissões sensíveis), `src/app/agentDecisions.test.ts`, `src/app/office-integration.test.tsx`, `src/app/workContext.test.ts`.
+`npm run check` → **518 testes aprovados, 2 ignorados** (typecheck, lint, build). Cobertura em `tests/software-house.test.ts` (fluxo, fases, deploy, duplicatas, entrega, publicação), `tests/workbench.test.ts` (fullAccess, autonomia, perguntas, permissões sensíveis), `src/app/agentDecisions.test.ts`, `src/app/office-integration.test.tsx`, `src/app/workContext.test.ts`.
 
 Guias operacionais: [OPERATIONS.md](OPERATIONS.md), [DEPLOYMENT](../deploy/DEPLOYMENT.md), [STATUS](STATUS.md), [AGENTES](AGENTES.md).
