@@ -436,8 +436,21 @@ export class SoftwareHouse {
     return this.state.tasks.filter((task) => task.parentId === taskId);
   }
 
+  /**
+   * A dependency is terminal when it was delivered OR explicitly cancelled. A cancelled
+   * dependency can never become done, so treating it as pending parked the dependent,
+   * its parent and the whole project forever (e.g. a manager cancels a blocked task
+   * after splitting the work into smaller children, but the next task still lists it).
+   * The UI already excluded cancelled dependencies from waiting lists; this makes the
+   * dispatcher follow the same rule so the chain self-heals on the next tick.
+   */
+  private dependencyReady(id: string) {
+    const status = this.state.tasks.find((item) => item.id === id)?.status;
+    return status === 'done' || status === 'cancelled';
+  }
+
   private dependenciesDone(task: SHTask) {
-    return task.dependencies.every((id) => this.state.tasks.find((item) => item.id === id)?.status === 'done');
+    return task.dependencies.every((id) => this.dependencyReady(id));
   }
 
   /** Nearest approval on this task or an ancestor (a publication approval covers its sub-tasks). */
@@ -914,6 +927,10 @@ export class SoftwareHouse {
       if (children.some((child) => !['done', 'cancelled'].includes(child.status))) continue;
       task.status = 'ready'; delete task.blockedReason; task.updatedAt = now;
       this.event('task.ready', `${task.id} pronta para execução.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+      const cancelled = task.dependencies.filter((id) => this.task(id)?.status === 'cancelled');
+      if (cancelled.length) {
+        this.event('task.dependency_released', `${task.id} liberada: dependência cancelada (${cancelled.join(', ')}) não bloqueia mais a execução.`, { agentId: task.assigneeId, projectId: task.projectId, taskId: task.id });
+      }
     }
   }
 
@@ -1275,7 +1292,7 @@ export class SoftwareHouse {
     if (!target) return;
     const now = this.now();
     const childId = this.newId('tsk');
-    const depsDone = (parent.dependencies || []).every((id) => this.task(id)?.status === 'done');
+    const depsDone = (parent.dependencies || []).every((id) => this.dependencyReady(id));
     const child: SHTask = {
       id: childId, projectId: parent.projectId, parentId: parent.id, title: parent.title,
       description: `Execução ${target.name} (${target.role}); tarefa-mãe ${parent.id} (${parent.title}).\n${parent.description}`,
@@ -1459,7 +1476,11 @@ export class SoftwareHouse {
       acceptance,
       ``,
       ...(task.focus ? [`## Foco desta execução`, task.focus, ``] : []),
-      ...(dependencies.length ? [`## Dependências concluídas`, ...dependencies.map((item) => `- ${item.id}: ${item.title} (${item.status})`), ``] : []),
+      ...(dependencies.length ? [
+        dependencies.some((item) => item.status === 'cancelled') ? `## Dependências` : `## Dependências concluídas`,
+        ...dependencies.map((item) => `- ${item.id}: ${item.title} (${item.status}${item.status === 'cancelled' ? ' — cancelada; não bloqueia a execução; registre no resultado se parte do escopo ficou descoberta' : ''})`),
+        ``,
+      ] : []),
       ...(task.parentId ? [`Tarefa-mãe: ${task.parentId}.`, ``] : []),
       ...(children.length ? [`## Tarefas-filhas`, ...children.map((item) => `- ${item.id}: ${item.title} (${item.status})`), ``] : []),
       ...(task.reviewNote ? [`## Revisão anterior`, task.reviewNote, `Corrija o que foi apontado antes de concluir.`, ``] : []),
@@ -1648,7 +1669,7 @@ export class SoftwareHouse {
         const approval = requiresApproval ? (inherited || this.createApproval(actor.id, project.id, taskId, phase === 'deploy' ? 'Publicação em ambiente autorizado' : 'Operação crítica', title)) : undefined;
         const approvalRecord = approval ? this.state.approvals.find((item) => item.id === approval.id) : undefined;
         if (approval && phase === 'deploy' && this.state.settings.autoDeploy && approvalRecord?.status === 'pending') this.decideApproval(approval.id, 'approved', 'Aprovação automática: autorização permanente do proprietário para publicação (deploy automático).');
-        const dependenciesReady = dependencies.every((id) => this.task(id).status === 'done');
+        const dependenciesReady = dependencies.every((id) => this.dependencyReady(id));
         const task: SHTask = {
           id: taskId, projectId: project.id, ...(parent ? { parentId: parent.id } : {}), title, description: str(args.description, 8000), phase,
           assigneeId, createdBy: actor.id, status: requestBacklog ? 'backlog' : requiresApproval || !dependenciesReady ? 'waiting' : 'ready',

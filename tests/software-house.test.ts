@@ -853,6 +853,25 @@ describe('Software House operations', () => {
     expect((blocked as { blockedReason?: string }).blockedReason).toContain('Substituída');
   });
 
+  it('releases a dependent task when its dependency was cancelled instead of parking the chain', async () => {
+    const project = await makeProject();
+    const plan = await makeTask('alex', 'marina', project.id, { title: 'Planejar stack', phase: 'backlog' });
+    const eng = await makeTask('marina', 'rafael', project.id, { title: 'Engenharia', parentId: plan.id });
+    const prep = await makeTask('rafael', 'lucas', project.id, { title: 'Preparar stack', parentId: eng.id });
+    const dependent = await makeTask('rafael', 'gabriel', project.id, { title: 'Publicar stack', parentId: eng.id, dependencies: [prep.id] });
+    expect(dependent.status).toBe('waiting');
+    // The manager cancels a blocked predecessor after splitting the work into smaller
+    // children, but the next task still lists it as a dependency.
+    expect((await mcp('update_task', { agent: 'rafael', taskId: prep.id, status: 'cancelled' })).status).toBe(200);
+    for (const agentId of ['alex', 'marina', 'rafael', 'lucas', 'gabriel']) idle(agentId);
+    prompts = [];
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string }[]; events: { type: string; taskId?: string }[] } }>().state;
+    expect(['ready', 'in_progress']).toContain(state.tasks.find((task) => task.id === dependent.id)?.status);
+    expect(state.events.some((event) => event.type === 'task.dependency_released' && event.taskId === dependent.id)).toBe(true);
+    expect(prompts.some((prompt) => prompt.text.includes(String(dependent.id)) && prompt.text.includes('cancelada; não bloqueia'))).toBe(true);
+  });
+
   it('stops the manager review loop and escalates a blocked manager to the next manager', async () => {
     const project = await makeProject();
     const root = await makeTask('alex', 'marina', project.id, { title: 'Planejamento da entrega', phase: 'scope' });

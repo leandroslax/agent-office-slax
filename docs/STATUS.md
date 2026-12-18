@@ -1,6 +1,6 @@
 # AI Software House — estado atual
 
-**Atualizado:** 17/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.66` · **Código:** `main` (`139742c` + correções `.58`–`.66`) · **Validação:** `npm run check` → **518 testes aprovados, 2 ignorados**
+**Atualizado:** 18/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.67` · **Código:** `main` (`139742c` + correções `.58`–`.67`) · **Validação:** `npm run check` → **519 testes aprovados, 2 ignorados**
 
 ## O que está no ar
 
@@ -23,6 +23,7 @@
 
 | Imagem | Entrega |
 | --- | --- |
+| `.67` | Auto-recuperação de dependências canceladas: uma dependência `cancelled` não prende mais a tarefa, o gestor ou o projeto; a tarefa dependente é liberada no próximo ciclo e o agente vê no prompt que a dependência foi cancelada. Corrige o `media-slax`, cuja tarefa de Nginx aguardava um deploy cancelado. |
 | `.66` | Corrige autenticação do MCP: só `/api/software-house/mcp` usa o token próprio `x-agent-office-software-house`; o gate de sessão do navegador/API continua. |
 | `.65` | Navegação inferior mobile (Escritório/Agentes/Empresa/Chat/Mais), painéis em tela cheia com safe-area, menu Mais com ações do desktop, quadro de tarefas empilhado no celular e avisos ajustados à tela. |
 | `.64` | Tema escuro opcional (Configurações/menu mobile), iluminação escura do 3D e superfícies adaptadas; login permanece claro. Os ajustes de entrada/sessão e o rebrand estão na `.63`. |

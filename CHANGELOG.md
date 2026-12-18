@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`.67`** Cancelled dependencies no longer park the chain: `dependencyReady()` now treats `done` and `cancelled` as terminal (the same rule the waiting-reason UI already used), so a task depending on a cancelled predecessor is promoted on the next tick instead of waiting forever. The task prompt shows cancelled dependencies as non-blocking and asks the executor to record any scope left uncovered. This fixes `media-slax`, where the Nginx task waited on a cancelled Docker Compose deploy task, blocking its parent, the project root and the remaining branches. Regression test added; suite now 519 passed / 2 skipped.
 - **`.58`** Stop the specialist-routing loop: after the phase-owner child is created (including after it is done/approved), the lead now reviews and closes the task instead of recreating the child. This allowed the `arkanoid-test` project to leave post-deploy and reach automatic delivery. Added a regression test (`tests/software-house.test.ts`), bringing the suite to 525 tests (527 after `.59`).
 - **`.58`** Sync the image pin in `compose.ec2.yaml` to `.58`, matching the reference deployment (previously `.21` while the host ran `.57`).
 - **`.59`** Auto-closeout now selects a completed deploy instead of the first deploy task in creation order; cancelled duplicate deploy attempts no longer block project completion. Regression test added.
