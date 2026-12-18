@@ -11,9 +11,12 @@
 
 ## Access
 
-Public entry: <https://office.slax.com.br>. The owner login uses user `leandro` and the owner secret already used by the Workbench, stored only on the host at `/home/ubuntu/.agent-office-3d/opencode-password` (never commit it). The old browser Basic Auth prompt was replaced by the in-app login/session. Optional extra accounts (for example a teammate) can be enabled from a host-only JSON file referenced by `OFFICE_UI_EXTRA_USERS_FILE`; each has its own password and shares the same single-tenant office data and permissions. Passwords are never stored in this repository.
+Public entry: <https://office.slax.com.br>. The owner login uses user `leandro` and the owner secret already used by the Workbench, stored only on the host at `/home/ubuntu/.agent-office-3d/opencode-password` (never commit it). The old browser Basic Auth prompt was replaced by the in-app login/session. Optional extra accounts (for example a teammate) can be enabled from a host-only JSON file referenced by `OFFICE_UI_EXTRA_USERS_FILE`; each has its own password and shares the same single-tenant office data and permissions.
 
-## Current state (audited 2026-12-17)
+- **Reference accounts:** the current environment has `leandro` (owner) and `raphael` (shared teammate); each has an independent password and sees/operates the same office. The additional password lives only on the host at `/home/ubuntu/.agent-office-3d/raphael-password`.
+- **Signing out:** desktop **Settings (gear) → Sair**; mobile **Mais → Sair**; also **Sair** in the top-bar menu at medium desktop widths. Logout clears the session cookie and the protected APIs return 401 again. Passwords are never stored in this repository.
+
+## Current state (updated 2026-12-18)
 
 - **Reference image:** `agent-office-3d:software-house-20261217.71`; code base `139742c` plus the `.58`–`.71` fixes.
 - **Tests:** `npm run check` → **525 passed, 2 skipped** (42 files; typecheck, lint, build).

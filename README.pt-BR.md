@@ -10,9 +10,12 @@ O **Slax AI Data Services** é um escritório 3D local-first para agentes de có
 
 ## Acesso
 
-Entrada pública: <https://office.slax.com.br>. O login do proprietário usa o usuário `leandro` e o segredo já usado pelo Workbench, guardado apenas no host em `/home/ubuntu/.agent-office-3d/opencode-password` (nunca commite). O prompt Basic Auth do navegador foi substituído pelo login/sessão do app. Contas adicionais opcionais (por exemplo, um colega) podem ser habilitadas por um JSON apenas no host referenciado por `OFFICE_UI_EXTRA_USERS_FILE`; cada uma tem senha própria e compartilha os mesmos dados e permissões do escritório single-tenant. Senhas nunca são gravadas neste repositório.
+Entrada pública: <https://office.slax.com.br>. O login do proprietário usa o usuário `leandro` e o segredo já usado pelo Workbench, guardado apenas no host em `/home/ubuntu/.agent-office-3d/opencode-password` (nunca commite). O prompt Basic Auth do navegador foi substituído pelo login/sessão do app. Contas adicionais opcionais (por exemplo, um colega) podem ser habilitadas por um JSON apenas no host referenciado por `OFFICE_UI_EXTRA_USERS_FILE`; cada uma tem senha própria e compartilha os mesmos dados e permissões do escritório single-tenant.
 
-## Estado atual (auditoria 17/12/2026)
+- **Contas de referência:** o ambiente atual tem `leandro` (proprietário) e `raphael` (colega com acesso compartilhado); cada um tem senha independente e vê/opera o mesmo escritório. A senha adicional fica apenas no host em `/home/ubuntu/.agent-office-3d/raphael-password`.
+- **Sair:** no desktop, **Configurações (engrenagem) → Sair**; no celular, **Mais → Sair**; também há **Sair** no menu superior em larguras intermediárias de desktop. O logout limpa o cookie de sessão e as APIs protegidas voltam a responder 401. Senhas nunca são gravadas neste repositório.
+
+## Estado atual (atualizado 18/12/2026)
 
 - **Imagem de referência:** `agent-office-3d:software-house-20261217.71`; base `139742c` + correções `.58`–`.71`.
 - **Testes:** `npm run check` → **525 aprovados, 2 ignorados** (42 arquivos; typecheck, lint, build).
