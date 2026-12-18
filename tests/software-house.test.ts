@@ -853,6 +853,35 @@ describe('Software House operations', () => {
     expect((blocked as { blockedReason?: string }).blockedReason).toContain('Substituída');
   });
 
+  it('accepts a cancellation reason and keeps it on the cancelled task', async () => {
+    const project = await makeProject();
+    const task = await makeTask('alex', 'marina', project.id, { title: 'Cancelar com motivo', phase: 'scope' });
+    expect((await mcp('update_task', { agent: 'alex', taskId: task.id, status: 'cancelled', blockedReason: 'Tarefa cancelada: substituída por tarefas menores.' })).status).toBe(200);
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string; blockedReason?: string }[] } }>().state;
+    const cancelled = state.tasks.find((item) => item.id === task.id);
+    expect(cancelled?.status).toBe('cancelled');
+    expect(cancelled?.blockedReason).toContain('substituída por tarefas menores');
+  });
+
+  it('cancels a blocked split task and withdraws its stale owner blocker', async () => {
+    const project = await makeProject();
+    const parent = await makeTask('alex', 'marina', project.id, { title: 'Coordenação da entrega', phase: 'scope' });
+    const oldTask = await makeTask('marina', 'rafael', project.id, { title: 'Infra vhost antiga', parentId: parent.id });
+    const replacement = await makeTask('marina', 'rafael', project.id, { title: 'Infra vhost granular', parentId: parent.id, phase: 'build' });
+    const internal = (service as unknown as { state: { tasks: (TaskLike & { status: string; blockedReason?: string })[]; approvals: { id: string; projectId?: string; taskId?: string; action: string; reason: string; requestedBy: string; status: string; at: number }[] } }).state;
+    const oldRow = internal.tasks.find((item) => item.id === oldTask.id)!;
+    oldRow.status = 'blocked';
+    oldRow.blockedReason = 'Tarefa cancelada por exceder tentativas (2/2). Substituída por tarefas granulares.';
+    internal.approvals.push({ id: 'apr_stale', projectId: project.id, taskId: oldTask.id, action: 'Ação do proprietário: DNS/vhost/SSL de https://test.slax.test', reason: 'Bloqueio externo', requestedBy: 'alex', status: 'pending', at: 1 });
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; status: string }[]; approvals: { id: string; status: string }[]; events: { type: string }[] } }>().state;
+    expect(state.tasks.find((item) => item.id === oldTask.id)?.status).toBe('cancelled');
+    expect(state.tasks.find((item) => item.id === replacement.id)?.status).not.toBe('cancelled');
+    expect(state.approvals.find((item) => item.id === 'apr_stale')?.status).toBe('withdrawn');
+    expect(state.events.some((event) => event.type === 'task.superseded')).toBe(true);
+    expect(state.events.some((event) => event.type === 'approval.withdrawn')).toBe(true);
+  });
+
   it('releases a dependent task when its dependency was cancelled instead of parking the chain', async () => {
     const project = await makeProject();
     const plan = await makeTask('alex', 'marina', project.id, { title: 'Planejar stack', phase: 'backlog' });

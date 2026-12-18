@@ -48,7 +48,7 @@ const lines = [];
 lines.push('# AI Software House — catálogo dos 23 agentes');
 lines.push('');
 lines.push('> **Gerado automaticamente** por `npm run software-house:agents` a partir de `shared/software-house.json`, de `SH_PHASES` e dos departamentos definidos em `shared/software-house.ts`. Não edite este arquivo manualmente.');
-lines.push('> **Estado de referência:** imagem `.68` · 521 testes · Modo Autônomo ativo. O estado corrente completo está em [STATUS.md](STATUS.md); a arquitetura em [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md).');
+lines.push('> **Estado de referência:** imagem `.69` · 523 testes · Modo Autônomo ativo. O estado corrente completo está em [STATUS.md](STATUS.md); a arquitetura em [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md).');
 lines.push('');
 lines.push('## Em uma frase');
 lines.push('');

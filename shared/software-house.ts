@@ -159,7 +159,7 @@ export interface SHTask {
 }
 
 export interface SHDecision { id: string; projectId?: string; taskId?: string; title: string; rationale: string; by: string; at: number; status: 'proposed' | 'accepted' | 'superseded'; }
-export interface SHApproval { id: string; projectId?: string; taskId?: string; action: string; reason: string; requestedBy: string; status: 'pending' | 'approved' | 'rejected'; decidedBy?: string; decidedAt?: number; note?: string; at: number; }
+export interface SHApproval { id: string; projectId?: string; taskId?: string; action: string; reason: string; requestedBy: string; status: 'pending' | 'approved' | 'rejected' | 'withdrawn'; decidedBy?: string; decidedAt?: number; note?: string; at: number; }
 export interface SHEvent { id: string; at: number; type: string; agentId?: string; projectId?: string; taskId?: string; message: string; data?: Record<string, unknown>; }
 export interface SHSessionRef { agentId: string; sessionId: string; hidden: boolean; createdAt: number; }
 

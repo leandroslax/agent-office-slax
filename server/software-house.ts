@@ -352,11 +352,28 @@ export class SoftwareHouse {
       const replacement = this.state.tasks.find((task) => task.id !== blocked.id && task.status === 'done'
         && task.projectId === blocked.projectId && task.assigneeId === blocked.assigneeId
         && baseTitle(task.title) === baseTitle(blocked.title));
-      if (!replacement) continue;
+      if (replacement) {
+        blocked.status = 'cancelled';
+        blocked.blockedReason = `Substituída pela tarefa concluída ${replacement.id} (${replacement.title}).`;
+        blocked.updatedAt = this.now();
+        this.event('task.superseded', `${blocked.id} foi cancelada porque a entrega foi concluída em ${replacement.id}.`, { agentId: blocked.assigneeId, projectId: blocked.projectId, taskId: blocked.id });
+        this.save();
+        continue;
+      }
+      // A manager that split the task often tried to cancel it with the reason in one call;
+      // older validation rejected that and left the task blocked, so the staged replacement
+      // could never release the parent. Honour the recorded split once newer siblings exist.
+      if (!/(Tarefa cancelada|Substituída por|Cancelar e dividir)/i.test(blocked.blockedReason || '')) continue;
+      if (this.childrenOf(blocked.id).some((child) => !['done', 'cancelled'].includes(child.status))) continue;
+      const blockedIndex = this.state.tasks.indexOf(blocked);
+      const split = this.state.tasks.filter((task, index) => index > blockedIndex && task.id !== blocked.id
+        && task.projectId === blocked.projectId && task.parentId === blocked.parentId && task.createdBy === blocked.createdBy
+        && task.createdAt >= blocked.createdAt && task.status !== 'cancelled' && baseTitle(task.title) !== baseTitle(blocked.title));
+      if (!split.length) continue;
       blocked.status = 'cancelled';
-      blocked.blockedReason = `Substituída pela tarefa concluída ${replacement.id} (${replacement.title}).`;
+      if (!/Tarefa cancelada/i.test(blocked.blockedReason || '')) blocked.blockedReason = `Tarefa cancelada: ${blocked.blockedReason || ''}`.trim();
       blocked.updatedAt = this.now();
-      this.event('task.superseded', `${blocked.id} foi cancelada porque a entrega foi concluída em ${replacement.id}.`, { agentId: blocked.assigneeId, projectId: blocked.projectId, taskId: blocked.id });
+      this.event('task.superseded', `${blocked.id} cancelada: o gestor a substituiu por ${split.length} tarefa(s) (${split.map((task) => task.id).join(', ')}).`, { agentId: blocked.assigneeId, projectId: blocked.projectId, taskId: blocked.id });
       this.save();
     }
   }
@@ -1405,15 +1422,30 @@ export class SoftwareHouse {
 
   /** External blockers (DNS, vhost, SSL) become an owner decision in Avisos + bubble. */
   private ensureOwnerBlockers(): void {
+    const external = /DNS|vhost|SSL|nginx|Let's Encrypt/i;
+    const now = this.now();
+    let changed = false;
+    // A blocker created for a task that has since been cancelled/superseded is no longer an
+    // owner decision. Withdraw it so the owner is not asked to resolve a dead request.
+    const activeBlocked = new Set(this.state.tasks.filter((task) => task.status === 'blocked' && external.test(task.blockedReason || '')).map((task) => task.id));
+    for (const approval of this.state.approvals.filter((item) => item.status === 'pending' && /^Ação do proprietário:/i.test(item.action))) {
+      if (approval.taskId && activeBlocked.has(approval.taskId)) continue;
+      approval.status = 'withdrawn'; approval.decidedBy = 'system'; approval.decidedAt = now;
+      approval.note = 'Retirada automática: o bloqueio externo não está mais ativo.';
+      this.event('approval.withdrawn', `${approval.action}: retirada automática (bloqueio não está mais ativo).`, { projectId: approval.projectId, taskId: approval.taskId, data: { approvalId: approval.id } });
+      changed = true;
+    }
     for (const project of this.state.projects.filter((item) => item.status === 'active')) {
-      const blocked = this.state.tasks.filter((item) => item.projectId === project.id && item.status === 'blocked' && /DNS|vhost|SSL|nginx|Let's Encrypt/i.test(item.blockedReason || ''));
+      const blocked = this.state.tasks.filter((item) => item.projectId === project.id && item.status === 'blocked' && external.test(item.blockedReason || ''));
       if (!blocked.length) continue;
       if (this.state.approvals.some((approval) => approval.projectId === project.id && approval.status === 'pending' && /^Ação do proprietário:/i.test(approval.action))) continue;
       const task = blocked[0];
       const approval = this.createApproval('alex', project.id, task.id, `Ação do proprietário: DNS/vhost/SSL de ${project.url || project.title}`, (task.blockedReason || '').slice(0, 600));
       this.event('task.owner_blocker', `Bloqueio externo em ${task.id} escalado ao proprietário (${approval.id}).`, { projectId: project.id, taskId: task.id });
       this.save();
+      changed = false;
     }
+    if (changed) this.save();
   }
 
   private inferProjectUrl(project: SHProject): void {
@@ -1794,7 +1826,7 @@ export class SoftwareHouse {
           if (next === 'ready') { delete task.blockedReason; delete task.lastError; delete task.retryAt; }
           if (next === 'in_progress') { task.startedAt = this.now(); delete task.retryAt; }
         }
-        if (args.blockedReason !== undefined) { if (task.status !== 'blocked') throw new SHError(400, 'Informe status blocked para registrar o motivo.'); task.blockedReason = str(args.blockedReason, 2000); }
+        if (args.blockedReason !== undefined) { if (!['blocked', 'cancelled'].includes(task.status)) throw new SHError(400, 'Informe status blocked ou cancelled para registrar o motivo.'); task.blockedReason = str(args.blockedReason, 2000); }
         if (args.focus !== undefined) task.focus = str(args.focus, 2000);
         if (args.checkpoint !== undefined) task.checkpoint = str(args.checkpoint, 8000) || undefined;
         if (args.progress !== undefined) {
