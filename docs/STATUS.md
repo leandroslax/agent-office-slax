@@ -1,6 +1,6 @@
 # AI Software House — estado atual
 
-**Atualizado:** 18/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.67` · **Código:** `main` (`139742c` + correções `.58`–`.67`) · **Validação:** `npm run check` → **519 testes aprovados, 2 ignorados**
+**Atualizado:** 18/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.68` · **Código:** `main` (`139742c` + correções `.58`–`.68`) · **Validação:** `npm run check` → **521 testes aprovados, 2 ignorados**
 
 ## O que está no ar
 
@@ -23,6 +23,7 @@
 
 | Imagem | Entrega |
 | --- | --- |
+| `.68` | Alinha automaticamente título/brief do projeto e tarefas a domínios que são erro de digitação da URL oficial (ex.: `media.islax.com.br` → `media.slax.com.br`), reenfileira uma tarefa em execução/blocked uma vez com o prompt corrigido e mostra a URL oficial em todo prompt de tarefa. Corrige o rumo do `media-slax` sem editar nada manualmente. |
 | `.67` | Auto-recuperação de dependências canceladas: uma dependência `cancelled` não prende mais a tarefa, o gestor ou o projeto; a tarefa dependente é liberada no próximo ciclo e o agente vê no prompt que a dependência foi cancelada. Corrige o `media-slax`, cuja tarefa de Nginx aguardava um deploy cancelado. |
 | `.66` | Corrige autenticação do MCP: só `/api/software-house/mcp` usa o token próprio `x-agent-office-software-house`; o gate de sessão do navegador/API continua. |
 | `.65` | Navegação inferior mobile (Escritório/Agentes/Empresa/Chat/Mais), painéis em tela cheia com safe-area, menu Mais com ações do desktop, quadro de tarefas empilhado no celular e avisos ajustados à tela. |

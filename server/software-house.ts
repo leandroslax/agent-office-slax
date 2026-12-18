@@ -437,6 +437,98 @@ export class SoftwareHouse {
   }
 
   /**
+   * When the project's official URL is corrected (or the brief had a typo), task titles
+   * and descriptions can still carry the old hostname. Agents follow their task text, so
+   * the wrong hostname blocks DNS/SSL even though project.url is right. Align any task
+   * hostname that is a close typo of the official one, mark the task once, and requeue a
+   * running/blocked task so its next prompt carries the corrected instruction. External
+   * or unrelated hosts (repo, sibling product, CDN) are left untouched.
+   */
+  private async reconcileProjectUrlDrift(): Promise<void> {
+    const now = this.now();
+    let changed = false;
+    for (const project of this.state.projects.filter((item) => item.status === 'active' && item.url)) {
+      let officialHost: string;
+      try { officialHost = new URL(project.url!).hostname.toLowerCase().replace(/^www\./, ''); } catch { continue; }
+      const staleHosts = (texts: string[]) => {
+        const stale = new Set<string>();
+        for (const text of texts) {
+          for (const host of text.match(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b/gi) || []) {
+            if (this.similarProjectHost(host, officialHost)) stale.add(host.toLowerCase());
+          }
+        }
+        return stale;
+      };
+      const replaceHosts = (text: string, stale: Set<string>) => [...stale].reduce((out, host) =>
+        out.replace(new RegExp(host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), officialHost), text);
+      // The title/brief are project inputs too; agents read them in the prompt and in get_state.
+      const projectStale = staleHosts([project.title, project.brief, project.notes || '']);
+      if (projectStale.size) {
+        project.title = replaceHosts(project.title, projectStale);
+        project.brief = replaceHosts(project.brief, projectStale);
+        if (project.notes) project.notes = replaceHosts(project.notes, projectStale);
+        project.deliverables = (project.deliverables || []).map((item) => replaceHosts(item, projectStale));
+        project.updatedAt = now;
+        this.event('project.url_aligned', `Projeto ${project.title} alinhado à URL oficial ${project.url} (${[...projectStale].join(', ')} → ${officialHost}).`, { projectId: project.id });
+        changed = true;
+      }
+      for (const task of this.state.tasks.filter((item) => item.projectId === project.id && !['done', 'cancelled'].includes(item.status) && !item.urlCorrectedAt)) {
+        const stale = staleHosts([task.title, task.description, ...(task.acceptance || []), task.focus || '']);
+        if (!stale.size) continue;
+        const replace = (text: string) => replaceHosts(text, stale);
+        task.title = replace(task.title);
+        task.description = replace(task.description);
+        task.acceptance = (task.acceptance || []).map(replace);
+        if (task.focus) task.focus = replace(task.focus);
+        task.focus = [task.focus, `Correção automática de URL: ${[...stale].join(', ')} → ${officialHost}. Publique e valide em ${project.url}; se houver vhost, certificado ou arquivo da tentativa anterior no domínio antigo, não o reutilize.`]
+          .filter(Boolean).join('\n');
+        task.urlCorrectedAt = now;
+        const openChildren = this.childrenOf(task.id).some((child) => !['done', 'cancelled'].includes(child.status));
+        const running = task.status === 'in_progress';
+        const blocked = task.status === 'blocked';
+        if ((running || blocked) && !openChildren) {
+          if (running) {
+            const session = this.options.workbench.findEmployeeSession(task.assigneeId);
+            if (session) { try { await this.options.workbench.abortEmployee(session.id); } catch { /* already idle */ } }
+            this.statusCache.delete(task.assigneeId);
+          }
+          task.status = 'ready'; task.attempt = 0;
+          delete task.startedAt; delete task.sessionId; delete task.retryAt; delete task.blockedReason; delete task.lastError;
+        }
+        task.updatedAt = now;
+        this.event('task.url_corrected', `${task.id} alinhada à URL oficial ${project.url} (${[...stale].join(', ')} → ${officialHost}); ${running && !openChildren ? 'turno interrompido e tarefa reenfileirada' : blocked && !openChildren ? 'tarefa reaberta' : 'tarefa atualizada'}.`, { agentId: task.assigneeId, projectId: project.id, taskId: task.id });
+        changed = true;
+      }
+    }
+    if (changed) { this.save(); this.requestTick(); }
+  }
+
+  private similarProjectHost(host: string, official: string): boolean {
+    const norm = (value: string) => value.toLowerCase().replace(/^www\./, '');
+    const a = norm(host), b = norm(official);
+    if (!a || !b || a === b) return false;
+    const left = a.split('.'), right = b.split('.');
+    if (left.length !== right.length || left[0] !== right[0]) return false;
+    if (left.slice(-2).join('.') !== right.slice(-2).join('.')) return false;
+    if (Math.abs(a.length - b.length) > 2) return false;
+    return this.editDistance(a, b) <= 2;
+  }
+
+  private editDistance(a: string, b: string): number {
+    const row = Array.from({ length: b.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= a.length; i += 1) {
+      let previous = row[0];
+      row[0] = i;
+      for (let j = 1; j <= b.length; j += 1) {
+        const current = row[j];
+        row[j] = Math.min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1));
+        previous = current;
+      }
+    }
+    return row[b.length];
+  }
+
+  /**
    * A dependency is terminal when it was delivered OR explicitly cancelled. A cancelled
    * dependency can never become done, so treating it as pending parked the dependent,
    * its parent and the whole project forever (e.g. a manager cancels a blocked task
@@ -827,6 +919,7 @@ export class SoftwareHouse {
       if (!this.state.settings.pauseDispatch) {
         this.resolveSupersededBlockedChildren();
         this.recoverStuckManagerReviews();
+        await this.reconcileProjectUrlDrift();
         this.transitionWaiting();
         await this.escalateBlockedChildren();
         this.reconcileOwnerReviewDecisions();
@@ -1466,6 +1559,7 @@ export class SoftwareHouse {
       `# Tarefa ${task.id} — ${task.title}`,
       `Agente: ${agent.name} (${agent.id}) — ${agent.role}. Gestor direto: ${manager ? `${manager.name} (${manager.id})` : 'CEO'}.`,
       `Projeto: ${project?.title || task.projectId} (${project?.id || task.projectId}). Caminho: ${project?.path || 'não informado'}.`,
+      ...(project?.url ? [`URL oficial do projeto: ${project.url}. Use esta URL como destino de publicação e validação; se a descrição ou o título citarem outro domínio, esta URL prevalece — registre a divergência no resultado.`] : []),
       `Fase: ${SH_PHASE_LABEL[task.phase]}. Prioridade: ${SH_PRIORITY_LABEL[task.priority]}. Status: ${SH_STATUS_LABEL[task.status]}.`,
       `Autorização permanente: acesso total ao workspace/host (inclusive /etc/nginx, sudo, DNS/vhost/SSL e deploy). Não peça permissão técnica; execute e registre. O sistema autoaprova permissões e responde perguntas técnicas; só registre decisão de negócio irreversível/fora do escopo.`,
       ``,

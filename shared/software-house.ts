@@ -154,6 +154,8 @@ export interface SHTask {
   attempt: number; maxAttempts: number; createdAt: number; updatedAt: number; startedAt?: number; completedAt?: number;
   result?: string; evidence?: SHEvidence; reviewerId?: string; reviewedAt?: number; reviewNote?: string;
   sessionId?: string; dispatchMessageId?: string; lastError?: string; retryAt?: number; reviewNudgeAt?: number; reviewNudges?: number; ownerReviewApprovalId?: string; progress?: number;
+  /** Set once when task text was auto-aligned to the project's official URL. */
+  urlCorrectedAt?: number;
 }
 
 export interface SHDecision { id: string; projectId?: string; taskId?: string; title: string; rationale: string; by: string; at: number; status: 'proposed' | 'accepted' | 'superseded'; }

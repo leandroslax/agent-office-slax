@@ -872,6 +872,50 @@ describe('Software House operations', () => {
     expect(prompts.some((prompt) => prompt.text.includes(String(dependent.id)) && prompt.text.includes('cancelada; não bloqueia'))).toBe(true);
   });
 
+  it('shows the authoritative project URL and aligned task domain in the task prompt', async () => {
+    const project = await makeProject();
+    expect((await mcp('update_project', { agent: 'alex', projectId: project.id, url: 'https://media.slax.com.br', title: 'Media.Slax — https://media.islax.com.br' })).status).toBe(200);
+    const task = await makeTask('alex', 'marina', project.id, { title: 'Configurar vhost de https://media.islax.com.br', phase: 'scope' });
+    for (const agentId of ['alex', 'marina']) idle(agentId);
+    prompts = [];
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; title: string }[]; projects: { id: string; title: string }[]; events: { type: string }[] } }>().state;
+    expect(state.projects.find((item) => item.id === project.id)?.title).toContain('media.slax.com.br');
+    expect(state.tasks.find((item) => item.id === task.id)?.title).toContain('media.slax.com.br');
+    expect(state.events.some((event) => event.type === 'project.url_aligned')).toBe(true);
+    expect(state.events.some((event) => event.type === 'task.url_corrected')).toBe(true);
+    const sent = prompts.find((prompt) => prompt.text.includes(String(task.id)));
+    expect(sent?.text).toContain('URL oficial do projeto: https://media.slax.com.br');
+    expect(sent?.text).toContain('prevalece');
+  });
+
+  it('requeues a running task once when its task domain is aligned to the official URL', async () => {
+    const project = await makeProject();
+    const task = await makeTask('alex', 'marina', project.id, {
+      title: 'Configurar vhost https://media.islax.com.br', phase: 'scope',
+      description: 'Repo https://github.com/gitroomhq/postiz-app; não tocar https://social.slax.com.br; publicar em https://media.islax.com.br',
+    });
+    for (const agentId of ['alex', 'marina']) idle(agentId);
+    prompts = [];
+    await service.tick();
+    expect(prompts.some((prompt) => prompt.text.includes(String(task.id)))).toBe(true);
+    expect((await mcp('update_project', { agent: 'alex', projectId: project.id, url: 'https://media.slax.com.br', title: 'Media.Slax — https://media.islax.com.br' })).status).toBe(200);
+    prompts = [];
+    await service.tick();
+    const state = (await rawRequest(port, { path: '/api/software-house' })).json<{ state: { tasks: { id: string; title: string; description: string; status: string }[]; events: { type: string; taskId?: string }[] } }>().state;
+    const corrected = state.tasks.find((item) => item.id === task.id);
+    expect(corrected?.title).toContain('media.slax.com.br');
+    expect(corrected?.title).not.toContain('media.islax.com.br');
+    expect(corrected?.description).toContain('https://github.com/gitroomhq/postiz-app');
+    expect(corrected?.description).toContain('https://social.slax.com.br');
+    expect(corrected?.description).not.toContain('media.islax.com.br');
+    expect(['ready', 'in_progress']).toContain(corrected?.status);
+    expect(state.events.some((event) => event.type === 'task.url_corrected' && event.taskId === task.id)).toBe(true);
+    const resent = prompts.find((prompt) => prompt.text.includes(String(task.id)));
+    expect(resent?.text).toContain('URL oficial do projeto: https://media.slax.com.br');
+    expect(resent?.text).toContain('Correção automática de URL');
+  });
+
   it('stops the manager review loop and escalates a blocked manager to the next manager', async () => {
     const project = await makeProject();
     const root = await makeTask('alex', 'marina', project.id, { title: 'Planejamento da entrega', phase: 'scope' });
