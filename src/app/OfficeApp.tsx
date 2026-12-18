@@ -33,6 +33,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   useDataSource(mode);
   const t = useT();
   const locale = useOfficeStore((s) => s.settings.locale);
+  const theme = useOfficeStore((s) => s.settings.theme);
   const sidebarSetting = useOfficeStore((s) => s.settings.sidebarOpen);
   const updateSettings = useOfficeStore((s) => s.updateSettings);
   const selectedKey = useOfficeStore((s) => s.selectedKey);
@@ -144,6 +145,10 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   useEffect(() => {
     const prev = document.title;

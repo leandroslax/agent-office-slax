@@ -27,7 +27,7 @@ export function HomeOfficePanel() {
   return (
     <section
       aria-label={t('app.homeOffice')}
-      className="pointer-events-auto absolute bottom-16 left-3 z-20 w-72 overflow-hidden rounded-2xl border border-ink-700 bg-white/95 shadow-xl shadow-ink-300/30 backdrop-blur sm:w-80 max-sm:bottom-3 max-sm:left-3 max-sm:w-[min(18rem,calc(100vw-1.5rem))]"
+      className="pointer-events-auto absolute bottom-16 left-3 z-20 w-72 overflow-hidden rounded-2xl border border-ink-700 bg-ink-900/95 shadow-xl shadow-ink-300/30 backdrop-blur sm:w-80 max-sm:bottom-3 max-sm:left-3 max-sm:w-[min(18rem,calc(100vw-1.5rem))]"
     >
       <button
         type="button"

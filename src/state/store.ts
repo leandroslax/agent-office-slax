@@ -33,6 +33,8 @@ export interface Settings {
   autoRotate: boolean;
   locale: Locale;
   sidebarOpen: boolean;
+  /** Surface theme; login remains light, the signed-in office follows this. */
+  theme: 'light' | 'dark';
 }
 
 export type AgentStatusFilter = AgentState | 'idle';
@@ -179,6 +181,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoRotate: false,
   locale: 'en',
   sidebarOpen: true,
+  theme: 'light',
 };
 
 function loadSettings(): Settings {
@@ -209,6 +212,7 @@ export function sanitizeSettings(raw: unknown, base: Settings): Settings {
     autoRotate: bool(r.autoRotate, base.autoRotate),
     locale: LOCALES.includes(r.locale as Locale) ? (r.locale as Locale) : base.locale,
     sidebarOpen: bool(r.sidebarOpen, base.sidebarOpen),
+    theme: r.theme === 'dark' ? 'dark' : 'light',
   };
 }
 

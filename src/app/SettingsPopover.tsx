@@ -76,6 +76,20 @@ export function SettingsPopover({ onClose }: { onClose: () => void }) {
           <Switch id="set-animations" label={t('app.settings.animations')} checked={settings.animations} onChange={(animations) => update({ animations })} />
         </div>
 
+        <div className={row}>
+          <span className={label}>{t('app.settings.theme')}</span>
+          <Segmented<'light' | 'dark'>
+            size="sm"
+            label={t('app.settings.theme')}
+            value={settings.theme}
+            onChange={(theme) => update({ theme })}
+            options={[
+              { value: 'light', label: t('app.settings.theme.light') },
+              { value: 'dark', label: t('app.settings.theme.dark') },
+            ]}
+          />
+        </div>
+
         <div className="py-2">
           <div className="flex items-center justify-between gap-3">
             <label htmlFor="set-speed" className={label}>

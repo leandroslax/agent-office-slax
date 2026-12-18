@@ -1,6 +1,6 @@
 # Architecture — Slax AI Data Services
 
-**Audited:** 2026-12-17 · **Reference image:** `.63` · **Reference code:** `139742c` + `.58`–`.63` fixes · **Tests:** 517 passed / 2 skipped
+**Audited:** 2026-12-17 · **Reference image:** `.63` · **Reference code:** `139742c` + `.58`–`.64` fixes · **Tests:** 517 passed / 2 skipped
 
 This document describes the implementation found in the source tree: the original hook-driven Slax AI Data Services, the optional AI Software House layer, the OpenCode/NVIDIA runtime, persistence, real-time events, process management and the 3D visualisation. The Portuguese architecture of the 23-agent layer is in [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md); the generated agent catalog is [AGENTES.md](AGENTES.md).
 
@@ -153,7 +153,7 @@ flowchart LR
   W --> Data["/opt/agent-office-host/data/opencode"]
 ```
 
-The repository's `compose.ec2.yaml` now pins `.63`, matching the reference EC2 deployment (the previous `.57` drift from `.21` was fixed in `.58`). See [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings). Local mode uses `http://127.0.0.1:4317` (`scripts/lib/paths.mjs`), not the EC2 port.
+The repository's `compose.ec2.yaml` now pins `.64`, matching the reference EC2 deployment (the previous `.57` drift from `.21` was fixed in `.58`). See [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings). Local mode uses `http://127.0.0.1:4317` (`scripts/lib/paths.mjs`), not the EC2 port.
 
 ## 10. Security and limitations
 

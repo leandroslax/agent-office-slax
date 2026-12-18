@@ -91,7 +91,7 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
         aria-controls="office-warnings"
         title={t('work.warnings', { count: warningCount })}
         onClick={() => setOpen((value) => !value)}
-        className="relative inline-flex h-9 items-center gap-1.5 rounded-full border border-ink-700/80 bg-white/70 px-2.5 text-xs font-medium text-ink-300 shadow-sm hover:border-state-waiting/50 hover:bg-state-waiting/5 hover:text-state-waiting"
+        className="relative inline-flex h-9 items-center gap-1.5 rounded-full border border-ink-700/80 bg-ink-900/70 px-2.5 text-xs font-medium text-ink-300 shadow-sm hover:border-state-waiting/50 hover:bg-state-waiting/5 hover:text-state-waiting"
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />

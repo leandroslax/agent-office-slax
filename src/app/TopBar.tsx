@@ -28,6 +28,7 @@ interface TopBarProps {
 export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMenu, fullscreen, onOpenWorkbench, onOpenIdeas, onOpenCoordination, onOpenSoftwareHouse, onOpenAlex }: TopBarProps) {
   const t = useT();
   const locale = useOfficeStore((s) => s.settings.locale);
+  const theme = useOfficeStore((s) => s.settings.theme);
   const updateSettings = useOfficeStore((s) => s.updateSettings);
   const settingsBtn = useRef<HTMLDivElement>(null);
   const settingsPanel = useRef<HTMLDivElement>(null);
@@ -167,7 +168,7 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
         onClick={() => setNavOpen(true)}
         aria-label="Abrir menu"
         title="Menu"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-ink-700 bg-white/70 text-ink-300 hover:bg-brand-400/10 hover:text-brand-600 xl:hidden"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-ink-700 bg-ink-900/70 text-ink-300 hover:bg-brand-400/10 hover:text-brand-600 xl:hidden"
       >
         <IconMenu size={18} />
       </button>
@@ -180,7 +181,7 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
       {navOpen && (
         <div className="fixed inset-0 z-[80] xl:hidden" role="dialog" aria-modal="true" aria-label="Menu do escritório" onClick={() => setNavOpen(false)}>
           <div className="absolute inset-0 bg-ink-950/55 backdrop-blur-[2px]" />
-          <div className="absolute inset-x-0 bottom-0 max-h-[90dvh] overflow-y-auto rounded-t-[1.75rem] border-t border-white/70 bg-white p-4 shadow-2xl shadow-ink-300/40" onClick={(event) => event.stopPropagation()}>
+          <div className="absolute inset-x-0 bottom-0 max-h-[90dvh] overflow-y-auto rounded-t-[1.75rem] border-t border-ink-700 bg-ink-900 p-4 shadow-2xl shadow-ink-300/40" onClick={(event) => event.stopPropagation()}>
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-ink-600" aria-hidden="true" />
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">
@@ -209,6 +210,15 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
               <div className="flex items-center justify-between gap-3">
                 <span className="text-sm text-ink-300">{t('app.language')}</span>
                 <Segmented<Locale> label={t('app.language')} value={locale} onChange={(l) => updateSettings({ locale: l })} options={[{ value: 'en', label: 'EN', title: 'English' }, { value: 'pt-BR', label: 'PT-BR', title: 'Português (BR)' }]} />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-ink-300">{t('app.settings.theme')}</span>
+                <Segmented<'light' | 'dark'>
+                  label={t('app.settings.theme')}
+                  value={theme}
+                  onChange={(theme) => updateSettings({ theme })}
+                  options={[{ value: 'light', label: t('app.settings.theme.light') }, { value: 'dark', label: t('app.settings.theme.dark') }]}
+                />
               </div>
               {fullscreen.supported && (
                 <button type="button" onClick={() => { setNavOpen(false); fullscreen.toggle(); }} className="flex w-full items-center justify-between rounded-xl border border-ink-700 px-3 py-2.5 text-left text-sm text-ink-300 hover:bg-ink-800">

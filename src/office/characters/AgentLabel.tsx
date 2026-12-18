@@ -133,7 +133,7 @@ export function AgentLabel({ agent, sim, selected, hovered, y }: Props) {
                 if (st.hoveredKey === agent.key) st.hover(null);
               }}
               className={`pointer-events-auto flex cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-full border bg-ink-900/90 px-2.5 py-1 font-sans text-[11px] leading-none text-ink-100 shadow-lg shadow-ink-300/30 backdrop-blur-sm transition-colors ${
-                selected ? 'border-brand/80 ring-1 ring-brand/40' : hovered ? 'border-white/30' : 'border-white/10'
+                selected ? 'border-brand/80 ring-1 ring-brand/40' : hovered ? 'border-ink-600' : 'border-ink-700'
               }`}
               aria-label={`${agent.name} — ${stateText}`}
             >
@@ -148,7 +148,7 @@ export function AgentLabel({ agent, sim, selected, hovered, y }: Props) {
               {showTask && <span className="max-w-44 truncate font-mono text-[10px] text-ink-300">{agent.currentTask}</span>}
               {showTool && <span className="max-w-30 truncate font-mono text-[10px] text-ink-400">[{agent.currentTool}]</span>}
             </button>
-            <span className="-mt-px h-1.5 w-px bg-white/25" />
+            <span className="-mt-px h-1.5 w-px bg-ink-600" />
           </div>
         </div>
       </Html>

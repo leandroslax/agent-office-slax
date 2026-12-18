@@ -8,6 +8,7 @@ import * as THREE from 'three';
 
 export const BRAND = '#0284c7';
 export const BACKGROUND = '#eaf2fb';
+export const BACKGROUND_DARK = '#0b1220';
 
 export const PALETTE = {
   floorWood: '#d6b48a',

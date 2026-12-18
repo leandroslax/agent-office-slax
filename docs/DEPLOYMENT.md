@@ -1,6 +1,6 @@
 # Deployment and installation
 
-**Reference:** image `agent-office-3d:software-house-20261217.63`; code `139742c` + `.58`–`.63` fixes; tests 517/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
+**Reference:** image `agent-office-3d:software-house-20261217.64`; code `139742c` + `.58`–`.64` fixes; tests 517/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
 
 ## 1. Prerequisites
 

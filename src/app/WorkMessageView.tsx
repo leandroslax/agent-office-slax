@@ -60,7 +60,7 @@ export function WorkMessageView({ message, agentName }: { message: WorkMessage; 
   return (
     <div className={isUser ? 'flex justify-end' : 'flex gap-3'}>
       {!isUser && (
-        <img src="/brand/slax-mark.png" alt="" className="mt-0.5 size-9 shrink-0 rounded-xl border border-brand-cyan/20 bg-white p-1 object-contain shadow-sm" aria-hidden="true" />
+        <img src="/brand/slax-mark.png" alt="" className="mt-0.5 size-9 shrink-0 rounded-xl border border-brand-cyan/20 bg-ink-900 p-1 object-contain shadow-sm" aria-hidden="true" />
       )}
       <div className={isUser ? 'max-w-[94%] sm:max-w-[82%]' : 'min-w-0 flex-1'}>
         <div className={cx('mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-400', isUser && 'justify-end')}>
@@ -68,7 +68,7 @@ export function WorkMessageView({ message, agentName }: { message: WorkMessage; 
           {time && <time dateTime={new Date(message.createdAt as number).toISOString()} title={title} className="font-mono">{time}</time>}
           {copy}
         </div>
-        <div className={cx('min-w-0', isUser ? 'rounded-2xl rounded-br-md border border-brand-cyan/25 bg-gradient-to-br from-brand-cyan/10 via-white to-brand-pink/10 px-4 py-3 shadow-sm' : '')}>
+        <div className={cx('min-w-0', isUser ? 'rounded-2xl rounded-br-md border border-brand-cyan/25 bg-gradient-to-br from-brand-cyan/10 via-ink-900 to-brand-pink/10 px-4 py-3 shadow-sm' : '')}>
           {message.parts.map((part, index) => part.type === 'text'
             ? <ChatMarkdown key={part.id || index} text={part.text || ''} />
             : <ToolPart key={part.id || index} part={part} />)}

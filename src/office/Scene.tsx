@@ -12,16 +12,17 @@ import { Windows } from './furniture/Windows.tsx';
 import { AgentMonitor } from './fp/AgentMonitor.tsx';
 import { FirstPersonRig } from './fp/FirstPersonRig.tsx';
 import { Lights } from './Lights.tsx';
-import { BACKGROUND } from './materials.ts';
+import { BACKGROUND, BACKGROUND_DARK } from './materials.ts';
 import { useScene } from './runtime.ts';
 
 /** The whole office diorama. Must be rendered inside <Canvas> with a SceneContext provider. */
 export function Scene() {
   const { config, variant } = useScene();
+  const theme = useOfficeStore((s) => s.settings.theme);
   const deselect = () => useOfficeStore.getState().select(null);
   return (
     <>
-      <color attach="background" args={[BACKGROUND]} />
+      <color attach="background" args={[theme === 'dark' ? BACKGROUND_DARK : BACKGROUND]} />
       <Lights config={config} />
       <CameraRig />
       <StaticFurniture detail={config.detail} glow={config.glow} />

@@ -42,7 +42,7 @@ export function ChatBubble({ agentKey, y, headY }: { agentKey: string; y: number
             role="status"
             aria-live="polite"
             className={`w-max max-w-[260px] min-w-12 rounded-2xl border px-3 py-2 font-sans text-[12px] leading-snug whitespace-pre-wrap shadow-xl shadow-black/50 ${
-              isAlert ? 'border-state-waiting/70 bg-ink-900/95 text-state-waiting' : 'border-white/15 bg-white/95 text-ink-950'
+              isAlert ? 'border-state-waiting/70 bg-ink-900/95 text-state-waiting' : 'border-ink-700 bg-ink-900/95 text-ink-100'
             }`}
           >
             {waiting ? (

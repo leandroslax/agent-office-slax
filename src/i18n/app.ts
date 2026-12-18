@@ -72,6 +72,9 @@ export const appMessages: Messages = {
 
     /* settings */
     'app.settings.title': 'Settings',
+    'app.settings.theme': 'Theme',
+    'app.settings.theme.light': 'Light',
+    'app.settings.theme.dark': 'Dark',
     'app.settings.quality': 'Graphics quality',
     'app.settings.quality.low': 'Low',
     'app.settings.quality.medium': 'Med',
@@ -495,6 +498,9 @@ export const appMessages: Messages = {
 
     /* settings */
     'app.settings.title': 'Configurações',
+    'app.settings.theme': 'Tema',
+    'app.settings.theme.light': 'Claro',
+    'app.settings.theme.dark': 'Escuro',
     'app.settings.quality': 'Qualidade gráfica',
     'app.settings.quality.low': 'Baixa',
     'app.settings.quality.medium': 'Média',

@@ -10,7 +10,7 @@ import type { AgentSnapshot } from '../../shared/protocol.ts';
 import { useLocale } from '../i18n/index.ts';
 import { useOfficeStore } from '../state/store.ts';
 import { Crowd } from './characters/crowd.ts';
-import { BACKGROUND } from './materials.ts';
+import { BACKGROUND, BACKGROUND_DARK } from './materials.ts';
 import { getNavGrid } from './nav/index.ts';
 import { qualityConfig, SceneContext, type SceneCtx, type Variant } from './runtime.ts';
 import { Scene } from './Scene.tsx';
@@ -26,7 +26,7 @@ function Fallback({ title, body, onRetry }: { title: OfficeStringKey; body: Offi
   const locale = useLocale();
   return (
     <div role="alert" className="flex h-full w-full items-center justify-center bg-ink-950 p-6">
-      <div className="max-w-md rounded-2xl border border-white/10 bg-ink-900/80 p-6 text-center shadow-xl">
+      <div className="max-w-md rounded-2xl border border-ink-700 bg-ink-900/80 p-6 text-center shadow-xl">
         <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl border border-brand/30 bg-brand/10 font-mono text-lg text-brand">3D</div>
         <h2 className="font-sans text-lg font-semibold text-ink-100">{officeString(locale, title)}</h2>
         <p className="mt-2 text-sm leading-relaxed text-ink-300">{officeString(locale, body)}</p>
@@ -80,6 +80,7 @@ class SceneErrorBoundary extends Component<BoundaryProps, { error: Error | null 
 export default function OfficeCanvas({ variant, className }: OfficeCanvasProps) {
   const quality = useOfficeStore((s) => s.settings.quality);
   const locale = useLocale();
+  const theme = useOfficeStore((s) => s.settings.theme);
   const config = useMemo(() => qualityConfig(quality), [quality]);
   // One crowd per OfficeCanvas: survives quality changes (canvas remount) and store updates.
   const [crowd] = useState(() => new Crowd<AgentSnapshot>(getNavGrid()));
@@ -157,7 +158,7 @@ export default function OfficeCanvas({ variant, className }: OfficeCanvasProps) 
             aria-label={officeString(locale, 'canvasLabel')}
             style={{ touchAction: variant === 'preview' ? 'pan-y' : 'none' }}
             onCreated={({ gl }) => {
-              gl.setClearColor(BACKGROUND, 1);
+              gl.setClearColor(theme === 'dark' ? BACKGROUND_DARK : BACKGROUND, 1);
             }}
           >
             <SceneContext.Provider value={ctx}>

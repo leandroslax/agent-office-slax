@@ -44,6 +44,49 @@
   --color-state-unknown: #7c3aed;
 }
 
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-brand: #38bdf8;
+  --color-brand-200: #bae6fd;
+  --color-brand-300: #7dd3fc;
+  --color-brand-400: #38bdf8;
+  --color-brand-600: #0ea5e9;
+  --color-brand-700: #0284c7;
+  --color-brand-900: #0c4a6e;
+  --color-brand-cyan: #38bdf8;
+  --color-brand-blue: #60a5fa;
+  --color-brand-pink: #f472b6;
+  --color-brand-orange: #fb923c;
+  --color-brand-yellow: #facc15;
+  --color-brand-green: #4ade80;
+
+  --color-ink-950: #0b1220;
+  --color-ink-900: #111a2b;
+  --color-ink-850: #151f33;
+  --color-ink-800: #1c2940;
+  --color-ink-700: #2a3a54;
+  --color-ink-600: #3b4d6b;
+  --color-ink-500: #7f8fa8;
+  --color-ink-400: #9aa9c0;
+  --color-ink-300: #b7c3d6;
+  --color-ink-200: #d5deea;
+  --color-ink-100: #f1f5fb;
+
+  --color-state-available: #4ade80;
+  --color-state-working: #38bdf8;
+  --color-state-waiting: #fbbf24;
+  --color-state-done: #4ade80;
+  --color-state-error: #fb7185;
+  --color-state-disconnected: #94a3b8;
+  --color-state-unknown: #a78bfa;
+}
+
+html, body, #root {
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
 html,
 body,
 #root {

@@ -394,7 +394,7 @@ function Message({ message, agentName, partStatus, providerError }: {
 }) {
   const t = useT();
   return (
-    <article className={cx('rounded-2xl border p-3.5', message.role === 'user' ? 'ml-5 border-brand-cyan/20 bg-gradient-to-br from-brand-cyan/10 via-white to-brand-pink/10 shadow-sm' : 'mr-5 border-ink-700 bg-white shadow-sm')}>
+    <article className={cx('rounded-2xl border p-3.5', message.role === 'user' ? 'ml-5 border-brand-cyan/20 bg-gradient-to-br from-brand-cyan/10 via-ink-900 to-brand-pink/10 shadow-sm' : 'mr-5 border-ink-700 bg-ink-900 shadow-sm')}>
       <div className="mb-2 text-xs font-semibold text-ink-300">{message.role === 'user' ? t('chat.you') : agentName}</div>
       {message.parts.map((part, index) => part.type === 'text'
         ? <div key={index} className="whitespace-pre-wrap break-words text-[0.98rem] leading-7">{part.text}</div>
