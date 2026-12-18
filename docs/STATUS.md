@@ -1,6 +1,6 @@
 # AI Software House — estado atual
 
-**Atualizado:** 18/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.69` · **Código:** `main` (`139742c` + correções `.58`–`.69`) · **Validação:** `npm run check` → **523 testes aprovados, 2 ignorados**
+**Atualizado:** 18/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.70` · **Código:** `main` (`139742c` + correções `.58`–`.70`) · **Validação:** `npm run check` → **524 testes aprovados, 2 ignorados**
 
 ## O que está no ar
 
@@ -24,6 +24,7 @@
 
 | Imagem | Entrega |
 | --- | --- |
+| `.70` | Suporte a contas adicionais no mesmo ambiente: cada usuário tem senha própria (arquivo de senha no host) e vê/opera o mesmo escritório do proprietário. Lista opcional em `OFFICE_UI_EXTRA_USERS_FILE`; sem conta extra, o login único continua igual. |
 | `.69` | Cancela com motivo na mesma chamada (`status='cancelled'` + `blockedReason`), normaliza tarefa bloqueada que o gestor já substituiu por tarefas granulares e retira automaticamente pedidos obsoletos de decisão do proprietário (DNS/vhost/SSL) quando o bloqueio deixou de existir. |
 | `.68` | Alinha automaticamente título/brief do projeto e tarefas a domínios que são erro de digitação da URL oficial (ex.: `media.islax.com.br` → `media.slax.com.br`), reenfileira uma tarefa em execução/blocked uma vez com o prompt corrigido e mostra a URL oficial em todo prompt de tarefa. Corrige o rumo do `media-slax` sem editar nada manualmente. |
 | `.67` | Auto-recuperação de dependências canceladas: uma dependência `cancelled` não prende mais a tarefa, o gestor ou o projeto; a tarefa dependente é liberada no próximo ciclo e o agente vê no prompt que a dependência foi cancelada. Corrige o `media-slax`, cuja tarefa de Nginx aguardava um deploy cancelado. |

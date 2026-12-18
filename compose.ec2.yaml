@@ -3,7 +3,7 @@ services:
     build:
       context: .
       target: runtime
-    image: agent-office-3d:software-house-20261217.69
+    image: agent-office-3d:software-house-20261217.70
     restart: unless-stopped
     init: true
     # Loopback-only bind is required for chat. Nginx is the sole public entry point.
@@ -15,6 +15,7 @@ services:
       OFFICE_DAILY_IDEAS: "1"
       OFFICE_WORKBENCH_URL: http://127.0.0.1:14522
       OFFICE_WORKBENCH_PASSWORD_FILE: /run/secrets/opencode-password
+      OFFICE_UI_EXTRA_USERS_FILE: /app/runtime/office-users.json
       OFFICE_WORKBENCH_ROOT: /workspace
     volumes:
       - /home/ubuntu/.agent-office-3d:/app/runtime

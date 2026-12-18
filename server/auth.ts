@@ -1,10 +1,11 @@
 /**
  * Slax AI Data Services owner session.
  *
- * One owner password (the existing Workbench/OpenCode secret by default) issues a
- * short-lived HttpOnly session cookie. The SPA login page is public; every other
- * Office API and the WebSocket require either the cookie or the per-run agent chat
- * token (used by the local Software House MCP bridge).
+ * The owner password (the existing Workbench/OpenCode secret by default) issues an
+ * HttpOnly session cookie. Optional extra accounts (for example a teammate) use their
+ * own password but share the exact same single-tenant office environment. The SPA login
+ * page is public; every other Office API and the WebSocket require either the cookie or
+ * the per-run agent chat token (used by the local Software House MCP bridge).
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -17,9 +18,16 @@ export const AUTH_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const AUTH_BODY_MAX = 8 * 1024;
 const AUTH_ROUTES = new Set(['/api/auth/login', '/api/auth/session', '/api/auth/logout']);
 
+export interface OfficeAccount {
+  user: string;
+  password: string;
+}
+
 export interface OfficeAuthOptions {
   user: string;
   password: string;
+  /** Additional accounts with their own passwords; all share the same office data. */
+  accounts?: OfficeAccount[];
   sessionTtlMs?: number;
 }
 
@@ -46,18 +54,27 @@ function isJson(req: IncomingMessage): boolean {
 }
 
 export class OfficeAuth {
-  private readonly sessions = new Map<string, number>();
+  private readonly sessions = new Map<string, { expires: number; user: string }>();
   private readonly ttl: number;
   readonly user: string;
-  private readonly password: string;
+  private readonly accounts: OfficeAccount[];
 
   constructor(options: OfficeAuthOptions) {
-    this.user = options.user.trim() || 'leandro';
-    this.password = options.password;
+    const byUser = new Map<string, string>();
+    const add = (user: string, password: string) => {
+      const clean = user.trim();
+      if (!clean || password.length < 8 || byUser.has(clean)) return;
+      byUser.set(clean, password);
+    };
+    add(options.user, options.password);
+    for (const account of options.accounts || []) add(account.user, account.password);
+    this.accounts = [...byUser].map(([user, password]) => ({ user, password }));
+    // Kept for callers that still read the primary owner handle.
+    this.user = this.accounts[0]?.user || options.user.trim() || 'leandro';
     this.ttl = options.sessionTtlMs ?? AUTH_SESSION_TTL_MS;
   }
 
-  get enabled(): boolean { return this.password.length >= 8; }
+  get enabled(): boolean { return this.accounts.length > 0; }
 
   isAuthRoute(pathname: string): boolean { return AUTH_ROUTES.has(pathname); }
 
@@ -66,12 +83,16 @@ export class OfficeAuth {
   }
 
   hasSession(req: IncomingMessage): boolean {
+    return Boolean(this.session(req));
+  }
+
+  private session(req: IncomingMessage): { expires: number; user: string } | undefined {
     const token = parseCookies(req.headers.cookie)[AUTH_COOKIE];
-    if (!token) return false;
-    const expires = this.sessions.get(token);
-    if (!expires) return false;
-    if (expires <= Date.now()) { this.sessions.delete(token); return false; }
-    return true;
+    if (!token) return undefined;
+    const session = this.sessions.get(token);
+    if (!session) return undefined;
+    if (session.expires <= Date.now()) { this.sessions.delete(token); return undefined; }
+    return session;
   }
 
   /** The local Software House/Workers use the per-run chat token, not a browser cookie. */
@@ -93,8 +114,9 @@ export class OfficeAuth {
     if (!this.enabled) return false;
     if (pathname === '/api/auth/session') {
       if (req.method !== 'GET' && req.method !== 'HEAD') { send(res, 405, { error: 'method_not_allowed' }, { Allow: 'GET, HEAD' }); return true; }
-      if (!this.hasSession(req)) { send(res, 401, { authenticated: false }); return true; }
-      send(res, 200, { authenticated: true, user: this.user });
+      const session = this.session(req);
+      if (!session) { send(res, 401, { authenticated: false }); return true; }
+      send(res, 200, { authenticated: true, user: session.user });
       return true;
     }
     if (pathname === '/api/auth/login') {
@@ -106,13 +128,20 @@ export class OfficeAuth {
       try { input = JSON.parse(body.body.toString('utf8')); } catch { send(res, 400, { error: 'invalid_json' }); return true; }
       const username = typeof input?.username === 'string' ? input.username.trim() : '';
       const password = typeof input?.password === 'string' ? input.password : '';
-      const valid = tokensEqual(username, this.user) && tokensEqual(password, this.password);
-      if (!valid) { await new Promise((resolve) => setTimeout(resolve, 350)); send(res, 401, { error: 'invalid_credentials' }); return true; }
+      let matched: string | undefined;
+      // Compare against every account without short-circuiting so a miss has no
+      // account-enumeration timing difference inside the loop.
+      for (const account of this.accounts) {
+        const userMatches = tokensEqual(username, account.user);
+        const passwordMatches = tokensEqual(password, account.password);
+        if (userMatches && passwordMatches) matched = account.user;
+      }
+      if (!matched) { await new Promise((resolve) => setTimeout(resolve, 350)); send(res, 401, { error: 'invalid_credentials' }); return true; }
       const token = crypto.randomBytes(32).toString('base64url');
       const now = Date.now();
-      for (const [key, expires] of this.sessions) if (expires <= now) this.sessions.delete(key);
-      this.sessions.set(token, now + this.ttl);
-      send(res, 200, { ok: true, user: this.user }, { 'Set-Cookie': this.cookie(req, token, this.ttl) });
+      for (const [key, session] of this.sessions) if (session.expires <= now) this.sessions.delete(key);
+      this.sessions.set(token, { expires: now + this.ttl, user: matched });
+      send(res, 200, { ok: true, user: matched }, { 'Set-Cookie': this.cookie(req, token, this.ttl) });
       return true;
     }
     if (pathname === '/api/auth/logout') {
@@ -126,6 +155,30 @@ export class OfficeAuth {
   }
 }
 
+function configuredExtraAccounts(): OfficeAccount[] {
+  const file = process.env.OFFICE_UI_EXTRA_USERS_FILE;
+  if (!file) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const accounts: OfficeAccount[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const record = item as Record<string, unknown>;
+      const user = typeof record.user === 'string' ? record.user.trim() : '';
+      let password = typeof record.password === 'string' ? record.password : '';
+      if (!password && typeof record.passwordFile === 'string') {
+        try { password = fs.readFileSync(record.passwordFile, 'utf8').trim(); } catch { continue; }
+      }
+      if (user && password.length >= 8) accounts.push({ user, password });
+    }
+    return accounts;
+  } catch {
+    // A missing/invalid optional account list must not disable the owner login.
+    return [];
+  }
+}
+
 /** Production auth is enabled when the owner password file is available. */
 export function configuredAuth(): OfficeAuth | null {
   const file = process.env.OFFICE_UI_PASSWORD_FILE || process.env.OFFICE_WORKBENCH_PASSWORD_FILE;
@@ -133,6 +186,7 @@ export function configuredAuth(): OfficeAuth | null {
   try {
     const password = fs.readFileSync(file, 'utf8').trim();
     if (password.length < 8) return null;
-    return new OfficeAuth({ user: process.env.OFFICE_UI_USER || 'leandro', password });
+    const accounts = configuredExtraAccounts();
+    return new OfficeAuth({ user: process.env.OFFICE_UI_USER || 'leandro', password, ...(accounts.length ? { accounts } : {}) });
   } catch { return null; }
 }

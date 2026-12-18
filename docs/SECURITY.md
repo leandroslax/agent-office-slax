@@ -9,6 +9,7 @@ The platform is designed for a **single trusted owner** on a **trusted host**. T
 ## Authentication and access control
 
 - Office: loopback binding; same-origin checks; per-run chat token (random 48 hex chars) and Workbench/Software MCP tokens; mutations require the token; the public Office is behind Nginx TLS + app login in the reference deployment.
+- Optional extra accounts: `OFFICE_UI_EXTRA_USERS_FILE` accepts additional usernames with independent passwords (a host-only JSON file). They authenticate through the same login and share the same single-tenant office **data and owner-level permissions**; there are no per-user roles, projects or audit identities. Store password files with owner-only permissions and never commit them.
 - Workbench: per-run chat token; OpenCode Basic Auth password from `OFFICE_WORKBENCH_PASSWORD_FILE`; local-only when `allowRemote` is false.
 - Software House: owner chat token and MCP token; MCP exposed through `/api/software-house/mcp` with token; no public GitHub credentials are stored by the application.
 - Full access (`.57`) gives the 23 employees full-access sessions and auto-answers technical questions; the owner can revoke individual access/autonomous mode in the UI. Non-employee Workbench sessions keep the permission cards and the sensitive guard.

@@ -1,6 +1,6 @@
 # Deployment and installation
 
-**Reference:** image `agent-office-3d:software-house-20261217.69`; code `139742c` + `.58`–`.69` fixes; tests 523/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
+**Reference:** image `agent-office-3d:software-house-20261217.70`; code `139742c` + `.58`–`.70` fixes; tests 524/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
 
 ## 1. Prerequisites
 
@@ -46,7 +46,7 @@ flowchart LR
 - Nginx serves the private Office at `office.slax.com.br` (in-app owner login/session; reference deployment shows the login page without a session). Published project sites are separate Nginx vhosts (e.g. `coffee.slax.com.br`, `test.slax.com.br`); their DNS/TLS remains owned by the operator/owners.
 - The host runtime is `~/.agent-office-3d` on the host, mounted at `/app/runtime`; runtime files include `workbench.json`, `software-house.json`, `permissions.json`, `config.json`, `daily-ideas.json`, `agent-profiles.json`. Secrets (`nvidia.key`, OpenCode password) are read-only mounts/secrets; never commit them.
 
-> **Release pin:** the repository's `compose.ec2.yaml` now pins image `.69`, and the reference deployment is `.67`. The previous `.57` drift from `.21` was fixed in `.58`; see [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings).
+> **Release pin:** the repository's `compose.ec2.yaml` now pins image `.70`, and the reference deployment is `.70`. The previous `.57` drift from `.21` was fixed in `.58`; see [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings).
 
 ## 4. Environment variables
 
@@ -61,11 +61,22 @@ flowchart LR
 | `OFFICE_WORKBENCH_URL` | OpenCode host runner URL | `http://127.0.0.1:14522` in the reference compose |
 | `OFFICE_WORKBENCH_PASSWORD_FILE` | OpenCode Basic Auth password file | File on host; never in git |
 | `OFFICE_WORKBENCH_ROOT` | Workbench projects root | `/workspace` |
+| `OFFICE_UI_PASSWORD_FILE` | Owner login password file | Reference `/run/secrets/opencode-password` (fallback: `OFFICE_WORKBENCH_PASSWORD_FILE`) |
+| `OFFICE_UI_USER` | Primary login username | Default `leandro` |
+| `OFFICE_UI_EXTRA_USERS_FILE` | Optional shared-environment accounts | Host JSON file; entries use `user` plus `passwordFile` (or `password`); never commit |
 | `OFFICE_DAILY_IDEAS` | Enable daily ideas | `1` in the reference compose |
 | `AGENT_OFFICE_NO_OPEN`, `AGENT_OFFICE_SKIP_CLAUDE_CHECK` | Local scripts/dev conveniences | Not required for the container |
 | `CLAUDE_CONFIG_DIR` | Claude Code settings dir (legacy mode) | Optional |
 
 The host runner additionally consumes its protected NVIDIA key file (`runner-entry.mjs`) and the OpenCode password; use your own secret store/permissions. The compose file in the repo is an operational reference, not a secret store.
+
+Additional shared-environment accounts are listed in a host-only JSON file, for example:
+
+```json
+[{"user": "raphael", "passwordFile": "/app/runtime/raphael-password"}]
+```
+
+Each entry gets its own password file (or an inline `password`) and shares the same single-tenant office data/permissions as the owner. Set `OFFICE_UI_EXTRA_USERS_FILE` to that JSON file; paths are resolved inside the Office container. There are no per-user roles or data isolation.
 
 ## 5. Updating and activating agent prompts
 

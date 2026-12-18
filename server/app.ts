@@ -97,6 +97,8 @@ export interface StartServerOptions {
   /** Owner UI password (tests); production reads OFFICE_UI_PASSWORD_FILE or the Workbench secret. */
   uiPassword?: string;
   uiUser?: string;
+  /** Additional shared-environment accounts (tests); production reads OFFICE_UI_EXTRA_USERS_FILE. */
+  uiAccounts?: { user: string; password: string }[];
   logger?: Logger;
 }
 
@@ -206,7 +208,9 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   const chatEnabled = Boolean(opts.chat) && !allowRemote;
   // A fresh token per run: the page fetches it from GET /api/chat (same-origin only, no CORS).
   const chatToken = crypto.randomBytes(24).toString('hex');
-  const auth = opts.uiPassword ? new OfficeAuth({ user: opts.uiUser || 'leandro', password: opts.uiPassword }) : configuredAuth();
+  const auth = opts.uiPassword
+    ? new OfficeAuth({ user: opts.uiUser || 'leandro', password: opts.uiPassword, ...(opts.uiAccounts ? { accounts: opts.uiAccounts } : {}) })
+    : configuredAuth();
   const personalization = new Personalization(engine, path.join(dataDir(), 'agent-profiles.json'), chatToken);
   // Like agent chat, the workbench gateway exposes the per-run mutation token and is local-only.
   const workbench = allowRemote ? null : configuredWorkbench(engine, chatToken);

@@ -5,7 +5,7 @@ const TOKEN = 'b'.repeat(48);
 let server: RunningServer;
 
 beforeAll(async () => {
-  server = await startServer({ port: 0, token: TOKEN, staticDir: null, quiet: true, chat: true, uiPassword: 'test-password-123456', uiUser: 'leandro' });
+  server = await startServer({ port: 0, token: TOKEN, staticDir: null, quiet: true, chat: true, uiPassword: 'test-password-123456', uiUser: 'leandro', uiAccounts: [{ user: 'raphael', password: 'raphael-password-123456' }] });
 });
 afterAll(async () => { await server.close(); });
 
@@ -27,6 +27,25 @@ describe('Office owner login', () => {
     const logout = await fetch(`${url}/api/auth/logout`, { method: 'POST', headers: { cookie } });
     expect(logout.status).toBe(200);
     expect((await fetch(`${url}/api/state`, { headers: { cookie } })).status).toBe(401);
+  });
+
+  it('accepts an extra shared-environment account with its own password', async () => {
+    const url = server.url;
+    const wrongOwner = await fetch(`${url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'raphael', password: 'test-password-123456' }) });
+    expect(wrongOwner.status).toBe(401);
+    const wrongUser = await fetch(`${url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'leandro', password: 'raphael-password-123456' }) });
+    expect(wrongUser.status).toBe(401);
+    const login = await fetch(`${url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'raphael', password: 'raphael-password-123456' }) });
+    expect(login.status).toBe(200);
+    const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+    const session = await (await fetch(`${url}/api/auth/session`, { headers: { cookie } })).json() as { authenticated?: boolean; user?: string };
+    expect(session).toEqual({ authenticated: true, user: 'raphael' });
+    expect((await fetch(`${url}/api/state`, { headers: { cookie } })).status).toBe(200);
+    // The primary owner keeps working and sees the same single environment.
+    const owner = await fetch(`${url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'leandro', password: 'test-password-123456' }) });
+    expect(owner.status).toBe(200);
+    const ownerCookie = (owner.headers.get('set-cookie') || '').split(';')[0];
+    expect((await fetch(`${url}/api/state`, { headers: { cookie: ownerCookie } })).status).toBe(200);
   });
 
   it('lets only the Software House MCP handler validate its own token', async () => {
