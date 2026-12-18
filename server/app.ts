@@ -29,6 +29,7 @@ import {
 } from '../shared/protocol.ts';
 import { CHAT_MAX_BODY_BYTES, CHAT_TOKEN_HEADER, parseChatBody, type ChatInfo, type ChatStreamEvent } from '../shared/chat.ts';
 import { getAdapter, listProviders } from './adapters/index.ts';
+import { OfficeAuth, configuredAuth } from './auth.ts';
 import { createChatRegistry, type AgentChatAdapter } from './chat/index.ts';
 import type { ProviderAdapter } from './adapters/types.ts';
 import { readBody } from './core/body.ts';
@@ -93,6 +94,9 @@ export interface StartServerOptions {
   rateLimit?: { limit: number; windowMs: number };
   /** Engine tick interval in ms. Default 1000. */
   tickMs?: number;
+  /** Owner UI password (tests); production reads OFFICE_UI_PASSWORD_FILE or the Workbench secret. */
+  uiPassword?: string;
+  uiUser?: string;
   logger?: Logger;
 }
 
@@ -202,6 +206,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   const chatEnabled = Boolean(opts.chat) && !allowRemote;
   // A fresh token per run: the page fetches it from GET /api/chat (same-origin only, no CORS).
   const chatToken = crypto.randomBytes(24).toString('hex');
+  const auth = opts.uiPassword ? new OfficeAuth({ user: opts.uiUser || 'leandro', password: opts.uiPassword }) : configuredAuth();
   const personalization = new Personalization(engine, path.join(dataDir(), 'agent-profiles.json'), chatToken);
   // Like agent chat, the workbench gateway exposes the per-run mutation token and is local-only.
   const workbench = allowRemote ? null : configuredWorkbench(engine, chatToken);
@@ -349,6 +354,20 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
       sendError(res, 403, 'forbidden_origin');
       return;
     }
+    if (pathname.startsWith('/api/auth/')) {
+      if (auth?.enabled) {
+        if (await auth.handle(req, res, pathname)) return;
+      } else {
+        if (pathname === '/api/auth/session') { sendJson(res, 200, { authenticated: true, user: null }); return; }
+        if (pathname === '/api/auth/logout') { sendJson(res, 200, { ok: true }); return; }
+      }
+      sendError(res, 404, 'not_found');
+      return;
+    }
+    if (auth?.enabled && !auth.isPublic(pathname) && !auth.hasSession(req) && !auth.hasChatToken(req, chatToken) && !pathname.startsWith('/api/events/')) {
+      sendError(res, 401, 'unauthorized');
+      return;
+    }
     if (pathname === '/api/health') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendError(res, 405, 'method_not_allowed', { Allow: 'GET, HEAD' });
       sendJson(res, 200, {
@@ -454,6 +473,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     socket.on('error', () => socket.destroy());
     try {
       if (!isAllowedHost(req.headers.host, boundPort, hostCheck)) return rejectUpgrade(socket, 403, 'Forbidden');
+      if (auth?.enabled && !auth.hasSession(req)) return rejectUpgrade(socket, 401, 'Unauthorized');
       let pathname: string;
       try {
         pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;

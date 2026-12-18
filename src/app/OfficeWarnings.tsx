@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkApprovalSession, WorkPermission } from '../../shared/workbench.ts';
-import { getWorkbenchApprovals, getWorkbenchInfo, setFullAccess, workbenchRequest } from '../data/workbench.ts';
+import { getWorkbenchApprovals, getWorkbenchInfo, workbenchRequest } from '../data/workbench.ts';
 import { fetchSoftwareHouse, type SoftwareHouseInfo } from '../data/software-house.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore, type DataMode } from '../state/store.ts';
@@ -16,9 +16,6 @@ import { computeOwnerAlerts } from './ownerAlerts.ts';
 export function OfficeWarnings({ mode }: { mode: DataMode }) {
   const t = useT();
   const agents = useOfficeStore((s) => s.agents);
-  const project = useOfficeStore((s) => s.filters.project);
-  const archived = useOfficeStore((s) => s.archivedProjects);
-  const openChat = useOfficeStore((s) => s.openChat);
   const [sessions, setSessions] = useState<WorkApprovalSession[]>([]);
   const [token, setToken] = useState<string | undefined>(undefined);
   const [house, setHouse] = useState<SoftwareHouseInfo | undefined>(undefined);
@@ -67,11 +64,10 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
     return () => { active = false; clearInterval(timer); };
   }, [mode, setOwnerAlerts]);
 
-  const fullAccess = sessions.filter((entry) => entry.session.fullAccess && !archived.includes(entry.session.project) && (!project || entry.session.project === project));
   const pending = sessions.flatMap((entry) => entry.permissions.map((permission) => ({ entry, permission })));
   const pendingQuestions = sessions.flatMap((entry) => entry.questions.flatMap((question) => question.questions.map((item) => ({ entry, item }))));
   const housePending = (house?.state?.approvals || []).filter((approval) => approval.status === 'pending');
-  const warningCount = fullAccess.length + pending.length + pendingQuestions.length + housePending.length;
+  const warningCount = pending.length + pendingQuestions.length + housePending.length;
   if (!warningCount) return null;
 
   const rootOf = (sessionID: string) => Object.values(agents).find((agent) => agent.provider === 'opencode' && agent.kind === 'main' && agent.sessionId === sessionID);
@@ -86,16 +82,6 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
     finally { setBusy(null); }
   };
 
-  const revoke = async (entry: WorkApprovalSession) => {
-    if (busy || !token) return;
-    setBusy(entry.session.id);
-    try {
-      await setFullAccess(entry.session.id, token, false);
-      await reload();
-    } catch { /* the poll retries and keeps the warning visible */ }
-    finally { setBusy(null); }
-  };
-
   return (
     <div ref={buttonRef} className="relative">
       <button
@@ -105,7 +91,7 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
         aria-controls="office-warnings"
         title={t('work.warnings', { count: warningCount })}
         onClick={() => setOpen((value) => !value)}
-        className="relative inline-flex h-9 items-center gap-1 rounded-lg border border-state-waiting/60 bg-state-waiting/5 px-2 text-xs font-semibold text-state-waiting hover:bg-state-waiting/10"
+        className="relative inline-flex h-9 items-center gap-1.5 rounded-full border border-ink-700/80 bg-white/70 px-2.5 text-xs font-medium text-ink-300 shadow-sm hover:border-state-waiting/50 hover:bg-state-waiting/5 hover:text-state-waiting"
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
@@ -120,7 +106,7 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
           ref={panelRef}
           role="dialog"
           aria-label={t('work.warningsLabel')}
-          className="absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-1rem))] rounded-lg border border-state-waiting/50 bg-ink-900 p-3 shadow-2xl shadow-black/60"
+          className="absolute right-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-1rem))] rounded-2xl border border-ink-700 bg-ink-900 p-3 shadow-2xl shadow-ink-300/40"
         >
           {housePending.length > 0 && (
             <section className="mb-3">
@@ -178,25 +164,6 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
               </ul>
             </section>
           )}
-          {fullAccess.length > 0 && <p className="mb-2 font-mono text-[10px] font-semibold tracking-wide text-state-waiting uppercase">{t('work.fullAccess')}</p>}
-          <ul className="max-h-64 space-y-2 overflow-y-auto">
-            {fullAccess.map((entry) => {
-              const root = rootOf(entry.session.id);
-              return (
-                <li key={entry.session.id} className="flex items-center gap-2 rounded border border-ink-700 bg-ink-950/40 px-2 py-1.5 text-xs">
-                  <span className="min-w-0 flex-1 truncate text-ink-200">{root?.name ?? entry.session.title}</span>
-                  {root && !entry.session.employee && (
-                    <button type="button" className="text-ink-300 underline" onClick={() => { openChat(root.key); setOpen(false); }}>
-                      {t('work.approval.openChat')}
-                    </button>
-                  )}
-                  <button type="button" disabled={!!busy || !token} className="text-state-waiting underline disabled:opacity-40" onClick={() => { void revoke(entry); }}>
-                    {t('work.fullAccess.revoke')}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 # Arquitetura dos 23 agentes — fluxo, autonomia e camadas
 
-> **Estado atual:** imagem `.62`, 529 testes, Modo Autônomo ativo. Catálogo detalhado dos 23: [AGENTES.md](AGENTES.md); estado corrente: [STATUS.md](STATUS.md).
+> **Estado atual:** imagem `.63`, 517 testes, Modo Autônomo ativo. Catálogo detalhado dos 23: [AGENTES.md](AGENTES.md); estado corrente: [STATUS.md](STATUS.md).
 
 ## Camadas
 
@@ -58,11 +58,11 @@ Garantias do orquestrador:
 - **Decisão do proprietário:** aprovações da Software House (ex.: bloqueio externo de DNS/vhost) são pedidas por Alex; o proprietário decide em Avisos/Aprovações/painel. O agente não registra a decisão em nome do proprietário.
 - **Histórico:** permissões/perguntas técnicas antigas foram exibidas e respondidas pelo proprietário; com `.57`, o tratamento técnico é automático e auditado. O restante continua exigindo decisão humana.
 - **Presença (`.61`):** só quem está atuando ocupa as 10 mesas; excedente e ociosos ficam em casa; visitas ocasionais ao lounge (máx. 2). Sem equipe mínima/gestores fixos no escritório.
-- **Paralelismo (`.62`):** gestores de design/QA decompõem em filhos paralelos por parte independente; prompt exige divisão; deploy/pós-deploy mantêm roteamento seguro.
+- **Paralelismo (`.63`):** gestores de design/QA decompõem em filhos paralelos por parte independente; prompt exige divisão; deploy/pós-deploy mantêm roteamento seguro.
 - **Segurança de segredos:** tokens/credenciais continuam fora do 3D e do git; nunca são impressos.
 
 ## Validação
 
-`npm run check` → **529 testes aprovados, 2 ignorados** (typecheck, lint, build). Cobertura em `tests/software-house.test.ts` (fluxo, fases, deploy, duplicatas, entrega, publicação), `tests/workbench.test.ts` (fullAccess, autonomia, perguntas, permissões sensíveis), `src/app/agentDecisions.test.ts`, `src/app/office-integration.test.tsx`, `src/app/workContext.test.ts`.
+`npm run check` → **517 testes aprovados, 2 ignorados** (typecheck, lint, build). Cobertura em `tests/software-house.test.ts` (fluxo, fases, deploy, duplicatas, entrega, publicação), `tests/workbench.test.ts` (fullAccess, autonomia, perguntas, permissões sensíveis), `src/app/agentDecisions.test.ts`, `src/app/office-integration.test.tsx`, `src/app/workContext.test.ts`.
 
 Guias operacionais: [OPERATIONS.md](OPERATIONS.md), [DEPLOYMENT](../deploy/DEPLOYMENT.md), [STATUS](STATUS.md), [AGENTES](AGENTES.md).

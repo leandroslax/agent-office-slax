@@ -1,8 +1,8 @@
 {
   "name": "agent-office-3d",
   "version": "0.2.1",
-  "description": "Your AI agents. Your virtual office. Watch AI coding agents (Claude Code and more) work as characters in a 3D office, in real time.",
-  "author": "Vitor Menoli (https://vitormenoli.com/)",
+  "description": "Slax AI Data Services — seu escritório de agentes de IA: projetos, tarefas, chats, aprovações e entregas em tempo real.",
+  "author": "Slax AI Data Services",
   "license": "MIT",
   "type": "module",
   "private": true,

@@ -5,7 +5,7 @@ import { liveControls } from '../data/live.ts';
 import { useT } from '../i18n/index.ts';
 import { useOfficeStore } from '../state/store.ts';
 import { formatAgo } from './format.ts';
-import { copyToClipboard } from '../landing/clipboard.ts';
+import { copyToClipboard } from './clipboard.ts';
 import { useNow } from './hooks.ts';
 import { IconCheck, IconCopy, IconRefresh } from './icons.tsx';
 

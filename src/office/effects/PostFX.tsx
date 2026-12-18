@@ -13,7 +13,7 @@ export function PostFX({ vignette }: { vignette: boolean }) {
       <EffectComposer multisampling={0} enableNormalPass={false}>
         {bloom}
         {tone}
-        <Vignette offset={0.32} darkness={0.42} />
+        <Vignette offset={0.26} darkness={0.16} />
         <SMAA />
       </EffectComposer>
     );

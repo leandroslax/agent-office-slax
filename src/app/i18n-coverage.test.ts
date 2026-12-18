@@ -1,6 +1,5 @@
 /**
- * i18n coverage: every translation key referenced by the UI source (app shell, landing page,
- * 3D office) must exist in BOTH English and Brazilian Portuguese, and the dictionaries must
+ * i18n coverage: every translation key referenced by the UI source (app shell, auth, 3D office) must exist in BOTH English and Brazilian Portuguese, and the dictionaries must
  * expose the exact same key sets. A missing key would otherwise silently fall back to English
  * (or, worse, render the raw key).
  */
@@ -8,9 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { appMessages } from '../i18n/app.ts';
 import { commonMessages } from '../i18n/common.ts';
 import { messages, type Messages } from '../i18n/index.ts';
-import { landingMessages } from '../i18n/landing.ts';
 
-const sources = import.meta.glob(['/src/app/**/*.{ts,tsx}', '/src/landing/**/*.{ts,tsx}', '/src/office/**/*.{ts,tsx}', '!**/*.test.{ts,tsx}'], {
+const sources = import.meta.glob(['/src/app/**/*.{ts,tsx}', '/src/auth/**/*.{ts,tsx}', '/src/office/**/*.{ts,tsx}', '!**/*.test.{ts,tsx}'], {
   query: '?raw',
   import: 'default',
   eager: true,
@@ -61,7 +59,6 @@ describe('i18n dictionaries', () => {
   const dictionaries: [string, Messages][] = [
     ['common', commonMessages],
     ['app', appMessages],
-    ['landing', landingMessages],
   ];
 
   for (const [name, dict] of dictionaries) {
@@ -89,7 +86,7 @@ describe('i18n keys used in source files', () => {
   it('scans the UI source tree', () => {
     const files = Object.keys(sources);
     expect(files.some((f) => f.startsWith('/src/app/'))).toBe(true);
-    expect(files.some((f) => f.startsWith('/src/landing/'))).toBe(true);
+    expect(files.some((f) => f.startsWith('/src/auth/'))).toBe(true);
     expect(files.some((f) => f.startsWith('/src/office/'))).toBe(true);
     // Guard against the extraction regexes silently matching nothing.
     const code = Object.values(sources);

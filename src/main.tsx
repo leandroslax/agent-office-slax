@@ -4,14 +4,12 @@ import '@fontsource-variable/space-grotesk';
 import '@fontsource-variable/jetbrains-mono';
 import './styles/index.css';
 import { Router } from './Router.tsx';
-
-// Hosted office deployment; leave the upstream landing page as the default for other builds.
-if (import.meta.env.VITE_OFFICE_DEFAULT === '1' && (!location.hash || location.hash === '#/')) {
-  history.replaceState(null, '', '#/office');
-}
+import { AuthGate } from './auth/AuthGate.tsx';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Router />
+    <AuthGate>
+      <Router />
+    </AuthGate>
   </StrictMode>,
 );

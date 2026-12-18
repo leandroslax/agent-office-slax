@@ -1,6 +1,6 @@
 /**
  * Tiny i18n layer (no dependency). Dictionaries are split by owner to avoid
- * edit conflicts: common.ts (states/shared), app.ts (app shell), landing.ts (site).
+ * edit conflicts: common.ts (states/shared), app.ts (app shell).
  * Usage: const t = useT(); t('state.working') / t('activity.tool.start', { tool: 'Read' })
  * Missing keys fall back to English, then to the key itself.
  */
@@ -8,12 +8,11 @@ import { useCallback } from 'react';
 import { useOfficeStore, type Locale } from '../state/store.ts';
 import { commonMessages } from './common.ts';
 import { appMessages } from './app.ts';
-import { landingMessages } from './landing.ts';
 
 export type Dict = Record<string, string>;
 export type Messages = Record<Locale, Dict>;
 
-const sources: Messages[] = [commonMessages, appMessages, landingMessages];
+const sources: Messages[] = [commonMessages, appMessages];
 
 export const messages: Messages = {
   en: Object.assign({}, ...sources.map((s) => s.en)),

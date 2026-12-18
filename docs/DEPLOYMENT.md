@@ -1,6 +1,6 @@
 # Deployment and installation
 
-**Reference:** image `agent-office-3d:software-house-20261217.62`; code `139742c` + `.58`–`.62` fixes; tests 529/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
+**Reference:** image `agent-office-3d:software-house-20261217.63`; code `139742c` + `.58`–`.63` fixes; tests 517/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
 
 ## 1. Prerequisites
 
@@ -30,7 +30,7 @@ npm start
 
 ```mermaid
 flowchart LR
-  U[Browser] -->|HTTPS + Basic Auth| N[Nginx]
+  U[Browser] -->|HTTPS + app login| N[Nginx]
   N --> O[Office container :14521]
   O --> W[OpenCode host runner :14522]
   W --> Q[NVIDIA queue :4097]
@@ -43,10 +43,10 @@ flowchart LR
 
 - Office container: built with `Dockerfile --target runtime`; runs `node dist-server/server.mjs --host 127.0.0.1 --port 14521`; `network_mode: host`; `/workspace` and the host runtime mounted; Nginx is the public entrypoint. The reference compose applies `cap_drop: ALL`, `no-new-privileges`, memory/CPU/PID limits and log rotation.
 - Host runner: `deploy/host-runner/agent-office-runner.service` (systemd) starts `runner-entry.mjs` (NVIDIA queue 4097 + OpenCode 14522) as `ubuntu`. OpenCode data is in `/opt/agent-office-host/data/opencode`; configuration is `/opt/agent-office-host/config/opencode/opencode.json`; `/workspace` holds the projects.
-- Nginx serves the private Office at `office.slax.com.br` (Basic Auth; reference deployment 401 without credentials). Published project sites are separate Nginx vhosts (e.g. `coffee.slax.com.br`, `test.slax.com.br`); their DNS/TLS remains owned by the operator/owners.
+- Nginx serves the private Office at `office.slax.com.br` (in-app owner login/session; reference deployment shows the login page without a session). Published project sites are separate Nginx vhosts (e.g. `coffee.slax.com.br`, `test.slax.com.br`); their DNS/TLS remains owned by the operator/owners.
 - The host runtime is `~/.agent-office-3d` on the host, mounted at `/app/runtime`; runtime files include `workbench.json`, `software-house.json`, `permissions.json`, `config.json`, `daily-ideas.json`, `agent-profiles.json`. Secrets (`nvidia.key`, OpenCode password) are read-only mounts/secrets; never commit them.
 
-> **Release pin:** the repository's `compose.ec2.yaml` now pins image `.62`, and the reference deployment is `.62`. The previous `.57` drift from `.21` was fixed in `.58`; see [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings).
+> **Release pin:** the repository's `compose.ec2.yaml` now pins image `.63`, and the reference deployment is `.63`. The previous `.57` drift from `.21` was fixed in `.58`; see [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings).
 
 ## 4. Environment variables
 
@@ -92,6 +92,6 @@ The host runner additionally consumes its protected NVIDIA key file (`runner-ent
 | Task `in_progress` with zero tools | Stale-session watchdog; provider wait; check agent diagnostics/`lastError`; retry/abort from Software House. |
 | Project not published | Nginx vhost/DNS/TLS; deploy task state; `verifyPublishedBuild`; HTTP 200 of an old build is not publication. |
 | Permission/question loop | Full-access/autonomy policy `.57`; permission grants; Workbench questions; owner revoke/allow. |
-| Office UI unreachable | Nginx config/Basic Auth; DNS; port 14521; container logs; safe installer. |
+| Office UI unreachable | Nginx config/app login; DNS; port 14521; container logs; safe installer. |
 
 Do not perform destructive recovery (drop volumes, delete state, force restart hosts) as a first step. See [SECURITY.md](SECURITY.md) and [docs/OPERATIONS.md](OPERATIONS.md).

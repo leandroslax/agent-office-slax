@@ -240,9 +240,9 @@ export function OpenCodeChat({ agent, session, token, onClose, onOpenAlex }: Pro
       aria-labelledby="agent-chat-title"
       className={cx(
         'z-40 flex min-h-0 flex-col border-ink-700 bg-ink-900',
-        'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[62dvh] max-sm:rounded-t-xl max-sm:border-t max-sm:shadow-2xl max-sm:shadow-black/70',
-        'sm:absolute sm:inset-y-0 sm:right-0 sm:w-[340px] sm:border-l sm:shadow-2xl sm:shadow-black/60',
-        'xl:static xl:w-[360px] xl:shrink-0 xl:shadow-none',
+        'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[84dvh] max-sm:rounded-t-2xl max-sm:border-t max-sm:shadow-2xl max-sm:shadow-ink-300/40',
+        'sm:absolute sm:inset-y-0 sm:right-0 sm:w-[380px] sm:border-l sm:shadow-2xl sm:shadow-ink-300/30',
+        'xl:static xl:w-[420px] xl:shrink-0 xl:shadow-none',
       )}
     >
       <header className="flex items-start gap-3 border-b border-ink-700 p-4">
@@ -269,12 +269,9 @@ export function OpenCodeChat({ agent, session, token, onClose, onOpenAlex }: Pro
       <p className="border-b border-ink-700 px-4 py-2 text-[11px] leading-snug text-ink-300">{pt ? `Conversa direta com ${agent.name}. Histórico e pedidos deste agente.` : `Direct conversation with ${agent.name}. This agent’s history and requests.`}</p>
 
       {fullAccess && !child && (
-        <div role="status" className="flex items-start gap-2 border-b border-state-waiting/40 bg-state-waiting/10 px-4 py-2 text-[11px] text-state-waiting">
-          <div className="min-w-0 flex-1">
-            <strong>{t('work.fullAccess')}</strong>
-            <p className="mt-0.5 text-ink-300">{t('work.fullAccess.note')}</p>
-          </div>
-          <button type="button" className="shrink-0 underline disabled:opacity-40" disabled={!!action} onClick={revokeAccess}>
+        <div role="status" title={t('work.fullAccess.note')} className="flex items-center gap-2 border-b border-state-waiting/20 bg-state-waiting/5 px-4 py-1.5 text-[11px] text-state-waiting">
+          <span className="min-w-0 flex-1 truncate">{t('work.fullAccess')}</span>
+          <button type="button" className="shrink-0 underline decoration-state-waiting/40 underline-offset-2 disabled:opacity-40" disabled={!!action} onClick={revokeAccess}>
             {t('work.fullAccess.revoke')}
           </button>
         </div>
@@ -397,10 +394,10 @@ function Message({ message, agentName, partStatus, providerError }: {
 }) {
   const t = useT();
   return (
-    <article className={cx('rounded-xl border p-3', message.role === 'user' ? 'ml-5 border-brand-400/20 bg-brand-400/10' : 'mr-5 border-ink-700 bg-ink-950/60')}>
+    <article className={cx('rounded-2xl border p-3.5', message.role === 'user' ? 'ml-5 border-brand-cyan/20 bg-gradient-to-br from-brand-cyan/10 via-white to-brand-pink/10 shadow-sm' : 'mr-5 border-ink-700 bg-white shadow-sm')}>
       <div className="mb-2 text-xs font-semibold text-ink-300">{message.role === 'user' ? t('chat.you') : agentName}</div>
       {message.parts.map((part, index) => part.type === 'text'
-        ? <div key={index} className="whitespace-pre-wrap break-words text-sm leading-relaxed">{part.text}</div>
+        ? <div key={index} className="whitespace-pre-wrap break-words text-[0.98rem] leading-7">{part.text}</div>
         : (
           <details key={index} open={part.status === 'error' ? true : undefined} className={cx('my-2 rounded border p-2 text-xs', part.status === 'error' ? 'border-state-error/50' : 'border-ink-700')}>
             <summary className="cursor-pointer font-mono">{part.label || part.tool} · {partStatus(part.status)}</summary>

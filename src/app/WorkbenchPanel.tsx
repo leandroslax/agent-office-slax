@@ -417,7 +417,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
 
   return (
     <div
-      className="absolute inset-0 z-40 bg-black/70 p-0 backdrop-blur-[1px] sm:p-4"
+      className="absolute inset-0 z-40 bg-ink-950/65 p-0 backdrop-blur-[2px] sm:p-4"
       onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Escape') onClose(); }}
     >
       <section role="dialog" aria-modal="true" aria-labelledby="workbench-title" className="mx-auto flex h-full w-full max-w-[1500px] flex-col overflow-hidden border border-ink-700 bg-ink-900 shadow-2xl sm:rounded-2xl">
@@ -439,10 +439,9 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
         </header>
 
         {fullAccess && (
-          <div role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-state-waiting/40 bg-state-waiting/10 px-4 py-2 text-xs text-state-waiting">
-            <strong>{t('work.fullAccess')}</strong>
-            <span className="min-w-0 flex-1 text-ink-300">{t('work.fullAccess.note')}</span>
-            <button type="button" disabled={sending} className="underline disabled:opacity-40" onClick={() => setAccess(false)}>{t('work.fullAccess.revoke')}</button>
+          <div role="status" title={t('work.fullAccess.note')} className="flex items-center gap-2 border-b border-state-waiting/20 bg-state-waiting/5 px-4 py-1.5 text-[11px] text-state-waiting">
+            <span className="min-w-0 flex-1 truncate">{t('work.fullAccess')}</span>
+            <button type="button" disabled={sending} className="underline decoration-state-waiting/40 underline-offset-2 disabled:opacity-40" onClick={() => setAccess(false)}>{t('work.fullAccess.revoke')}</button>
           </div>
         )}
 
@@ -549,7 +548,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
                 const el = event.currentTarget;
                 setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 120);
               }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-live="polite">
-                <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-5 sm:px-6">
+                <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-5 sm:px-6">
                   {!!conversation?.runs?.length && (
                     <div className="rounded-xl border border-ink-700 bg-ink-900/50 p-3 text-xs">
                       <h3 className="mb-2 font-semibold text-ink-200">{t('work.subagents', { active: conversation.runs.filter((run) => run.status !== 'idle').length, total: conversation.runs.length })}</h3>
@@ -649,7 +648,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
             {error && <p role="alert" className="border-t border-state-error/30 bg-ink-950/40 px-4 py-2 text-xs text-state-error">{error}</p>}
 
             <form onSubmit={send} className="border-t border-ink-700 bg-ink-900/80 p-3 sm:p-4">
-              <div className="mx-auto w-full max-w-4xl">
+              <div className="mx-auto w-full max-w-5xl">
                 <div className={cx(
                   'rounded-2xl border bg-ink-950 p-2 transition-colors',
                   blocked ? 'border-state-waiting/40' : 'border-ink-600 focus-within:border-brand-400/70',
@@ -664,7 +663,7 @@ export function WorkbenchPanel({ onClose, initialSessionId }: Props) {
                     disabled={!project || archived || sending || (houseProject && !selected)}
                     placeholder={isExecutive ? label('Pergunte a Alex…', 'Ask Alex…') : houseProject ? label('Selecione a conversa de Alex…', 'Select Alex’s conversation…') : project ? label('Mensagem para o OpenCode…', 'Message OpenCode…') : label('Crie ou selecione um projeto primeiro.', 'Create or select a project first.')}
                     aria-label={isExecutive ? label('Mensagem para Alex', 'Message for Alex') : label('Mensagem para o OpenCode', 'Message for OpenCode')}
-                    className="max-h-56 min-h-[44px] w-full resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm leading-relaxed text-ink-100 outline-none placeholder:text-ink-500 disabled:opacity-50"
+                    className="max-h-56 min-h-[44px] w-full resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-[0.98rem] leading-7 text-ink-100 outline-none placeholder:text-ink-500 disabled:opacity-50"
                   />
                   <div className="flex flex-wrap items-center gap-2 px-1 pt-1.5">
                     {isExecutive ? (

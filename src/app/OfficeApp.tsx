@@ -4,7 +4,7 @@
  * The 3D scene itself lives in src/office/OfficeCanvas.tsx and reads everything from the store.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { goToLanding, IS_PAGES_BUILD } from '../Router.tsx';
+import { goToOffice, IS_PAGES_BUILD } from '../Router.tsx';
 import { useDataSource } from '../data/useDataSource.ts';
 import { useT } from '../i18n/index.ts';
 import OfficeCanvas from '../office/OfficeCanvas.tsx';
@@ -244,7 +244,7 @@ function DemoBanner() {
           href="#install"
           onClick={(e) => {
             e.preventDefault();
-            goToLanding('install');
+            goToOffice('live');
           }}
           className="inline-flex shrink-0 items-center gap-1 rounded border border-ink-950/40 px-1.5 py-px font-normal tracking-normal normal-case hover:bg-ink-950/10"
         >

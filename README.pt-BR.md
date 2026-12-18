@@ -1,21 +1,25 @@
-# Agent Office 3D — AI Software House
+# Slax AI Data Services — AI Software House
 
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green.svg)](LICENSE)
-[![Imagem](https://img.shields.io/badge/imagem%20de%20refer%C3%AAncia-.62-f6c177.svg)](deploy/DEPLOYMENT.md)
-[![Testes](https://img.shields.io/badge/testes-529%20aprovados%20%C2%B7%202%20ignorados-34d399.svg)](docs/TECHNICAL_AUDIT.md)
+[![Imagem](https://img.shields.io/badge/imagem%20de%20refer%C3%AAncia-.63-f6c177.svg)](deploy/DEPLOYMENT.md)
+[![Testes](https://img.shields.io/badge/testes-517%20aprovados%20%C2%B7%202%20ignorados-34d399.svg)](docs/TECHNICAL_AUDIT.md)
 
-O **Agent Office 3D** é um escritório 3D local-first para agentes de código, com um fork opcional **AI Software House** que o transforma em uma empresa virtual de 23 agentes. O escritório original movido a hooks do Claude Code continua disponível; o fork adiciona runtime OpenCode/NVIDIA, quadro de tarefas persistente, hierarquia, aprovações/auditoria, Workbench/Central e entrega web.
+O **Slax AI Data Services** é um escritório 3D local-first para agentes de código, com um fork opcional **AI Software House** que o transforma em uma empresa virtual de 23 agentes. O escritório original movido a hooks do Claude Code continua disponível; o fork adiciona runtime OpenCode/NVIDIA, quadro de tarefas persistente, hierarquia, aprovações/auditoria, Workbench/Central e entrega web.
 
 > **A documentação técnica detalhada está em inglês** ([README.md](README.md) e `docs/*.md`). Esta é a versão em português brasileiro. Catálogo gerado: [AGENTES.md](docs/AGENTES.md) (PT) e [AGENTS.md](docs/AGENTS.md) (EN).
 
+## Acesso
+
+Entrada pública: <https://office.slax.com.br>. O login do proprietário usa o usuário `leandro` e o segredo já usado pelo Workbench, guardado apenas no host em `/home/ubuntu/.agent-office-3d/opencode-password` (nunca commite). O prompt Basic Auth do navegador foi substituído pelo login/sessão do app.
+
 ## Estado atual (auditoria 17/12/2026)
 
-- **Imagem de referência:** `agent-office-3d:software-house-20261217.62`; base `139742c` + correções `.58`–`.62`.
-- **Testes:** `npm run check` → **529 aprovados, 2 ignorados** (41 arquivos; typecheck, lint, build).
+- **Imagem de referência:** `agent-office-3d:software-house-20261217.63`; base `139742c` + correções `.58`–`.63`.
+- **Testes:** `npm run check` → **517 aprovados, 2 ignorados** (41 arquivos; typecheck, lint, build).
 - **AI Software House:** **23 agentes** em **6 departamentos** — não são 24. O `deploy/host-runner/opencode.json` tem **30 definições** = 23 da empresa + 7 legadas/centrais (`build`, `plan`, `projetos`, `frontend`, `backend`, `qa`, `devops`).
-- **Runtime:** OpenCode 1.19.6 no host; um modelo NVIDIA (`nvidia/nemotron-3-ultra-550b-a55b`, contexto/saída 262.144/16.384); fila local `:4097`; API OpenCode `:14522`; Office `:14521`; Nginx/Basic Auth.
+- **Runtime:** OpenCode 1.19.6 no host; um modelo NVIDIA (`nvidia/nemotron-3-ultra-550b-a55b`, contexto/saída 262.144/16.384); fila local `:4097`; API OpenCode `:14522`; Office `:14521`; Nginx/TLS + app login.
 - **Autonomia (`.57`):** os 23 funcionários com Acesso total recebem permissões técnicas e perguntas técnicas automaticamente; o proprietário pode revogar. Decisões de negócio irreversíveis continuam com o proprietário.
-- **Correções de release (`.58`–`.62`):** a `.58` parou o loop de roteamento; a `.59` corrige o auto-closeout e prioriza quem está trabalhando; a `.60` libera concorrência 1–8 e fila/fallback configuráveis; a `.61` torna a presença dinâmica: **somente quem está atuando ocupa as 10 mesas**, o excedente fica em home office, ociosos ficam em casa com visitas ocasionais ao lounge (máx. 2, 6 min a cada 20) e a equipe mínima/gestores fixos no escritório foram removidos. A `.62` deixa design/QA com os gestores (sem roteamento automático para um único especialista) e exige dividir partes independentes (telas/módulos/testes) em ramos paralelos; o roteamento seguro de deploy/pós-deploy permanece. O `compose.ec2.yaml` fixa `.62`. Ver [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
+- **Correções de release (`.58`–`.63`):** a `.58` parou o loop de roteamento; a `.59` corrige o auto-closeout e prioriza quem está trabalhando; a `.60` libera concorrência 1–8 e fila/fallback configuráveis; a `.61` torna a presença dinâmica: **somente quem está atuando ocupa as 10 mesas**, o excedente fica em home office, ociosos ficam em casa com visitas ocasionais ao lounge (máx. 2, 6 min a cada 20) e a equipe mínima/gestores fixos no escritório foram removidos. A `.63` deixa design/QA com os gestores (sem roteamento automático para um único especialista) e exige dividir partes independentes (telas/módulos/testes) em ramos paralelos; o roteamento seguro de deploy/pós-deploy permanece. O `compose.ec2.yaml` fixa `.63`. Ver [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
 
 ## Índice
 
@@ -47,7 +51,7 @@ O **Agent Office 3D** é um escritório 3D local-first para agentes de código, 
 
 ```mermaid
 flowchart TB
-  U[Proprietário / navegador] --> N[Nginx · TLS + Basic Auth]
+  U[Proprietário / navegador] --> N[Nginx · TLS + app login]
   N --> O[Office :14521<br/>React 3D + API Node + WS]
   O --> A[Workbench<br/>/api/workbench]
   O --> S[Software House<br/>/api/software-house]
@@ -81,7 +85,7 @@ Aprofundamento: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (EN) · OpenCode: [
 | Agentes | OpenCode 1.19.6; NVIDIA OpenAI-compatible; hooks Claude Code (legado); MCP stdio |
 | AI House | `server/software-house.ts`; `server/workbench.ts`; catálogo de 23 agentes; fases; estado JSON |
 | Persistência | JSON no host; diretório OpenCode; sem SQL/Redis no Agent Office |
-| Testes/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 41 arquivos / 529 pass / 2 skip |
+| Testes/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 41 arquivos / 517 pass / 2 skip |
 | Deploy | Docker, compose, systemd, Nginx, referência AWS EC2 |
 
 ## Sistema multiagente
@@ -164,7 +168,7 @@ npm run software-house:config
 sudo python3 scripts/apply-team-when-idle.py
 ```
 
-Nenhuma credencial está no repositório. O `compose.ec2.yaml` do repositório fixa `.62` (sincronizado com a release de referência; a divergência `.57` foi corrigida nesta versão).
+Nenhuma credencial está no repositório. O `compose.ec2.yaml` do repositório fixa `.63` (sincronizado com a release de referência; a divergência `.57` foi corrigida nesta versão).
 
 ## Exemplos
 
@@ -175,7 +179,7 @@ Nenhuma credencial está no repositório. O `compose.ec2.yaml` do repositório f
 
 ## Segurança
 
-Modelo de confiança: um proprietário confiável e um host confiável. Nginx Basic Auth + loopback + tokens; porém os agentes executam no host como `ubuntu` com acesso técnico total em `.57`; sem sandbox por agente; risco de prompt injection e segredos; sem banco; sem lock por tarefa; credenciais Git herdadas do host; auditoria JSON não imutável. Leia [docs/SECURITY.md](docs/SECURITY.md). Não exponha `:14521`, `:14522` ou `:4097` diretamente; não use Acesso total com repositórios não confiáveis.
+Modelo de confiança: um proprietário confiável e um host confiável. Nginx TLS + app login + loopback + tokens; porém os agentes executam no host como `ubuntu` com acesso técnico total em `.57`; sem sandbox por agente; risco de prompt injection e segredos; sem banco; sem lock por tarefa; credenciais Git herdadas do host; auditoria JSON não imutável. Leia [docs/SECURITY.md](docs/SECURITY.md). Não exponha `:14521`, `:14522` ou `:4097` diretamente; não use Acesso total com repositórios não confiáveis.
 
 ## Capacidades e limitações
 
@@ -217,8 +221,8 @@ npm run check     # typecheck + lint + testes + build
 npm test          # Vitest
 ```
 
-Resultado mais recente: **529 aprovados, 2 ignorados**, 41 arquivos de teste (a auditoria `.57` tinha 524/40). Ver [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md).
+Resultado mais recente: **517 aprovados, 2 ignorados**, 41 arquivos de teste (a auditoria `.57` tinha 524/40). Ver [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md).
 
 ## Licença
 
-MIT — [LICENSE](LICENSE). Agent Office 3D original de Vitor Menoli; fork mantido por [leandroslax](https://github.com/leandroslax) em [leandroslax/agent-office-slax](https://github.com/leandroslax/agent-office-slax). Veja [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
+MIT — [LICENSE](LICENSE) e [ATTRIBUTIONS.md](ATTRIBUTIONS.md) para os avisos de copyright upstream. Mantido por [leandroslax](https://github.com/leandroslax) em [leandroslax/agent-office-slax](https://github.com/leandroslax/agent-office-slax). Veja [ATTRIBUTIONS.md](ATTRIBUTIONS.md).

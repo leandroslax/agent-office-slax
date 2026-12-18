@@ -1,22 +1,26 @@
-# Agent Office 3D — AI Software House
+# Slax AI Data Services — AI Software House
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Image](https://img.shields.io/badge/reference%20image-.62-f6c177.svg)](deploy/DEPLOYMENT.md)
-[![Tests](https://img.shields.io/badge/tests-529%20passed%20%C2%B7%202%20skipped-34d399.svg)](docs/TECHNICAL_AUDIT.md)
+[![Image](https://img.shields.io/badge/reference%20image-.63-f6c177.svg)](deploy/DEPLOYMENT.md)
+[![Tests](https://img.shields.io/badge/tests-517%20passed%20%C2%B7%202%20skipped-34d399.svg)](docs/TECHNICAL_AUDIT.md)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A520.19-339933.svg)](docs/installation.md)
 
-**Agent Office 3D** is a local-first 3D office for AI coding agents, with an optional **AI Software House** fork that turns it into a 23-agent virtual software company. The original hook-driven Claude Code office remains available; the fork adds an OpenCode/NVIDIA runtime, a persistent task board, hierarchy, approvals/audit, a Workbench/Central project hub, deployment flows and a 3D management experience.
+**Slax AI Data Services** is a local-first 3D office for AI coding agents, with an optional **AI Software House** fork that turns it into a 23-agent virtual software company. The original hook-driven Claude Code office remains available; the fork adds an OpenCode/NVIDIA runtime, a persistent task board, hierarchy, approvals/audit, a Workbench/Central project hub, deployment flows and a 3D management experience.
 
 > **English is the primary documentation language.** A Brazilian Portuguese version is available at [README.pt-BR.md](README.pt-BR.md); the detailed technical documents below are in English. The generated agent catalog is available in both languages: [AGENTS.md](docs/AGENTS.md) (English) and [AGENTES.md](docs/AGENTES.md) (Português).
 
+## Access
+
+Public entry: <https://office.slax.com.br>. The owner login uses user `leandro` and the owner secret already used by the Workbench, stored only on the host at `/home/ubuntu/.agent-office-3d/opencode-password` (never commit it). The old browser Basic Auth prompt was replaced by the in-app login/session.
+
 ## Current state (audited 2026-12-17)
 
-- **Reference image:** `agent-office-3d:software-house-20261217.62`; code base `139742c` plus the `.58`–`.62` fixes.
-- **Tests:** `npm run check` → **529 passed, 2 skipped** (41 files; typecheck, lint, build).
+- **Reference image:** `agent-office-3d:software-house-20261217.63`; code base `139742c` plus the `.58`–`.63` fixes.
+- **Tests:** `npm run check` → **517 passed, 2 skipped** (41 files; typecheck, lint, build).
 - **AI Software House:** **23** company agents in **6 departments** — not 24. `deploy/host-runner/opencode.json` has **30** definitions = 23 company + 7 legacy/central (`build`, `plan`, `projetos`, `frontend`, `backend`, `qa`, `devops`).
-- **Runtime:** OpenCode 1.19.6 on the host, one NVIDIA model (`nvidia/nemotron-3-ultra-550b-a55b`, 262,144/16,384 context/output), local queue on `127.0.0.1:4097`, OpenCode API `14522`, Office `14521`, Nginx/Basic Auth public entry.
+- **Runtime:** OpenCode 1.19.6 on the host, one NVIDIA model (`nvidia/nemotron-3-ultra-550b-a55b`, 262,144/16,384 context/output), local queue on `127.0.0.1:4097`, OpenCode API `14522`, Office `14521`, Nginx/TLS public entry + in-app owner login.
 - **Autonomy (`.57`):** the 23 full-access employees get technical permissions auto-approved and technical questions auto-answered; the owner can revoke. Irreversible business decisions remain with the owner.
-- **Release fixes (`.58`–`.62`):** `.58` stopped the specialist-routing loop; `.59` fixes auto-closeout and working-first lists; `.60` exposes concurrency 1–8 and configurable NVIDIA queue/fallback; `.61` makes office presence dynamic: **only working agents occupy the 10 desks**, working overflow is home, idle agents are home with occasional lounge visits (max 2, 6 min of every 20), and the permanent minimum team/leaders-on-site rule is removed. `.62` lets design/QA leads own decomposition instead of auto-routing to a single specialist, and requires managers to split independent parts (screens/modules/tests) into parallel branches; deploy/post-deploy safety routing remains. `compose.ec2.yaml` pins `.62`. See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
+- **Release fixes (`.58`–`.63`):** `.58` stopped the specialist-routing loop; `.59` fixes auto-closeout and working-first lists; `.60` exposes concurrency 1–8 and configurable NVIDIA queue/fallback; `.61` makes office presence dynamic: **only working agents occupy the 10 desks**, working overflow is home, idle agents are home with occasional lounge visits (max 2, 6 min of every 20), and the permanent minimum team/leaders-on-site rule is removed. `.63` lets design/QA leads own decomposition instead of auto-routing to a single specialist, and requires managers to split independent parts (screens/modules/tests) into parallel branches; deploy/post-deploy safety routing remains. `compose.ec2.yaml` pins `.63`. See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
 
 ## Table of contents
 
@@ -28,7 +32,7 @@
 
 ## What this is
 
-**Agent Office 3D (original layer)** — Claude Code (or another registered adapter) sends hook events to a local Node service; the same events drive a 3D office, sidebar, detail panel and activity view. It runs on `127.0.0.1:4317`; the hook-monitoring harness calls no model itself (the optional agent chat can use Claude Code/NVIDIA). A demo mode uses an in-browser simulator against the same engine. The original architecture is preserved in [docs/original-architecture.md](docs/original-architecture.md).
+**Slax AI Data Services (original layer)** — Claude Code (or another registered adapter) sends hook events to a local Node service; the same events drive a 3D office, sidebar, detail panel and activity view. It runs on `127.0.0.1:4317`; the hook-monitoring harness calls no model itself (the optional agent chat can use Claude Code/NVIDIA). A demo mode uses an in-browser simulator against the same engine. The original architecture is preserved in [docs/original-architecture.md](docs/original-architecture.md).
 
 **AI Software House fork (this repository)** — a company layer on top of the same office:
 
@@ -58,7 +62,7 @@ It is **not** a multi-tenant SaaS, a database-backed platform, or a hardened pro
 
 ```mermaid
 flowchart TB
-  U[Owner / browser] --> N[Nginx · TLS + Basic Auth]
+  U[Owner / browser] --> N[Nginx · TLS + app login]
   N --> O[Office :14521<br/>React 3D + Node API + WS]
   O --> A[Workbench gateway<br/>/api/workbench]
   O --> S[Software House orchestrator<br/>/api/software-house]
@@ -92,7 +96,7 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · OpenCode: [docs/OPENC
 | Providers/agents | OpenCode 1.19.6 host runner; NVIDIA OpenAI-compatible provider; Claude Code hooks (legacy); MCP stdio bridge |
 | AI House | `server/software-house.ts`; `server/workbench.ts`; 23-agent catalog; phases; JSON state |
 | Persistence | JSON files on host; OpenCode data dir; no SQL/Redis in Agent Office |
-| Tests/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 41 test files / 529 pass / 2 skip |
+| Tests/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 41 test files / 517 pass / 2 skip |
 | Deployment | Docker (`Dockerfile`/`Dockerfile.runner`), compose, systemd, Nginx, AWS EC2 reference |
 
 ## Multi-agent system
@@ -176,7 +180,7 @@ npm run software-house:config
 sudo python3 scripts/apply-team-when-idle.py
 ```
 
-No credentials are included in this repository. The repository `compose.ec2.yaml` image pin is `.62` (synced with the reference release; the `.57` drift was fixed in this release).
+No credentials are included in this repository. The repository `compose.ec2.yaml` image pin is `.63` (synced with the reference release; the `.57` drift was fixed in this release).
 
 ## Usage examples
 
@@ -192,7 +196,7 @@ No credentials are included in this repository. The repository `compose.ec2.yaml
 
 ## Security
 
-Trust model: single trusted owner/host. Nginx Basic Auth + loopback + per-run tokens; but the AI House agents run on the host as `ubuntu` with full technical access in `.57`; no per-agent sandbox; prompt-injection and secret exposure risk; no DB; no per-task file lock; Git credentials inherited from host; no immutable audit. See [docs/SECURITY.md](docs/SECURITY.md) for the full analysis and mitigations. Do not expose `:14521`, `:14522` or `:4097` directly; do not use full access on untrusted repositories.
+Trust model: single trusted owner/host. Nginx TLS + app login + loopback + per-run tokens; but the AI House agents run on the host as `ubuntu` with full technical access in `.57`; no per-agent sandbox; prompt-injection and secret exposure risk; no DB; no per-task file lock; Git credentials inherited from host; no immutable audit. See [docs/SECURITY.md](docs/SECURITY.md) for the full analysis and mitigations. Do not expose `:14521`, `:14522` or `:4097` directly; do not use full access on untrusted repositories.
 
 ## Capabilities and limitations
 
@@ -235,7 +239,7 @@ The original product roadmap is in [ROADMAP.md](ROADMAP.md). Recommended next st
 - [docs/SECURITY.md](docs/SECURITY.md) — trust model, risks, concurrency, audit, mitigations.
 - [docs/CAPABILITIES.md](docs/CAPABILITIES.md) — capability matrix + complex scenario assessment.
 - [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md) — this audit: counts, evidence, findings, tests, recommendations.
-- [docs/STATUS.md](docs/STATUS.md) — current reference status (`.62`, tests, Arkanoid snapshot).
+- [docs/STATUS.md](docs/STATUS.md) — current reference status (`.63`, tests, Arkanoid snapshot).
 - [docs/original-architecture.md](docs/original-architecture.md) — original hook-driven architecture (preserved).
 - [docs/installation.md](docs/installation.md), [docs/agent-chat.md](docs/agent-chat.md), [docs/nvidia-opencode.md](docs/nvidia-opencode.md), [docs/team.md](docs/team.md), [docs/software-house.md](docs/software-house.md), [docs/software-house-report.md](docs/software-house-report.md), [docs/OPERATIONS.md](docs/OPERATIONS.md), [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md).
 
@@ -246,7 +250,7 @@ npm run check     # typecheck + lint + tests + build
 npm test          # Vitest
 ```
 
-Latest result: **529 passed, 2 skipped**, 41 test files (the `.57` audit baseline was 524/40). See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#3-test-result).
+Latest result: **517 passed, 2 skipped**, 41 test files (the `.57` audit baseline was 524/40). See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#3-test-result).
 
 ## Contributing
 
@@ -254,4 +258,4 @@ Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), [
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Original Agent Office 3D by Vitor Menoli; this fork is maintained by [leandroslax](https://github.com/leandroslax) at [leandroslax/agent-office-slax](https://github.com/leandroslax/agent-office-slax). See [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
+MIT — see [LICENSE](LICENSE) and [ATTRIBUTIONS.md](ATTRIBUTIONS.md) for upstream copyright notices. Maintained by [leandroslax](https://github.com/leandroslax) at [leandroslax/agent-office-slax](https://github.com/leandroslax/agent-office-slax). See [ATTRIBUTIONS.md](ATTRIBUTIONS.md).

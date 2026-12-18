@@ -4,11 +4,11 @@
 
 ## Trust model
 
-The platform is designed for a **single trusted owner** on a **trusted host**. The Office container listens on loopback; Nginx provides TLS/Basic Auth; the Workbench and Software House use per-run tokens. There is no multi-tenant isolation, no per-agent sandbox and no per-project OS user. The AI House agents are **full-access employees** in `.57` and run shell commands on the host as `ubuntu`; their approvals are auto-recorded for technical work. Treat the Office and the host as one security boundary.
+The platform is designed for a **single trusted owner** on a **trusted host**. The Office container listens on loopback; Nginx provides TLS and the Office app enforces the owner login/session; the Workbench and Software House use per-run tokens. There is no multi-tenant isolation, no per-agent sandbox and no per-project OS user. The AI House agents are **full-access employees** in `.57` and run shell commands on the host as `ubuntu`; their approvals are auto-recorded for technical work. Treat the Office and the host as one security boundary.
 
 ## Authentication and access control
 
-- Office: loopback binding; same-origin checks; per-run chat token (random 48 hex chars) and Workbench/Software MCP tokens; mutations require the token; the public Office is behind Nginx Basic Auth in the reference deployment.
+- Office: loopback binding; same-origin checks; per-run chat token (random 48 hex chars) and Workbench/Software MCP tokens; mutations require the token; the public Office is behind Nginx TLS + app login in the reference deployment.
 - Workbench: per-run chat token; OpenCode Basic Auth password from `OFFICE_WORKBENCH_PASSWORD_FILE`; local-only when `allowRemote` is false.
 - Software House: owner chat token and MCP token; MCP exposed through `/api/software-house/mcp` with token; no public GitHub credentials are stored by the application.
 - Full access (`.57`) gives the 23 employees full-access sessions and auto-answers technical questions; the owner can revoke individual access/autonomous mode in the UI. Non-employee Workbench sessions keep the permission cards and the sensitive guard.
@@ -33,7 +33,7 @@ The platform is designed for a **single trusted owner** on a **trusted host**. T
 
 - Events, approvals, decisions, tests, artifacts and task state are recorded in `software-house.json`; permission grants live in `permissions.json`; Workbench history in `workbench.json`/OpenCode data. `QuestionAutoAnswered` records automatic answers. This is operational audit data, not an immutable/WORM log or SIEM.
 - There is no production monitoring/alerting stack for delivered applications; health endpoints and post-deploy checks are available, and SRE/DevOps agents can inspect logs/URLs. The Office itself has `/api/health`, logs and Workbench metrics.
-- The Office service is loopback-only; public exposure must go through Nginx/TLS/Basic Auth. Do not expose `:14521`, `:14522` or `:4097` directly.
+- The Office service is loopback-only; public exposure must go through Nginx/TLS and the Office app login/session. Do not expose `:14521`, `:14522` or `:4097` directly.
 
 ## Recommendations (prioritized)
 
@@ -44,6 +44,6 @@ The platform is designed for a **single trusted owner** on a **trusted host**. T
 5. Add **resource quotas**, per-agent budgets and provider fallback; separate models for critical vs low-risk work; rate-limit per session.
 6. Harden **prompt-injection boundaries**: allowlisted repo origins, content sanitization, egress controls, no secrets in prompts, human approval for destructive/external actions.
 7. Add **observability** (metrics/traces/log aggregation/alerts) and an immutable audit export; add retention/backup tests.
-8. Review the Nginx/Basic Auth and host sudoers; disable full access/autonomous mode unless the owner is actively supervising.
+8. Review the Nginx/TLS + app login and host sudoers; disable full access/autonomous mode unless the owner is actively supervising.
 
 This documents the accepted risk of the `.57` autonomy; it is not an instruction to expose the host publicly.

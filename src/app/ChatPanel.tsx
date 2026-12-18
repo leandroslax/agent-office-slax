@@ -76,9 +76,9 @@ function SoftwareHouseNotice({ agent, onClose, onOpenSoftwareHouse, onOpenAlex }
       aria-labelledby="agent-chat-title"
       className={cx(
         'z-40 flex min-h-0 flex-col border-ink-700 bg-ink-900',
-        'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[62dvh] max-sm:rounded-t-xl max-sm:border-t max-sm:shadow-2xl max-sm:shadow-black/70',
-        'sm:absolute sm:inset-y-0 sm:right-0 sm:w-[340px] sm:border-l sm:shadow-2xl sm:shadow-black/60',
-        'xl:static xl:w-[360px] xl:shrink-0 xl:shadow-none',
+        'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[84dvh] max-sm:rounded-t-2xl max-sm:border-t max-sm:shadow-2xl max-sm:shadow-ink-300/40',
+        'sm:absolute sm:inset-y-0 sm:right-0 sm:w-[380px] sm:border-l sm:shadow-2xl sm:shadow-ink-300/30',
+        'xl:static xl:w-[420px] xl:shrink-0 xl:shadow-none',
       )}
     >
       <header className="flex items-start gap-3 border-b border-ink-700 p-4">
@@ -123,9 +123,9 @@ function ChatLoadingPanel({ agent, onClose }: { agent: AgentSnapshot; onClose: (
       aria-labelledby="agent-chat-title"
       className={cx(
         'z-40 flex min-h-0 flex-col border-ink-700 bg-ink-900',
-        'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[62dvh] max-sm:rounded-t-xl max-sm:border-t max-sm:shadow-2xl max-sm:shadow-black/70',
-        'sm:absolute sm:inset-y-0 sm:right-0 sm:w-[340px] sm:border-l sm:shadow-2xl sm:shadow-black/60',
-        'xl:static xl:w-[360px] xl:shrink-0 xl:shadow-none',
+        'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[84dvh] max-sm:rounded-t-2xl max-sm:border-t max-sm:shadow-2xl max-sm:shadow-ink-300/40',
+        'sm:absolute sm:inset-y-0 sm:right-0 sm:w-[380px] sm:border-l sm:shadow-2xl sm:shadow-ink-300/30',
+        'xl:static xl:w-[420px] xl:shrink-0 xl:shadow-none',
       )}
     >
       <header className="flex items-start gap-3 border-b border-ink-700 p-4">
@@ -200,9 +200,9 @@ function ObservationChatPanel({ onClose }: { onClose: () => void }) {
       aria-labelledby="agent-chat-title"
       className={cx(
         'z-40 flex min-h-0 flex-col border-ink-700 bg-ink-900',
-        'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[62dvh] max-sm:rounded-t-xl max-sm:border-t max-sm:shadow-2xl max-sm:shadow-black/70',
-        'sm:absolute sm:inset-y-0 sm:right-0 sm:w-[340px] sm:border-l sm:shadow-2xl sm:shadow-black/60',
-        'xl:static xl:w-[360px] xl:shrink-0 xl:shadow-none',
+        'max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[84dvh] max-sm:rounded-t-2xl max-sm:border-t max-sm:shadow-2xl max-sm:shadow-ink-300/40',
+        'sm:absolute sm:inset-y-0 sm:right-0 sm:w-[380px] sm:border-l sm:shadow-2xl sm:shadow-ink-300/30',
+        'xl:static xl:w-[420px] xl:shrink-0 xl:shadow-none',
       )}
     >
       <header className="flex items-start gap-3 border-b border-ink-700 p-4">
@@ -238,7 +238,7 @@ function ObservationChatPanel({ onClose }: { onClose: () => void }) {
             <span className="mb-0.5 text-[10px] tracking-wide text-ink-400 uppercase">{m.role === 'user' ? t('chat.you') : agent.name}</span>
             <div
               className={cx(
-                'max-w-[90%] rounded-2xl px-3 py-2 text-sm leading-snug break-words',
+                'max-w-[95%] rounded-2xl px-3.5 py-2.5 text-[0.96rem] leading-7 break-words',
                 m.role === 'user' ? 'rounded-br-sm bg-brand text-ink-950 whitespace-pre-wrap' : 'rounded-bl-sm bg-ink-800 text-ink-100',
                 m.error && 'border border-state-error/60 bg-ink-900 text-state-error',
               )}

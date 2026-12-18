@@ -1,6 +1,6 @@
 # AI Software House — estado atual
 
-**Atualizado:** 17/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.62` · **Código:** `main` (`139742c` + correções `.58`–`.62`) · **Validação:** `npm run check` → **529 testes aprovados, 2 ignorados**
+**Atualizado:** 17/12/2026 (UTC) · **Imagem:** `agent-office-3d:software-house-20261217.63` · **Código:** `main` (`139742c` + correções `.58`–`.63`) · **Validação:** `npm run check` → **517 testes aprovados, 2 ignorados**
 
 ## O que está no ar
 
@@ -23,7 +23,7 @@
 
 | Imagem | Entrega |
 | --- | --- |
-| `.62` | Gestores de design/QA decompõem em ramos paralelos; prompt exige tarefas independentes em paralelo; deploy e pós-deploy mantêm roteamento seguro. |
+| `.63` | Gestores de design/QA decompõem em ramos paralelos; prompt exige tarefas independentes em paralelo; deploy e pós-deploy mantêm roteamento seguro. |
 | `.61` | Presença dinâmica: só quem atua ocupa mesas; excedente home; ociosos em casa com visitas ao lounge; sem equipe mínima forçada. |
 | `.60` | Painel 1–8; fila NVIDIA `NVIDIA_QUEUE_CONCURRENCY` (padrão 1) e fallback `NVIDIA_FALLBACK_MODEL` opcional (padrão desligado). |
 | `.59` | Auto-closeout usa o deploy concluído (ignora tentativas canceladas); listas/filtros e Home Office priorizam quem está trabalhando. |

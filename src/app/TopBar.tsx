@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { goToLanding, goToOffice, IS_PAGES_BUILD } from '../Router.tsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { goToOffice, IS_PAGES_BUILD } from '../Router.tsx';
 import { useT } from '../i18n/index.ts';
 import { matchesFilters, useOfficeStore, type DataMode, type Locale } from '../state/store.ts';
 import { isActive, secondsUntil } from './format.ts';
 import { useNow, useOutsideClick, useRestoreFocus } from './hooks.ts';
-import { IconArrowUpRight, IconClose, IconCollapse, IconExpand, IconSettings, IconSidebar, LogoMark } from './icons.tsx';
+import { IconArrowUpRight, IconClose, IconCollapse, IconExpand, IconMenu, IconSettings, IconSidebar, LogoMark } from './icons.tsx';
 import { SettingsPopover } from './SettingsPopover.tsx';
 import { OfficeWarnings } from './OfficeWarnings.tsx';
 import { cx, IconButton, Segmented } from './ui.tsx';
@@ -33,6 +33,20 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
   const settingsPanel = useRef<HTMLDivElement>(null);
   const modeWrap = useRef<HTMLDivElement>(null);
   const liveInfoPanel = useRef<HTMLDivElement>(null);
+  const [navOpen, setNavOpen] = useState(false);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setNavOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [navOpen]);
+
+  const logout = async () => {
+    try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch { /* reload still clears the view */ }
+    window.location.reload();
+  };
+  const closeThen = (action?: () => void) => { setNavOpen(false); action?.(); };
 
   useOutsideClick([settingsBtn, settingsPanel], openMenu === 'settings', () => setOpenMenu(null));
   useOutsideClick([modeWrap, liveInfoPanel], openMenu === 'liveInfo', () => setOpenMenu(null));
@@ -60,17 +74,18 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
       </IconButton>
 
       <a
-        href="#/"
+        href="#/office"
         onClick={(e) => {
           e.preventDefault();
-          goToLanding();
+          goToOffice();
+          setNavOpen(false);
         }}
         className="flex min-w-0 items-center gap-2 rounded-md px-1 py-1"
         aria-label={t('app.backToSite')}
         title={t('app.backToSite')}
       >
         <LogoMark />
-        <span className="hidden truncate font-semibold tracking-tight text-ink-100 md:inline">{t('brand.name')}</span>
+        <span className="hidden truncate font-semibold tracking-tight text-ink-100 lg:inline">{t('brand.name')}</span>
       </a>
 
       <ConnectionIndicator mode={mode} />
@@ -78,13 +93,13 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
       <div className="min-w-0 flex-1" />
 
       <AgentCounter />
-      {onOpenCoordination && mode === 'live' && <button onClick={onOpenCoordination} aria-label="Central de projetos" className="shrink-0 rounded-lg border border-brand-400/50 px-2 py-2 text-xs font-semibold text-brand-300"><span className="sm:hidden">Central</span><span className="hidden sm:inline">Central de projetos</span></button>}
-      {onOpenSoftwareHouse && mode === 'live' && <button onClick={onOpenSoftwareHouse} aria-label="Abrir AI Software House" className="shrink-0 rounded-lg border border-brand-400/60 bg-brand-400/10 px-2 py-2 text-xs font-semibold text-brand-200"><span className="sm:hidden">Empresa</span><span className="hidden sm:inline">Software House</span></button>}
-      {onOpenAlex && mode === 'live' && <button onClick={onOpenAlex} aria-label="Perguntar ao Alex" title="Perguntar ao Alex: status, prioridades ou uma nova entrega" className="shrink-0 rounded-lg border border-brand bg-brand px-2 py-2 text-xs font-semibold text-ink-950"><span className="hidden xl:inline">Perguntar ao Alex</span><span className="xl:hidden">Alex</span></button>}
-      {onOpenIdeas && mode === 'live' && <button onClick={onOpenIdeas} className="rounded-lg border border-ink-600 px-3 py-2 text-xs text-brand-300">{locale === 'pt-BR' ? 'Ideia do dia' : 'Daily idea'}</button>}
-      {onOpenWorkbench && mode === 'live' && <button onClick={onOpenWorkbench} className="rounded-lg border border-brand-400/40 bg-brand-400/10 px-3 py-2 text-xs font-semibold text-brand-300">{locale === 'pt-BR' ? 'Chat de trabalho' : 'Work chat'}</button>}
+      {onOpenCoordination && mode === 'live' && <button onClick={onOpenCoordination} aria-label="Central de projetos" className="hidden xl:inline-flex shrink-0 rounded-lg border border-brand-400/50 px-2 py-2 text-xs font-semibold text-brand-300"><span className="sm:hidden">Central</span><span className="hidden sm:inline">Central de projetos</span></button>}
+      {onOpenSoftwareHouse && mode === 'live' && <button onClick={onOpenSoftwareHouse} aria-label="Abrir AI Software House" className="hidden xl:inline-flex shrink-0 rounded-lg border border-brand-400/60 bg-brand-400/10 px-2 py-2 text-xs font-semibold text-brand-200"><span className="sm:hidden">Empresa</span><span className="hidden sm:inline">Software House</span></button>}
+      {onOpenAlex && mode === 'live' && <button onClick={onOpenAlex} aria-label="Perguntar ao Alex" title="Perguntar ao Alex: status, prioridades ou uma nova entrega" className="hidden xl:inline-flex shrink-0 rounded-lg border border-brand bg-brand px-2 py-2 text-xs font-semibold text-ink-950"><span className="hidden xl:inline">Perguntar ao Alex</span><span className="xl:hidden">Alex</span></button>}
+      {onOpenIdeas && mode === 'live' && <button onClick={onOpenIdeas} className="hidden xl:inline-flex rounded-lg border border-ink-600 px-3 py-2 text-xs text-brand-300">{locale === 'pt-BR' ? 'Ideia do dia' : 'Daily idea'}</button>}
+      {onOpenWorkbench && mode === 'live' && <button onClick={onOpenWorkbench} className="hidden xl:inline-flex rounded-lg border border-brand-400/40 bg-brand-400/10 px-3 py-2 text-xs font-semibold text-brand-300">{locale === 'pt-BR' ? 'Chat de trabalho' : 'Work chat'}</button>}
 
-      <div ref={modeWrap}>
+      <div ref={modeWrap} className="hidden xl:block">
         <Segmented
           label={t('app.mode.label')}
           value={mode}
@@ -110,7 +125,7 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
         </div>
       )}
 
-      <div className="hidden sm:block">
+      <div className="hidden xl:block">
         <Segmented<Locale>
           label={t('app.language')}
           value={locale}
@@ -124,7 +139,7 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
 
       {fullscreen.supported && (
         <IconButton
-          className="hidden sm:grid"
+          className="hidden xl:grid"
           label={fullscreen.active ? t('app.fullscreen.exit') : t('app.fullscreen.enter')}
           shortcut="Shift+F"
           onClick={fullscreen.toggle}
@@ -147,9 +162,64 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
           <IconSettings />
         </IconButton>
       </div>
+      <button
+        type="button"
+        onClick={() => setNavOpen(true)}
+        aria-label="Abrir menu"
+        title="Menu"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-ink-700 bg-white/70 text-ink-300 hover:bg-brand-400/10 hover:text-brand-600 xl:hidden"
+      >
+        <IconMenu size={18} />
+      </button>
       {openMenu === 'settings' && (
         <div ref={settingsPanel} className="absolute right-2 top-full z-50 mt-2 sm:right-3">
           <SettingsPopover onClose={() => setOpenMenu(null)} />
+        </div>
+      )}
+
+      {navOpen && (
+        <div className="fixed inset-0 z-[80] xl:hidden" role="dialog" aria-modal="true" aria-label="Menu do escritório" onClick={() => setNavOpen(false)}>
+          <div className="absolute inset-0 bg-ink-950/55 backdrop-blur-[2px]" />
+          <div className="absolute inset-x-0 bottom-0 max-h-[90dvh] overflow-y-auto rounded-t-[1.75rem] border-t border-white/70 bg-white p-4 shadow-2xl shadow-ink-300/40" onClick={(event) => event.stopPropagation()}>
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-ink-600" aria-hidden="true" />
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <LogoMark size={32} />
+                <span className="truncate text-sm font-semibold text-ink-100">{t('brand.name')}</span>
+              </div>
+              <button type="button" onClick={() => setNavOpen(false)} aria-label={t('app.close')} className="rounded-full p-2 text-ink-400 hover:bg-ink-800 hover:text-ink-100">
+                <IconClose size={18} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {onOpenCoordination && mode === 'live' && <button type="button" onClick={() => closeThen(onOpenCoordination)} className="rounded-xl border border-brand-400/30 bg-brand-400/5 px-3 py-3 text-left text-sm font-semibold text-brand-700">Central de projetos</button>}
+              {onOpenSoftwareHouse && mode === 'live' && <button type="button" onClick={() => closeThen(onOpenSoftwareHouse)} className="rounded-xl border border-brand-pink/25 bg-brand-pink/5 px-3 py-3 text-left text-sm font-semibold text-brand-pink">Software House</button>}
+              {onOpenAlex && mode === 'live' && <button type="button" onClick={() => closeThen(onOpenAlex)} className="brand-bg-gradient rounded-xl px-3 py-3 text-left text-sm font-semibold text-white">Perguntar ao Alex</button>}
+              {onOpenIdeas && mode === 'live' && <button type="button" onClick={() => closeThen(onOpenIdeas)} className="rounded-xl border border-brand-orange/25 bg-brand-orange/5 px-3 py-3 text-left text-sm font-semibold text-brand-orange">{locale === 'pt-BR' ? 'Ideia do dia' : 'Daily idea'}</button>}
+              {onOpenWorkbench && mode === 'live' && <button type="button" onClick={() => closeThen(onOpenWorkbench)} className="rounded-xl border border-brand-cyan/25 bg-brand-cyan/5 px-3 py-3 text-left text-sm font-semibold text-brand-600">{locale === 'pt-BR' ? 'Chat de trabalho' : 'Work chat'}</button>}
+            </div>
+            <div className="mt-4 space-y-3 border-t border-ink-700 pt-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-ink-300">{t('app.mode.label')}</span>
+                <Segmented label={t('app.mode.label')} value={mode} onChange={(m) => { closeThen(); onMode(m); }} options={[
+                  { value: 'live', label: t('app.mode.live'), title: IS_PAGES_BUILD ? t('app.mode.liveUnavailable') : t('app.mode.liveTitle'), disabled: IS_PAGES_BUILD },
+                  { value: 'demo', label: t('app.mode.demo'), title: t('app.mode.demoTitle') },
+                ]} />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-ink-300">{t('app.language')}</span>
+                <Segmented<Locale> label={t('app.language')} value={locale} onChange={(l) => updateSettings({ locale: l })} options={[{ value: 'en', label: 'EN', title: 'English' }, { value: 'pt-BR', label: 'PT-BR', title: 'Português (BR)' }]} />
+              </div>
+              {fullscreen.supported && (
+                <button type="button" onClick={() => { setNavOpen(false); fullscreen.toggle(); }} className="flex w-full items-center justify-between rounded-xl border border-ink-700 px-3 py-2.5 text-left text-sm text-ink-300 hover:bg-ink-800">
+                  {fullscreen.active ? t('app.fullscreen.exit') : t('app.fullscreen.enter')}
+                </button>
+              )}
+              <button type="button" onClick={() => { void logout(); }} className="flex w-full items-center justify-between rounded-xl border border-state-error/20 px-3 py-2.5 text-left text-sm text-state-error hover:bg-state-error/5">
+                Sair
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </header>
@@ -185,7 +255,7 @@ function LiveInfoDialog({ onClose }: { onClose: () => void }) {
       <p className="text-sm text-ink-200">{t('app.mode.liveUnavailable')}</p>
       <button
         type="button"
-        onClick={() => goToLanding('install')}
+        onClick={() => { goToOffice('live'); onClose(); }}
         className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-brand/50 px-2.5 py-1.5 text-sm text-brand hover:bg-brand/10"
       >
         {t('app.mode.getStarted')}

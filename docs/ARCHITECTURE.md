@@ -1,8 +1,8 @@
-# Architecture — Agent Office 3D
+# Architecture — Slax AI Data Services
 
-**Audited:** 2026-12-17 · **Reference image:** `.62` · **Reference code:** `139742c` + `.58`–`.62` fixes · **Tests:** 529 passed / 2 skipped
+**Audited:** 2026-12-17 · **Reference image:** `.63` · **Reference code:** `139742c` + `.58`–`.63` fixes · **Tests:** 517 passed / 2 skipped
 
-This document describes the implementation found in the source tree: the original hook-driven Agent Office 3D, the optional AI Software House layer, the OpenCode/NVIDIA runtime, persistence, real-time events, process management and the 3D visualisation. The Portuguese architecture of the 23-agent layer is in [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md); the generated agent catalog is [AGENTES.md](AGENTES.md).
+This document describes the implementation found in the source tree: the original hook-driven Slax AI Data Services, the optional AI Software House layer, the OpenCode/NVIDIA runtime, persistence, real-time events, process management and the 3D visualisation. The Portuguese architecture of the 23-agent layer is in [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md); the generated agent catalog is [AGENTES.md](AGENTES.md).
 
 > **Current agent count:** `shared/software-house.json` contains **23** AI Software House agents. `deploy/host-runner/opencode.json` contains **30** agent definitions: those 23 plus 7 legacy/central profiles (`build`, `plan`, `projetos`, `frontend`, `backend`, `qa`, `devops`). There is no fixed 24-agent roster in the code. See [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#agent-count-audit).
 
@@ -10,7 +10,7 @@ This document describes the implementation found in the source tree: the origina
 
 ```mermaid
 flowchart TB
-  User["Owner / browser"] --> Nginx["Nginx · office.slax.com.br<br/>Basic Auth"]
+  User["Owner / browser"] --> Nginx["Nginx · office.slax.com.br<br/>TLS + app login"]
   Nginx --> Office["Office container<br/>Node service :14521<br/>React 3D UI + REST + WebSocket"]
   Office --> WS["/ws real-time snapshot"]
   Office --> WB["Workbench gateway<br/>/api/workbench"]
@@ -30,11 +30,11 @@ flowchart TB
   claude["Claude Code (legacy office mode)"] --> Office
 ```
 
-- The **Office container** is the only public entry point (Nginx terminates TLS and Basic Auth); Node listens on loopback. The EC2 reference deployment uses host networking, port `14521`, `/workspace` mounted read-write and the host runtime directory mounted at `/app/runtime` (`compose.ec2.yaml`, `Dockerfile`).
+- The **Office container** is the only public entry point (Nginx terminates TLS; the Office app enforces the owner session); Node listens on loopback. The EC2 reference deployment uses host networking, port `14521`, `/workspace` mounted read-write and the host runtime directory mounted at `/app/runtime` (`compose.ec2.yaml`, `Dockerfile`).
 - The **OpenCode host runner** is a systemd service (`agent-office-runner.service`) running as `ubuntu` outside the office container, with the NVIDIA queue at `127.0.0.1:4097` and OpenCode API at `127.0.0.1:14522` (`deploy/host-runner/README.md`, `runner-entry.mjs`).
 - The **original office** still runs through Claude Code hook events (`/api/events/claude-code`), the local WebSocket hub and the same `OfficeEngine`. The detailed original diagram is preserved in [original-architecture.md](original-architecture.md); summary in §2.
 
-## 2. Original Agent Office 3D (hook-driven mode)
+## 2. Original Slax AI Data Services (hook-driven mode)
 
 `Claude Code` → hook script (`integrations/claude-code/hook.mjs`) → `POST /api/events/claude-code` → provider adapter → `OfficeEngine` → WebSocket `/ws` → `zustand` store → React/Three scene. The demo mode replaces the hook/service half with an in-browser simulator feeding the same `OfficeEngine`; the UI is the same.
 
@@ -134,13 +134,13 @@ OpenCode itself persists sessions and history under `/opt/agent-office-host/data
 
 ## 8. 3D visualisation and data flow
 
-`src/office/` renders a procedural 10-desk office (Three.js/R3F) and characters driven by `OfficeEngine` snapshots. `src/app/` contains the dashboard, task board, agent detail, Avisos, Workbench/Central panels, chat and decision cards. Clicks on a character select the agent; the side panel reads `store`/`softwareHouse`/`workbench` state and can answer/approve; bubbles read the owner-alert store or chat text. The office shows real agent state and workplace; `.62` lets design/QA leads decompose into parallel children (one per independent part) instead of auto-routing to one specialist; `.61` gives the 10 desks to working agents, keeps working overflow home, and lets up to two idle agents visit the lounge occasionally (6 min of every 20); no minimum team/forced managers.
+`src/office/` renders a procedural 10-desk office (Three.js/R3F) and characters driven by `OfficeEngine` snapshots. `src/app/` contains the dashboard, task board, agent detail, Avisos, Workbench/Central panels, chat and decision cards. Clicks on a character select the agent; the side panel reads `store`/`softwareHouse`/`workbench` state and can answer/approve; bubbles read the owner-alert store or chat text. The office shows real agent state and workplace; `.63` lets design/QA leads decompose into parallel children (one per independent part) instead of auto-routing to one specialist; `.61` gives the 10 desks to working agents, keeps working overflow home, and lets up to two idle agents visit the lounge occasionally (6 min of every 20); no minimum team/forced managers.
 
 ## 9. Deployment topology
 
 ```mermaid
 flowchart LR
-  L["Browser"] -->|HTTPS + Basic Auth| N["Nginx"]
+  L["Browser"] -->|HTTPS + app login| N["Nginx"]
   N -->|proxy| O["office container :14521"]
   O -->|REST /api/workbench| W["host runner :14522"]
   O -->|REST /api/software-house| S["softwarehouse state + MCP"]
@@ -153,11 +153,11 @@ flowchart LR
   W --> Data["/opt/agent-office-host/data/opencode"]
 ```
 
-The repository's `compose.ec2.yaml` now pins `.62`, matching the reference EC2 deployment (the previous `.57` drift from `.21` was fixed in `.58`). See [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings). Local mode uses `http://127.0.0.1:4317` (`scripts/lib/paths.mjs`), not the EC2 port.
+The repository's `compose.ec2.yaml` now pins `.63`, matching the reference EC2 deployment (the previous `.57` drift from `.21` was fixed in `.58`). See [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings). Local mode uses `http://127.0.0.1:4317` (`scripts/lib/paths.mjs`), not the EC2 port.
 
 ## 10. Security and limitations
 
-The system is designed for a trusted owner/host: it has loopback bindings, per-run tokens and Nginx Basic Auth, but the AI House agents run commands **on the host as `ubuntu`** (and, under `.57`, with technical permissions auto-approved). There is no per-agent filesystem/network sandbox, no database, no built-in GitHub integration, no per-agent model, and no durable multi-node queue. Read [SECURITY.md](SECURITY.md) and [CAPABILITIES.md](CAPABILITIES.md) before giving it production credentials or concurrent complex projects.
+The system is designed for a trusted owner/host: it has loopback bindings, per-run tokens and Nginx TLS + app login, but the AI House agents run commands **on the host as `ubuntu`** (and, under `.57`, with technical permissions auto-approved). There is no per-agent filesystem/network sandbox, no database, no built-in GitHub integration, no per-agent model, and no durable multi-node queue. Read [SECURITY.md](SECURITY.md) and [CAPABILITIES.md](CAPABILITIES.md) before giving it production credentials or concurrent complex projects.
 
 ## Evidence
 

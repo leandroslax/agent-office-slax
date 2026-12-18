@@ -170,7 +170,7 @@ const COMPONENTS: Components = {
 
 export function ChatMarkdown({ text, className }: { text: string; className?: string }) {
   return (
-    <div className={cx('chat-markdown min-w-0 text-[0.925rem] leading-relaxed break-words text-ink-100', className)}>
+    <div className={cx('chat-markdown min-w-0 text-[0.98rem] leading-7 break-words text-ink-100 sm:text-[1.01rem]', className)}>
       <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={COMPONENTS}>{text}</ReactMarkdown>
     </div>
   );

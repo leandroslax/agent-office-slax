@@ -1,5 +1,5 @@
 /**
- * Wall-mounted textured decor: the "Agent Office 3D" logo panel, posters, the meeting room TV
+ * Wall-mounted textured decor: the Slax AI Data Services logo panel, posters, the meeting room TV
  * and a wall clock showing the real local time.
  */
 import { useEffect, useMemo, useRef } from 'react';

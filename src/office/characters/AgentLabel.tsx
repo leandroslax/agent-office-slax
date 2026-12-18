@@ -132,7 +132,7 @@ export function AgentLabel({ agent, sim, selected, hovered, y }: Props) {
                 const st = useOfficeStore.getState();
                 if (st.hoveredKey === agent.key) st.hover(null);
               }}
-              className={`pointer-events-auto flex cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-full border bg-ink-900/85 px-2.5 py-1 font-sans text-[11px] leading-none text-ink-100 shadow-lg shadow-black/40 backdrop-blur-sm transition-colors ${
+              className={`pointer-events-auto flex cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-full border bg-ink-900/90 px-2.5 py-1 font-sans text-[11px] leading-none text-ink-100 shadow-lg shadow-ink-300/30 backdrop-blur-sm transition-colors ${
                 selected ? 'border-brand/80 ring-1 ring-brand/40' : hovered ? 'border-white/30' : 'border-white/10'
               }`}
               aria-label={`${agent.name} — ${stateText}`}

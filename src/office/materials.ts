@@ -6,21 +6,21 @@
  */
 import * as THREE from 'three';
 
-export const BRAND = '#77DD77';
-export const BACKGROUND = '#0a0b0a';
+export const BRAND = '#0284c7';
+export const BACKGROUND = '#eaf2fb';
 
 export const PALETTE = {
-  floorWood: '#c49a6c',
+  floorWood: '#d6b48a',
   oak: '#d8b58a',
   oakLight: '#e6cba4',
-  walnut: '#8b5e3f',
-  walnutDark: '#5f3f2b',
+  walnut: '#a27452',
+  walnutDark: '#7a583e',
   wall: '#ece6db',
   wallWarm: '#e4d9c8',
   wallSage: '#a9bca8',
-  graphite: '#2b2f2c',
-  graphiteSoft: '#3b403c',
-  charcoal: '#1d201e',
+  graphite: '#3a403c',
+  graphiteSoft: '#4a504a',
+  charcoal: '#2a2f2b',
   cream: '#f4eee2',
   sage: '#8fa98c',
   sageDark: '#5f7d64',

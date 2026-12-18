@@ -34,7 +34,7 @@ export function DailyIdeasPanel({ onClose }: { onClose: () => void }) {
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const done = info?.ideas.some(i => i.day === today);
   const button = 'rounded-lg border border-ink-600 px-3 py-2 text-sm hover:bg-ink-800 disabled:opacity-40';
-  return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3" onClick={onClose}>
+  return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-ink-950/65 p-3" onClick={onClose}>
     <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="daily-ideas-title" tabIndex={-1} onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } else trapTabKey(e, panel.current); }} className="flex max-h-[90dvh] w-full max-w-3xl flex-col rounded-xl border border-ink-600 bg-ink-900 shadow-2xl">
       <header className="flex items-start justify-between gap-3 border-b border-ink-700 p-4"><div><h2 id="daily-ideas-title" className="text-lg font-semibold">Ideia do dia</h2><p className="mt-1 text-xs text-ink-300">Uma proposta por dia · 09h · São Paulo · NVIDIA</p></div><button className={button} aria-label="Fechar ideias do dia" onClick={onClose}>Fechar</button></header>
       <div className="space-y-5 overflow-y-auto p-4">

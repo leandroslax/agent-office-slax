@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { AgentSnapshot } from '../../shared/protocol.ts';
 import { useT } from '../i18n/index.ts';
 import { sortAgentsByWorking } from './format.ts';
 import { matchesLocation, matchesStatus, useOfficeStore } from '../state/store.ts';
 import { Avatar, cx, StateBadge } from './ui.tsx';
+import { useMediaQuery } from './hooks.ts';
 
 /**
  * Clear, always-visible roster of the agents currently working from home. They are not
@@ -16,6 +17,8 @@ export function HomeOfficePanel() {
   const select = useOfficeStore((s) => s.select);
   const filters = useOfficeStore((s) => s.filters);
   const [open, setOpen] = useState(true);
+  const isMobile = useMediaQuery('(max-width: 639px)');
+  useEffect(() => { if (isMobile) setOpen(false); }, [isMobile]);
   const home = useMemo(
     () => sortAgentsByWorking(Object.values(agents).filter((a) => a.workplace === 'home' && matchesLocation(a, filters.location) && matchesStatus(a, filters.status))),
     [agents, filters],
@@ -24,7 +27,7 @@ export function HomeOfficePanel() {
   return (
     <section
       aria-label={t('app.homeOffice')}
-      className="pointer-events-auto absolute bottom-16 left-3 z-20 w-72 overflow-hidden rounded-xl border border-ink-700 bg-ink-950/95 shadow-xl shadow-black/50 backdrop-blur sm:w-80"
+      className="pointer-events-auto absolute bottom-16 left-3 z-20 w-72 overflow-hidden rounded-2xl border border-ink-700 bg-white/95 shadow-xl shadow-ink-300/30 backdrop-blur sm:w-80 max-sm:bottom-3 max-sm:left-3 max-sm:w-[min(18rem,calc(100vw-1.5rem))]"
     >
       <button
         type="button"

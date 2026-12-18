@@ -1,7 +1,7 @@
 # AI Software House — relatório técnico de entrega e validação
 
 **Data:** 17/12/2026 (UTC) — atualizado após autonomia permanente (`.57`)
-**Status geral:** AI Software House **operando** na imagem `.62` (`139742c` + correções `.58`–`.61`), com **23 agentes**, **6 departamentos**, **529 testes aprovados** (2 ignorados), Modo Autônomo ativo e os 23 agentes com Acesso total. O estado corrente, o catálogo dos agentes e a política vigente estão em [STATUS.md](STATUS.md), [AGENTES.md](AGENTES.md) e [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md).
+**Status geral:** AI Software House **operando** na imagem `.63` (`139742c` + correções `.58`–`.61`), com **23 agentes**, **6 departamentos**, **517 testes aprovados** (2 ignorados), Modo Autônomo ativo e os 23 agentes com Acesso total. O estado corrente, o catálogo dos agentes e a política vigente estão em [STATUS.md](STATUS.md), [AGENTES.md](AGENTES.md) e [AGENT-ARCHITECTURE.md](AGENT-ARCHITECTURE.md).
 **Pendências de sistema conhecidas:** nenhuma. Decisões de negócio irreversíveis continuam com o proprietário. O caso Arkanoid está **concluído** (entrega registrada, 0 tarefas abertas, site `test.slax.com.br`); os loops de roteamento (`.58`) e auto-closeout (`.59`) foram corrigidos.
 **Nota:** as seções abaixo preservam o histórico das imagens `.22`–`.57`; onde houver divergência, vale o estado corrente em [STATUS.md](STATUS.md).
 
@@ -17,7 +17,7 @@
 
 ## 1. Resumo
 
-O Agent Office 3D foi transformado em uma **AI Software House** operando sobre o OpenCode/NVIDIA existente, sem recriar a base. A empresa tem **23 agentes nomeados**, hierarquia explícita, orquestração persistente, aprovações, auditoria, dashboard e chat oficial com **Alex**.
+O Slax AI Data Services foi transformado em uma **AI Software House** operando sobre o OpenCode/NVIDIA existente, sem recriar a base. A empresa tem **23 agentes nomeados**, hierarquia explícita, orquestração persistente, aprovações, auditoria, dashboard e chat oficial com **Alex**.
 
 O proprietário decidiu, após a implementação, que **parte dos agentes ficaria em home office** e que não era necessário estruturar salas por departamento. O resultado final é:
 

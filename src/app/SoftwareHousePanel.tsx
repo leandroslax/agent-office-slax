@@ -260,7 +260,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
     </div>;
   };
 
-  return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-2 sm:p-4" onClick={onClose}>
+  return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-ink-950/65 p-2 sm:p-4" onClick={onClose}>
     <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="software-house-title" tabIndex={-1} data-testid="software-house-panel"
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {

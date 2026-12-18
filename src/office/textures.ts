@@ -450,7 +450,7 @@ export function glyphTexture(glyph: string): THREE.CanvasTexture {
 
 /* ------------------------------- Wall decor ------------------------------- */
 
-/** "Agent Office 3D" logo panel: brand green on a dark panel. */
+/** Slax AI Data Services wall panel: light surface, brand palette, exact slogan. */
 export function logoTexture(): THREE.CanvasTexture {
   return canvasTexture(
     'logo',
@@ -459,28 +459,25 @@ export function logoTexture(): THREE.CanvasTexture {
     (ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
       roundRect(ctx, 6, 6, w - 12, h - 12, 46);
-      ctx.fillStyle = '#111311';
+      ctx.fillStyle = '#ffffff';
       ctx.fill();
       ctx.lineWidth = 6;
-      ctx.strokeStyle = 'rgba(119,221,119,0.35)';
+      ctx.strokeStyle = 'rgba(2,132,199,0.28)';
       ctx.stroke();
-      // prompt glyph
+      const grad = ctx.createLinearGradient(180, 0, 1180, 0);
+      grad.addColorStop(0, '#0284c7'); grad.addColorStop(0.4, '#1d4ed8'); grad.addColorStop(0.72, '#db2777'); grad.addColorStop(1, '#ea580c');
       ctx.textBaseline = 'middle';
-      ctx.font = `700 128px ${MONO}`;
+      ctx.font = `700 64px ${MONO}`;
       ctx.fillStyle = BRAND;
-      ctx.fillText('>', 70, h / 2 - 34);
-      ctx.font = `700 120px ${SANS}`;
+      ctx.fillText('>', 58, h / 2 - 50);
+      ctx.font = `700 82px ${SANS}`;
+      ctx.fillStyle = grad;
+      ctx.fillText('Slax AI Data Services', 126, h / 2 - 50);
+      ctx.font = `600 30px ${SANS}`;
+      ctx.fillStyle = '#3a4a60';
+      ctx.fillText('Onde ideias encontram agentes e viram realidade', 130, h / 2 + 52);
       ctx.fillStyle = BRAND;
-      ctx.fillText('Agent Office', 180, h / 2 - 34);
-      const tw = ctx.measureText('Agent Office').width;
-      ctx.fillStyle = '#e7eae7';
-      ctx.fillText(' 3D', 180 + tw, h / 2 - 34);
-      ctx.font = `500 40px ${MONO}`;
-      ctx.fillStyle = '#9aa29a';
-      ctx.fillText('your ai agents · your virtual office', 184, h / 2 + 82);
-      // blinking-cursor block (static)
-      ctx.fillStyle = BRAND;
-      ctx.fillRect(w - 140, h / 2 + 64, 42, 40);
+      ctx.fillRect(w - 110, h / 2 + 38, 32, 32);
     },
     { text: true },
   );

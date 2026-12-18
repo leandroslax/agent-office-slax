@@ -323,20 +323,11 @@ describe('OpenCode integration in the UI', () => {
     expect(container.textContent).toContain('Revisão do topo pendente.');
   });
 
-  it('keeps full access in the top-bar warnings area and revokes it there', async () => {
+  it('keeps full access out of the top-bar warnings area (it is a chat control, not a warning)', async () => {
     fullAccess = true;
     pendingPermission = false;
     await render(<OfficeWarnings mode="live" />);
-    await act(async () => {
-      await vi.waitFor(() => expect(container.querySelector('button[aria-controls="office-warnings"]')).toBeTruthy());
-    });
-    await act(async () => { (container.querySelector('button[aria-controls="office-warnings"]') as HTMLButtonElement).click(); });
-    await waitForText('Full access active');
-    expect(container.textContent).toContain('Ada');
-    await act(async () => { button('Revoke full access').click(); });
-    await waitForRequest((entry) => entry.path === '/api/workbench/sessions/ses_1/access' && (entry.body as { enabled?: boolean })?.enabled === false);
-    await act(async () => {
-      await vi.waitFor(() => expect(container.textContent).not.toContain('Full access active'));
-    });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });
+    expect(container.querySelector('button[aria-controls="office-warnings"]')).toBeNull();
   });
 });
