@@ -1,7 +1,7 @@
 # Slax AI Data Services — AI Software House
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Image](https://img.shields.io/badge/reference%20image-.64-f6c177.svg)](deploy/DEPLOYMENT.md)
+[![Image](https://img.shields.io/badge/reference%20image-.65-f6c177.svg)](deploy/DEPLOYMENT.md)
 [![Tests](https://img.shields.io/badge/tests-517%20passed%20%C2%B7%202%20skipped-34d399.svg)](docs/TECHNICAL_AUDIT.md)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A520.19-339933.svg)](docs/installation.md)
 
@@ -15,12 +15,12 @@ Public entry: <https://office.slax.com.br>. The owner login uses user `leandro` 
 
 ## Current state (audited 2026-12-17)
 
-- **Reference image:** `agent-office-3d:software-house-20261217.64`; code base `139742c` plus the `.58`–`.64` fixes.
+- **Reference image:** `agent-office-3d:software-house-20261217.65`; code base `139742c` plus the `.58`–`.65` fixes.
 - **Tests:** `npm run check` → **517 passed, 2 skipped** (41 files; typecheck, lint, build).
 - **AI Software House:** **23** company agents in **6 departments** — not 24. `deploy/host-runner/opencode.json` has **30** definitions = 23 company + 7 legacy/central (`build`, `plan`, `projetos`, `frontend`, `backend`, `qa`, `devops`).
 - **Runtime:** OpenCode 1.19.6 on the host, one NVIDIA model (`nvidia/nemotron-3-ultra-550b-a55b`, 262,144/16,384 context/output), local queue on `127.0.0.1:4097`, OpenCode API `14522`, Office `14521`, Nginx/TLS public entry + in-app owner login.
 - **Autonomy (`.57`):** the 23 full-access employees get technical permissions auto-approved and technical questions auto-answered; the owner can revoke. Irreversible business decisions remain with the owner.
-- **Release fixes (`.58`–`.64`):** `.58` stopped the specialist-routing loop; `.59` fixes auto-closeout and working-first lists; `.60` exposes concurrency 1–8 and configurable NVIDIA queue/fallback; `.61` makes office presence dynamic: **only working agents occupy the 10 desks**, working overflow is home, idle agents are home with occasional lounge visits (max 2, 6 min of every 20), and the permanent minimum team/leaders-on-site rule is removed. `.63` lets design/QA leads own decomposition instead of auto-routing to a single specialist, and requires managers to split independent parts (screens/modules/tests) into parallel branches; deploy/post-deploy safety routing remains. `compose.ec2.yaml` pins `.64`. See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
+- **Release fixes (`.58`–`.65`):** `.58` stopped the specialist-routing loop; `.59` fixes auto-closeout and working-first lists; `.60` exposes concurrency 1–8 and configurable NVIDIA queue/fallback; `.61` makes office presence dynamic: **only working agents occupy the 10 desks**, working overflow is home, idle agents are home with occasional lounge visits (max 2, 6 min of every 20), and the permanent minimum team/leaders-on-site rule is removed. `.63` lets design/QA leads own decomposition instead of auto-routing to a single specialist, and requires managers to split independent parts (screens/modules/tests) into parallel branches; deploy/post-deploy safety routing remains. `compose.ec2.yaml` pins `.65`. See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
 
 ## Table of contents
 
@@ -180,7 +180,7 @@ npm run software-house:config
 sudo python3 scripts/apply-team-when-idle.py
 ```
 
-No credentials are included in this repository. The repository `compose.ec2.yaml` image pin is `.63` (synced with the reference release; the `.57` drift was fixed in this release).
+No credentials are included in this repository. The repository `compose.ec2.yaml` image pin is `.65` (synced with the reference release; the `.57` drift was fixed in this release).
 
 ## Usage examples
 
@@ -239,7 +239,7 @@ The original product roadmap is in [ROADMAP.md](ROADMAP.md). Recommended next st
 - [docs/SECURITY.md](docs/SECURITY.md) — trust model, risks, concurrency, audit, mitigations.
 - [docs/CAPABILITIES.md](docs/CAPABILITIES.md) — capability matrix + complex scenario assessment.
 - [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md) — this audit: counts, evidence, findings, tests, recommendations.
-- [docs/STATUS.md](docs/STATUS.md) — current reference status (`.64`, tests, Arkanoid snapshot).
+- [docs/STATUS.md](docs/STATUS.md) — current reference status (`.65`, tests, Arkanoid snapshot).
 - [docs/original-architecture.md](docs/original-architecture.md) — original hook-driven architecture (preserved).
 - [docs/installation.md](docs/installation.md), [docs/agent-chat.md](docs/agent-chat.md), [docs/nvidia-opencode.md](docs/nvidia-opencode.md), [docs/team.md](docs/team.md), [docs/software-house.md](docs/software-house.md), [docs/software-house-report.md](docs/software-house-report.md), [docs/OPERATIONS.md](docs/OPERATIONS.md), [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md).
 

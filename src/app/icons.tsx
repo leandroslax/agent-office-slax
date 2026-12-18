@@ -88,6 +88,19 @@ export const IconChevron = ({ dir = 'down', ...p }: IconProps & { dir?: 'up' | '
     </Svg>
   );
 };
+
+export const IconBuilding = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 21V5l8-3 8 3v16" /><path d="M9 21v-4h6v4" /><path d="M8 9h.01M12 9h.01M16 9h.01M8 13h.01M12 13h.01M16 13h.01" />
+  </Svg>
+);
+
+export const IconChat = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M21 12a8 8 0 0 1-8 8H7l-4 3 1.2-4.8A8 8 0 1 1 21 12Z" />
+  </Svg>
+);
+
 export const IconHome = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="3" />

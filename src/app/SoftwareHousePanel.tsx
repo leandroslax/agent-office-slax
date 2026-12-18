@@ -345,7 +345,7 @@ export function SoftwareHousePanel({ onClose, onOpenChat }: { onClose: () => voi
               <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-state-done">Projeto concluído — nenhuma tarefa pendente</strong><span className="font-mono text-[10px] text-ink-400">0 abertas</span></div>
               <p className="mt-1 text-xs text-ink-300">{doneTasksCount} concluída(s) · {cancelledTasksCount} encerrada(s)/cancelada(s) na entrega · 0 pendente(s) aberta(s). {completedProjects.length ? `Projetos concluídos: ${completedProjects.map((project) => project.title).join(', ')}.` : ''}</p>
             </section>}
-            {visibleTasks.length === 0 ? <p className="rounded-lg border border-dashed border-ink-700 p-8 text-center text-sm text-ink-400">Nenhuma tarefa ativa. O Alex pode transformar uma solicitação em projeto e backlog.</p> : <div className="grid min-w-[1150px] grid-cols-7 gap-3">
+            {visibleTasks.length === 0 ? <p className="rounded-lg border border-dashed border-ink-700 p-8 text-center text-sm text-ink-400">Nenhuma tarefa ativa. O Alex pode transformar uma solicitação em projeto e backlog.</p> : <div className="grid min-w-0 grid-cols-1 gap-3 sm:min-w-[1150px] sm:grid-cols-7">
               {SH_TASK_STATUSES.filter((status) => status !== 'cancelled').map((status) => {
                 const list = visibleTasks.filter((task) => task.status === status);
                 return <section key={status} className="min-h-40 rounded-xl border border-ink-700 bg-ink-950/35 p-2">

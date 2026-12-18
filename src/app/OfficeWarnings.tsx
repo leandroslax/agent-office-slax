@@ -106,7 +106,7 @@ export function OfficeWarnings({ mode }: { mode: DataMode }) {
           ref={panelRef}
           role="dialog"
           aria-label={t('work.warningsLabel')}
-          className="absolute right-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-1rem))] rounded-2xl border border-ink-700 bg-ink-900 p-3 shadow-2xl shadow-ink-300/40"
+          className="fixed left-2 right-2 top-16 z-[90] max-h-[70dvh] overflow-y-auto rounded-2xl border border-ink-700 bg-ink-900 p-3 shadow-2xl shadow-ink-300/40 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:z-50 sm:mt-2 sm:max-h-none sm:w-[min(22rem,calc(100vw-1rem))] sm:overflow-visible"
         >
           {housePending.length > 0 && (
             <section className="mb-3">

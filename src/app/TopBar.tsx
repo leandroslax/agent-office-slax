@@ -64,6 +64,7 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
   return (
     <header className="relative z-50 flex h-14 shrink-0 items-center gap-2 border-b border-ink-700 bg-ink-950 px-2 sm:gap-3 sm:px-3">
       <IconButton
+        className="hidden lg:grid"
         label={sidebarOpen ? t('app.sidebar.hide') : t('app.sidebar.show')}
         shortcut="["
         onClick={onToggleSidebar}
@@ -86,7 +87,7 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
         title={t('app.backToSite')}
       >
         <LogoMark />
-        <span className="hidden truncate font-semibold tracking-tight text-ink-100 lg:inline">{t('brand.name')}</span>
+        <span className="hidden truncate text-sm font-semibold tracking-tight text-ink-100 sm:inline">{t('brand.name')}</span>
       </a>
 
       <ConnectionIndicator mode={mode} />
@@ -168,7 +169,7 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
         onClick={() => setNavOpen(true)}
         aria-label="Abrir menu"
         title="Menu"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-ink-700 bg-ink-900/70 text-ink-300 hover:bg-brand-400/10 hover:text-brand-600 xl:hidden"
+        className="hidden h-9 w-9 items-center justify-center rounded-lg border border-ink-700 bg-ink-900/70 text-ink-300 hover:bg-brand-400/10 hover:text-brand-600 lg:inline-flex xl:hidden"
       >
         <IconMenu size={18} />
       </button>

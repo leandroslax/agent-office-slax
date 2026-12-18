@@ -1,6 +1,6 @@
 # Capability assessment
 
-**Method:** source audit (2026-12-17), reference image `.63`, 517 tests. These are capabilities of the **Agent Office/AI Software House platform**, not general claims about the models. “Tested” means exercised by the repository test suite or a recorded real project; “configuration-dependent” means the platform can do it through OpenCode shell/credentials but has no dedicated, governed feature.
+**Method:** source audit (2026-12-17), reference image `.65`, 517 tests. These are capabilities of the **Agent Office/AI Software House platform**, not general claims about the models. “Tested” means exercised by the repository test suite or a recorded real project; “configuration-dependent” means the platform can do it through OpenCode shell/credentials but has no dedicated, governed feature.
 
 | Capability | Classification | Evidence / limits |
 | --- | --- | --- |

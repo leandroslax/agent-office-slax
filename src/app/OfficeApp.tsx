@@ -28,6 +28,8 @@ import type { WorkSession } from '../../shared/workbench.ts';
 import { SoftwareHousePanel } from './SoftwareHousePanel.tsx';
 import { openAlexChat } from '../data/software-house.ts';
 import { WorkbenchPanel } from './WorkbenchPanel.tsx';
+import { MobileNav, type MobileTab } from './MobileNav.tsx';
+import { MobileMoreSheet } from './MobileMoreSheet.tsx';
 
 export default function OfficeApp({ mode }: { mode: DataMode }) {
   useDataSource(mode);
@@ -53,6 +55,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   const [ideasOpen, setIdeasOpen] = useState(false);
   const [softwareHouseOpen, setSoftwareHouseOpen] = useState(false);
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [coordinationError, setCoordinationError] = useState('');
   const [workbenchSession, setWorkbenchSession] = useState<string | null>(null);
   useEffect(() => {
@@ -124,6 +127,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   }, [openWorkbench]);
 
   const onEscape = useCallback(() => {
+    if (moreOpen) { setMoreOpen(false); return; }
     if (softwareHouseOpen) { setSoftwareHouseOpen(false); return; }
     if (ideasOpen) { setIdeasOpen(false); return; }
     if (workbenchOpen) return closeWorkbench();
@@ -133,7 +137,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
     if (openMenu) return setOpenMenu(null);
     if (!isDesktop && drawerOpen) return setDrawerOpen(false);
     closeDetail();
-  }, [openMenu, isDesktop, drawerOpen, closeDetail, softwareHouseOpen, workbenchOpen, closeWorkbench, ideasOpen]);
+  }, [openMenu, isDesktop, drawerOpen, closeDetail, softwareHouseOpen, workbenchOpen, closeWorkbench, ideasOpen, moreOpen]);
 
   useKeyboardShortcuts({ toggleSidebar, toggleFullscreen: fullscreen.toggle, onEscape });
 
@@ -157,6 +161,33 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
       document.title = prev;
     };
   }, [mode, t]);
+
+  const closeAllPanels = useCallback(() => {
+    closeDetail();
+    closeChat();
+    closeWorkbench();
+    setSoftwareHouseOpen(false);
+    setIdeasOpen(false);
+    setDrawerOpen(false);
+    setMoreOpen(false);
+    useOfficeStore.getState().setView('overview');
+  }, [closeDetail, closeChat, closeWorkbench]);
+  const openMobileAgents = useCallback(() => {
+    closeDetail(); closeChat(); closeWorkbench();
+    setSoftwareHouseOpen(false); setIdeasOpen(false); setMoreOpen(false);
+    setDrawerOpen(true);
+  }, [closeDetail, closeChat, closeWorkbench]);
+  const openMobileCompany = useCallback(() => {
+    if (!workbenchEnabled) return;
+    closeDetail(); closeChat(); setWorkbenchOpen(false); setIdeasOpen(false); setDrawerOpen(false); setMoreOpen(false);
+    setSoftwareHouseOpen(true);
+  }, [workbenchEnabled, closeDetail, closeChat]);
+  const openMobileChat = useCallback(() => {
+    if (!workbenchEnabled) return;
+    closeDetail(); setSoftwareHouseOpen(false); setIdeasOpen(false); setDrawerOpen(false); setMoreOpen(false);
+    openWorkbench();
+  }, [workbenchEnabled, closeDetail, openWorkbench]);
+  const mobileActive: MobileTab = moreOpen ? 'more' : softwareHouseOpen ? 'company' : workbenchOpen ? 'chat' : drawerOpen ? 'agents' : 'office';
 
   const showOffline = mode === 'live' && (status === 'offline' || status === 'reconnecting') && agentCount === 0 && !offlineDismissed;
 
@@ -229,6 +260,27 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
         {softwareHouseOpen && <SoftwareHousePanel onClose={() => setSoftwareHouseOpen(false)} onOpenChat={openSoftwareHouseChat} />}
         {workbenchOpen && <WorkbenchPanel initialSessionId={workbenchSession} onClose={closeWorkbench} />}
       </div>
+      <MobileNav
+        active={mobileActive}
+        office={closeAllPanels}
+        agents={openMobileAgents}
+        company={openMobileCompany}
+        chat={openMobileChat}
+        more={() => setMoreOpen(true)}
+        companyEnabled={workbenchEnabled}
+        chatEnabled={workbenchEnabled}
+      />
+      <MobileMoreSheet
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        mode={mode}
+        fullscreen={fullscreen}
+        onOpenCoordination={workbenchEnabled ? () => { setMoreOpen(false); void openCoordination(); } : undefined}
+        onOpenAlex={workbenchEnabled ? () => { setMoreOpen(false); void openAlex(); } : undefined}
+        onOpenIdeas={workbenchEnabled ? () => { setMoreOpen(false); setIdeasOpen(true); } : undefined}
+        onOpenSoftwareHouse={workbenchEnabled ? () => { setMoreOpen(false); setSoftwareHouseOpen(true); } : undefined}
+        onOpenWorkbench={workbenchEnabled ? () => { setMoreOpen(false); openWorkbench(); } : undefined}
+      />
     </div>
   );
 }
