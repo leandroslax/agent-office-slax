@@ -20,7 +20,7 @@ The UI can show extra project-level/Claude Code agents when a Workbench/Central 
 
 ## 3. Test result
 
-`npm run check` was executed in the audit workspace: **524 passed, 2 skipped**, 40 test files (also typecheck, lint and build in `check`). The suite covers orchestration, dependencies, retries/backoff/checkpoint, review escalation, phase routing, deploy dedupe/URL inference, deploy-before-postdeploy, owner decisions, Workbench full access/autonomy/questions, permissions, 3D/UI and i18n. Two tests are explicitly skipped by design. No tests are fabricated by this audit.
+`npm run check` was executed in the audit workspace: **525 passed, 2 skipped**, 40 test files (also typecheck, lint and build in `check`). The suite covers orchestration, dependencies, retries/backoff/checkpoint, review escalation, phase routing, deploy dedupe/URL inference, deploy-before-postdeploy, owner decisions, Workbench full access/autonomy/questions, permissions, 3D/UI and i18n. Two tests are explicitly skipped by design. No tests are fabricated by this audit.
 
 ## 4. Implemented, partial and planned
 
@@ -71,14 +71,14 @@ Created: `docs/ARCHITECTURE.md`, `docs/AGENTS.md`, `docs/OPENCODE.md`, `docs/AI_
 ## 9. Post-audit release `.58`
 
 - **Fix:** `ensureSpecialistRouting()` in `server/software-house.ts` now skips a lead task when a phase-owner child already exists, even if that child is `done`. Previously it only checked open children, so after Renata's post-deploy child was approved the Bruno parent became `ready`, was routed again, and created another child indefinitely. Only a **cancelled** child may be replaced (the deploy-before-post-deploy path still works).
-- **Regression test:** `does not recreate the specialist child after it is completed` in `tests/software-house.test.ts`; `npm run check` now reports **524 passed, 2 skipped** (41 files).
-- **Release pin:** `compose.ec2.yaml` now pins `agent-office-3d:software-house-20261217.70`; `.58`–`.61` were intermediate builds.
+- **Regression test:** `does not recreate the specialist child after it is completed` in `tests/software-house.test.ts`; `npm run check` now reports **525 passed, 2 skipped** (42 files).
+- **Release pin:** `compose.ec2.yaml` now pins `agent-office-3d:software-house-20261217.71`; `.58`–`.61` were intermediate builds.
 - **`.59`:** auto-closeout picks a completed deploy rather than the first cancelled attempt, so a project with duplicate deploy attempts can finish; lists/filters and Home Office put currently working agents first while they are working. Regression tests added.
 - **`.59` follow-up:** after `.58` stopped the loop, the project still could not auto-close because `ensureWebPipeline` selected the first deploy (a cancelled one). `.59` selects a completed deploy; the same release prioritizes working agents in lists/filters/Home Office. The provider-throughput risk (finding 3) remains open.
 
 ## 10. Status
 
 - Documentation: the audit documents are in this repository; `.58`/`.59` add the routing and auto-closeout fixes and release pin, with **527 tests**.
-- Tests: **524 passed, 2 skipped**.
-- Current reference: image `.70`; 23 company agents; Mode Autonomous; the `.57` audit baseline had 524 tests; `.58`–`.61` add the loop/auto-closeout/lists/queue controls and dynamic office presence.
+- Tests: **525 passed, 2 skipped**.
+- Current reference: image `.71`; 23 company agents; Mode Autonomous; the `.57` audit baseline had 525 tests; `.58`–`.61` add the loop/auto-closeout/lists/queue controls and dynamic office presence.
 - **Do not infer production readiness from this audit.** See [CAPABILITIES.md](CAPABILITIES.md) and [SECURITY.md](SECURITY.md) for the limits of the complex scenario.

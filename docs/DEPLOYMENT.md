@@ -1,6 +1,6 @@
 # Deployment and installation
 
-**Reference:** image `agent-office-3d:software-house-20261217.70`; code `139742c` + `.58`–`.70` fixes; tests 524/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
+**Reference:** image `agent-office-3d:software-house-20261217.71`; code `139742c` + `.58`–`.71` fixes; tests 525/2. This guide is for the current fork. Historical deployment logs are in [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md). Local setup details are in [installation.md](installation.md).
 
 ## 1. Prerequisites
 
@@ -24,7 +24,7 @@ npm start
 - Demo: `http://127.0.0.1:4317/#/office?demo=1` (in-browser simulator, same engine).
 - Original Claude Code mode requires hook installation (`npm run hooks:install`) and Claude Code; see [installation.md](installation.md) and [claude-code-integration.md](claude-code-integration.md).
 - AI Software House locally additionally requires a reachable OpenCode host runner: set `OFFICE_WORKBENCH_URL`, `OFFICE_WORKBENCH_PASSWORD_FILE`, `OFFICE_WORKBENCH_ROOT`, `NVIDIA_MODEL` (optional) and the NVIDIA key. The Workbench/Software House gateways are disabled when those env vars are absent.
-- Quality: `npm run check` (typecheck, lint, 524 tests, build).
+- Quality: `npm run check` (typecheck, lint, 525 tests, build).
 
 ## 3. Reference AWS EC2 topology
 
@@ -46,7 +46,7 @@ flowchart LR
 - Nginx serves the private Office at `office.slax.com.br` (in-app owner login/session; reference deployment shows the login page without a session). Published project sites are separate Nginx vhosts (e.g. `coffee.slax.com.br`, `test.slax.com.br`); their DNS/TLS remains owned by the operator/owners.
 - The host runtime is `~/.agent-office-3d` on the host, mounted at `/app/runtime`; runtime files include `workbench.json`, `software-house.json`, `permissions.json`, `config.json`, `daily-ideas.json`, `agent-profiles.json`. Secrets (`nvidia.key`, OpenCode password) are read-only mounts/secrets; never commit them.
 
-> **Release pin:** the repository's `compose.ec2.yaml` now pins image `.70`, and the reference deployment is `.70`. The previous `.57` drift from `.21` was fixed in `.58`; see [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings).
+> **Release pin:** the repository's `compose.ec2.yaml` now pins image `.71`, and the reference deployment is `.71`. The previous `.57` drift from `.21` was fixed in `.58`; see [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md#5-findings).
 
 ## 4. Environment variables
 

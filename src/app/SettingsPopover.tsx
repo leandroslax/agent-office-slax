@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useT } from '../i18n/index.ts';
+import { logoutOffice } from '../auth/logout.ts';
 import { DEFAULT_SETTINGS, useOfficeStore, type Locale, type Quality } from '../state/store.ts';
 import { useRestoreFocus } from './hooks.ts';
 import { IconClose } from './icons.tsx';
@@ -52,6 +53,14 @@ export function SettingsPopover({ onClose }: { onClose: () => void }) {
           <IconClose size={14} />
         </button>
       </div>
+
+      <button
+        type="button"
+        onClick={() => { onClose(); void logoutOffice(); }}
+        className="mb-3 flex w-full items-center justify-between rounded-lg border border-state-error/20 px-3 py-2 text-left text-sm text-state-error hover:bg-state-error/5"
+      >
+        Sair
+      </button>
 
       <div className="divide-y divide-ink-800">
         <div className={row}>

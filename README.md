@@ -1,8 +1,8 @@
 # Slax AI Data Services — AI Software House
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Image](https://img.shields.io/badge/reference%20image-.70-f6c177.svg)](deploy/DEPLOYMENT.md)
-[![Tests](https://img.shields.io/badge/tests-524%20passed%20%C2%B7%202%20skipped-34d399.svg)](docs/TECHNICAL_AUDIT.md)
+[![Image](https://img.shields.io/badge/reference%20image-.71-f6c177.svg)](deploy/DEPLOYMENT.md)
+[![Tests](https://img.shields.io/badge/tests-525%20passed%20%C2%B7%202%20skipped-34d399.svg)](docs/TECHNICAL_AUDIT.md)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A520.19-339933.svg)](docs/installation.md)
 
 **Slax AI Data Services** is a local-first 3D office for AI coding agents, with an optional **AI Software House** fork that turns it into a 23-agent virtual software company. The original hook-driven Claude Code office remains available; the fork adds an OpenCode/NVIDIA runtime, a persistent task board, hierarchy, approvals/audit, a Workbench/Central project hub, deployment flows and a 3D management experience.
@@ -15,12 +15,12 @@ Public entry: <https://office.slax.com.br>. The owner login uses user `leandro` 
 
 ## Current state (audited 2026-12-17)
 
-- **Reference image:** `agent-office-3d:software-house-20261217.70`; code base `139742c` plus the `.58`–`.70` fixes.
-- **Tests:** `npm run check` → **524 passed, 2 skipped** (41 files; typecheck, lint, build).
+- **Reference image:** `agent-office-3d:software-house-20261217.71`; code base `139742c` plus the `.58`–`.71` fixes.
+- **Tests:** `npm run check` → **525 passed, 2 skipped** (42 files; typecheck, lint, build).
 - **AI Software House:** **23** company agents in **6 departments** — not 24. `deploy/host-runner/opencode.json` has **30** definitions = 23 company + 7 legacy/central (`build`, `plan`, `projetos`, `frontend`, `backend`, `qa`, `devops`).
 - **Runtime:** OpenCode 1.19.6 on the host, one NVIDIA model (`nvidia/nemotron-3-ultra-550b-a55b`, 262,144/16,384 context/output), local queue on `127.0.0.1:4097`, OpenCode API `14522`, Office `14521`, Nginx/TLS public entry + in-app owner login.
 - **Autonomy (`.57`):** the 23 full-access employees get technical permissions auto-approved and technical questions auto-answered; the owner can revoke. Irreversible business decisions remain with the owner.
-- **Release fixes (`.58`–`.70`):** `.58` stopped the specialist-routing loop; `.59` fixes auto-closeout and working-first lists; `.60` exposes concurrency 1–8 and configurable NVIDIA queue/fallback; `.61` makes office presence dynamic: **only working agents occupy the 10 desks**, working overflow is home, idle agents are home with occasional lounge visits (max 2, 6 min of every 20), and the permanent minimum team/leaders-on-site rule is removed. `.63` lets design/QA leads own decomposition instead of auto-routing to a single specialist, and requires managers to split independent parts (screens/modules/tests) into parallel branches; deploy/post-deploy safety routing remains. `.67` makes cancelled dependencies non-blocking: a waiting task whose dependency was cancelled is released automatically (with the cancelled dependency called out in its prompt) instead of parking its parent and the whole project. `.68` aligns task/project text to the official URL when a stale host is a close typo of it, and requeues a running task with the corrected prompt. `.69` lets managers cancel with a reason in one call, cancels blocked tasks already replaced by granular siblings, and withdraws stale owner-blocker requests. `.70` adds optional per-person accounts for the same single-tenant environment (independent passwords via `OFFICE_UI_EXTRA_USERS_FILE`). `compose.ec2.yaml` pins `.70`. See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
+- **Release fixes (`.58`–`.71`):** `.58` stopped the specialist-routing loop; `.59` fixes auto-closeout and working-first lists; `.60` exposes concurrency 1–8 and configurable NVIDIA queue/fallback; `.61` makes office presence dynamic: **only working agents occupy the 10 desks**, working overflow is home, idle agents are home with occasional lounge visits (max 2, 6 min of every 20), and the permanent minimum team/leaders-on-site rule is removed. `.63` lets design/QA leads own decomposition instead of auto-routing to a single specialist, and requires managers to split independent parts (screens/modules/tests) into parallel branches; deploy/post-deploy safety routing remains. `.67` makes cancelled dependencies non-blocking: a waiting task whose dependency was cancelled is released automatically (with the cancelled dependency called out in its prompt) instead of parking its parent and the whole project. `.68` aligns task/project text to the official URL when a stale host is a close typo of it, and requeues a running task with the corrected prompt. `.69` lets managers cancel with a reason in one call, cancels blocked tasks already replaced by granular siblings, and withdraws stale owner-blocker requests. `.70` adds optional per-person accounts for the same single-tenant environment (independent passwords via `OFFICE_UI_EXTRA_USERS_FILE`). `.71` makes **Sair** available in Settings at every desktop width. `compose.ec2.yaml` pins `.71`. See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#9-post-audit-release-58).
 
 ## Table of contents
 
@@ -96,7 +96,7 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · OpenCode: [docs/OPENC
 | Providers/agents | OpenCode 1.19.6 host runner; NVIDIA OpenAI-compatible provider; Claude Code hooks (legacy); MCP stdio bridge |
 | AI House | `server/software-house.ts`; `server/workbench.ts`; 23-agent catalog; phases; JSON state |
 | Persistence | JSON files on host; OpenCode data dir; no SQL/Redis in Agent Office |
-| Tests/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 41 test files / 524 pass / 2 skip |
+| Tests/build | Vitest 5, jsdom, ESLint 10, `tsc`, Vite, esbuild; 42 test files / 525 pass / 2 skip |
 | Deployment | Docker (`Dockerfile`/`Dockerfile.runner`), compose, systemd, Nginx, AWS EC2 reference |
 
 ## Multi-agent system
@@ -239,7 +239,7 @@ The original product roadmap is in [ROADMAP.md](ROADMAP.md). Recommended next st
 - [docs/SECURITY.md](docs/SECURITY.md) — trust model, risks, concurrency, audit, mitigations.
 - [docs/CAPABILITIES.md](docs/CAPABILITIES.md) — capability matrix + complex scenario assessment.
 - [docs/TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md) — this audit: counts, evidence, findings, tests, recommendations.
-- [docs/STATUS.md](docs/STATUS.md) — current reference status (`.70`, tests, Arkanoid snapshot).
+- [docs/STATUS.md](docs/STATUS.md) — current reference status (`.71`, tests, Arkanoid snapshot).
 - [docs/original-architecture.md](docs/original-architecture.md) — original hook-driven architecture (preserved).
 - [docs/installation.md](docs/installation.md), [docs/agent-chat.md](docs/agent-chat.md), [docs/nvidia-opencode.md](docs/nvidia-opencode.md), [docs/team.md](docs/team.md), [docs/software-house.md](docs/software-house.md), [docs/software-house-report.md](docs/software-house-report.md), [docs/OPERATIONS.md](docs/OPERATIONS.md), [deploy/DEPLOYMENT.md](deploy/DEPLOYMENT.md).
 
@@ -250,7 +250,7 @@ npm run check     # typecheck + lint + tests + build
 npm test          # Vitest
 ```
 
-Latest result: **524 passed, 2 skipped**, 41 test files (the `.57` audit baseline was 524/40). See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#3-test-result).
+Latest result: **525 passed, 2 skipped**, 42 test files (the `.57` audit baseline was 524/40). See [TECHNICAL_AUDIT.md](docs/TECHNICAL_AUDIT.md#3-test-result).
 
 ## Contributing
 

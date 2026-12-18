@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { goToOffice, IS_PAGES_BUILD } from '../Router.tsx';
+import { logoutOffice } from '../auth/logout.ts';
 import { useT } from '../i18n/index.ts';
 import { matchesFilters, useOfficeStore, type DataMode, type Locale } from '../state/store.ts';
 import { isActive, secondsUntil } from './format.ts';
@@ -43,10 +44,6 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
     return () => window.removeEventListener('keydown', onKey);
   }, [navOpen]);
 
-  const logout = async () => {
-    try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch { /* reload still clears the view */ }
-    window.location.reload();
-  };
   const closeThen = (action?: () => void) => { setNavOpen(false); action?.(); };
 
   useOutsideClick([settingsBtn, settingsPanel], openMenu === 'settings', () => setOpenMenu(null));
@@ -226,7 +223,7 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
                   {fullscreen.active ? t('app.fullscreen.exit') : t('app.fullscreen.enter')}
                 </button>
               )}
-              <button type="button" onClick={() => { void logout(); }} className="flex w-full items-center justify-between rounded-xl border border-state-error/20 px-3 py-2.5 text-left text-sm text-state-error hover:bg-state-error/5">
+              <button type="button" onClick={() => { void logoutOffice(); }} className="flex w-full items-center justify-between rounded-xl border border-state-error/20 px-3 py-2.5 text-left text-sm text-state-error hover:bg-state-error/5">
                 Sair
               </button>
             </div>

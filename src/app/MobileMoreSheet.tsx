@@ -3,6 +3,7 @@ import type { DataMode } from '../state/store.ts';
 import { useOfficeStore } from '../state/store.ts';
 import { useT } from '../i18n/index.ts';
 import { IS_PAGES_BUILD, goToOffice } from '../Router.tsx';
+import { logoutOffice } from '../auth/logout.ts';
 import { IconClose } from './icons.tsx';
 import { LogoMark } from './icons.tsx';
 import { Segmented } from './ui.tsx';
@@ -35,10 +36,6 @@ export function MobileMoreSheet({ open, onClose, mode, fullscreen, onOpenCoordin
 
   if (!open) return null;
 
-  const logout = async () => {
-    try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch { /* reload clears the view */ }
-    window.location.reload();
-  };
   const run = (action?: () => void) => { onClose(); action?.(); };
 
   return (
@@ -83,7 +80,7 @@ export function MobileMoreSheet({ open, onClose, mode, fullscreen, onOpenCoordin
               {fullscreen.active ? t('app.fullscreen.exit') : t('app.fullscreen.enter')}
             </button>
           )}
-          <button type="button" onClick={() => { void logout(); }} className="flex w-full items-center justify-between rounded-xl border border-state-error/20 px-3 py-2.5 text-left text-sm text-state-error hover:bg-state-error/5">
+          <button type="button" onClick={() => { void logoutOffice(); }} className="flex w-full items-center justify-between rounded-xl border border-state-error/20 px-3 py-2.5 text-left text-sm text-state-error hover:bg-state-error/5">
             Sair
           </button>
         </div>
